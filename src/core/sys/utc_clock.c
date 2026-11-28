@@ -14,6 +14,8 @@
 #define LOG_INTERVAL_MS 30000U
 
 static uint32_t s_floor;
+static uint32_t s_floor_ms;        /* момент, от которого к "полу" прибавляется время работы */
+static bool s_floor_pending;       /* "пол" задан, момент отсчёта ещё не взят (нет вызова с now_ms) */
 
 static bool s_have_good;           /* в этом сеансе приёмник давал время */
 static uint32_t s_good_epoch;      /* оно, секунды от 2000 */
@@ -33,6 +35,8 @@ static uint32_t s_logged_ms;
 void purrgo_utc_hint_clock_reset(void)
 {
     s_floor = 0U;
+    s_floor_ms = 0U;
+    s_floor_pending = false;
     s_have_good = false;
     s_good_epoch = 0U;
     s_good_ms = 0U;
@@ -45,6 +49,7 @@ void purrgo_utc_hint_clock_reset(void)
 void purrgo_utc_hint_set_floor(uint32_t epoch)
 {
     s_floor = epoch;
+    s_floor_pending = true;
 }
 
 uint32_t purrgo_utc_hint_floor(void)
@@ -107,9 +112,27 @@ bool purrgo_utc_hint_priv_position(uint32_t now_ms, int32_t *lat, int32_t *lon, 
     return true;
 }
 
+bool purrgo_utc_hint_priv_floor_time(uint32_t now_ms, uint32_t *epoch_out)
+{
+    if (s_floor == 0U) {
+        return false;
+    }
+    *epoch_out = s_floor_pending ? s_floor : (s_floor + elapsed_s(s_floor_ms, now_ms));
+    return true;
+}
+
+static void take_floor_base(uint32_t now_ms)
+{
+    if (s_floor_pending) {
+        s_floor_pending = false;
+        s_floor_ms = now_ms;
+    }
+}
+
 void purrgo_utc_hint_priv_touch(uint32_t now_ms)
 {
     s_clock_ms = now_ms;
+    take_floor_base(now_ms);
 }
 
 static bool sol_epoch(const purrgo_gnss_solution_t *s, uint32_t *epoch)
@@ -123,6 +146,7 @@ void purrgo_utc_hint_filter(purrgo_gnss_solution_t *sol, uint32_t now_ms)
         return;
     }
     s_clock_ms = now_ms;
+    take_floor_base(now_ms);
 
     if (sol->time_valid) {
         uint32_t e = 0U;

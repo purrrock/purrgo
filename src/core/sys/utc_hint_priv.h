@@ -12,6 +12,13 @@
  */
 bool purrgo_utc_hint_priv_session_time(uint32_t now_ms, uint32_t *epoch_out, uint32_t *since_s_out);
 
+/*
+ * "Пол" из PURRGO.CFG плюс время работы устройства с загрузки конфигурации (отсчёт начинается с первого
+ * вызова purrgo_utc_hint_priv_touch() после purrgo_utc_hint_set_floor()). Нижняя граница текущего времени.
+ * false - пол неизвестен. Для подсказки приёмнику; сохранение LAST_UTC и метки FatFs этим не меняются.
+ */
+bool purrgo_utc_hint_priv_floor_time(uint32_t now_ms, uint32_t *epoch_out);
+
 /* Последняя действительная позиция приёмника и сколько секунд назад она была. */
 bool purrgo_utc_hint_priv_position(uint32_t now_ms, int32_t *lat, int32_t *lon, int32_t *alt_cm,
                                    uint32_t *elapsed_s_out);

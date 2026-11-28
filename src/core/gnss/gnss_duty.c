@@ -36,6 +36,8 @@ void purrgo_gnss_duty_cfg_default(purrgo_gnss_duty_cfg_t *cfg)
     cfg->period_ms       = (uint32_t)PURRGO_GNSS_TRACKER_PERIOD_S * 1000U;
     cfg->fix_timeout_ms  = (uint32_t)PURRGO_GNSS_DUTY_FIX_TIMEOUT_S * 1000U;
     cfg->cold_timeout_ms = (uint32_t)PURRGO_GNSS_DUTY_COLD_TIMEOUT_S * 1000U;
+    cfg->cold_step_ms    = (uint32_t)PURRGO_GNSS_DUTY_COLD_STEP_S * 1000U;
+    cfg->cold_max_ms     = (uint32_t)PURRGO_GNSS_DUTY_COLD_TIMEOUT_MAX_S * 1000U;
     cfg->cold_age_ms     = (uint32_t)PURRGO_GNSS_DUTY_COLD_AGE_S * 1000U;
     cfg->hold_ms         = (uint32_t)PURRGO_GNSS_DUTY_HOLD_MS;
     cfg->accept_hacc_mm  = (uint32_t)PURRGO_GNSS_DUTY_ACCEPT_HACC_M * 1000U;
@@ -87,6 +89,31 @@ static bool is_cold(const purrgo_gnss_duty_t *d, uint32_t now_ms)
     return !d->have_fix || (since(now_ms, d->last_fix_ms) > d->cfg.cold_age_ms);
 }
 
+/*
+ * Срок ожидания фикса в текущем включении. Горячий старт: fix_timeout_ms, он при промахах не растёт. Холодный
+ * старт на слабом небе: эфемериды собираются дольше окна, а каждое выключение по EN обрывает приём недособранных
+ * подкадров, поэтому после каждого промаха подряд окно удлиняется на cold_step_ms, но не выше cold_max_ms.
+ */
+static uint32_t search_limit_ms(const purrgo_gnss_duty_t *d)
+{
+    uint32_t limit = d->cfg.cold_timeout_ms;
+
+    if (!d->long_timeout) {
+        return d->cfg.fix_timeout_ms;
+    }
+    if (d->cfg.cold_step_ms != 0U) {
+        const uint32_t cap = (d->cfg.cold_max_ms > limit) ? d->cfg.cold_max_ms : limit;
+
+        for (uint16_t i = 0U; (i < d->misses) && (limit < cap); i++) {
+            limit = (limit > (UINT32_MAX - d->cfg.cold_step_ms)) ? cap : (limit + d->cfg.cold_step_ms);
+        }
+        if (limit > cap) {
+            limit = cap;
+        }
+    }
+    return limit;
+}
+
 static void start_search(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_duty_input_t *in)
 {
     d->state = PURRGO_GNSS_DUTY_SEARCH;
@@ -96,8 +123,7 @@ static void start_search(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gn
     d->long_timeout = is_cold(d, now_ms);
     d->time_seen = false;
     PURRGO_LOGI("GNSS duty: on #%lu (%s start, timeout %lu s, misses %u)\r\n", (unsigned long)d->cycles,
-                d->long_timeout ? "cold" : "hot",
-                (unsigned long)((d->long_timeout ? d->cfg.cold_timeout_ms : d->cfg.fix_timeout_ms) / 1000U),
+                d->long_timeout ? "cold" : "hot", (unsigned long)(search_limit_ms(d) / 1000U),
                 (unsigned)d->misses);
     do_power_on(d);   /* может блокировать (перезапуск по EN): момент включения уже взят */
 }
@@ -234,7 +260,7 @@ static void tick_search(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gns
             /* Приёмник не знает времени (RTC сброшен, BBR пуст): это холодный старт, нужен длинный таймаут. */
             d->long_timeout = true;
             PURRGO_LOGI("GNSS duty: receiver does not know the time, cold start, timeout %lu s\r\n",
-                        (unsigned long)(d->cfg.cold_timeout_ms / 1000U));
+                        (unsigned long)(search_limit_ms(d) / 1000U));
         }
         if (fix_ok(d, in)) {
             d->t_fix = now_ms;
@@ -247,7 +273,7 @@ static void tick_search(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gns
         }
     }
 
-    const uint32_t limit = d->long_timeout ? d->cfg.cold_timeout_ms : d->cfg.fix_timeout_ms;
+    const uint32_t limit = search_limit_ms(d);
 
     if (since(now_ms, d->t_on) >= limit) {
         miss(d, now_ms, d->long_timeout ? "cold timeout" : "timeout");
@@ -339,7 +365,7 @@ uint32_t purrgo_gnss_duty_wait_ms(const purrgo_gnss_duty_t *d, uint32_t now_ms)
     case PURRGO_GNSS_DUTY_OFF:
         return until(now_ms, d->t_next_start);
     case PURRGO_GNSS_DUTY_SEARCH: {
-        const uint32_t limit = d->long_timeout ? d->cfg.cold_timeout_ms : d->cfg.fix_timeout_ms;
+        const uint32_t limit = search_limit_ms(d);
 
         return (limit > since(now_ms, d->t_on)) ? (limit - since(now_ms, d->t_on)) : 0U;
     }
@@ -371,7 +397,7 @@ uint32_t purrgo_gnss_duty_fix_timeout_ms(const purrgo_gnss_duty_t *d)
     }
     const uint32_t pause = (d->last_pause_ms != 0U) ? d->last_pause_ms : d->cfg.period_ms;
 
-    return pause + (d->long_timeout ? d->cfg.cold_timeout_ms : d->cfg.fix_timeout_ms) + margin_ms;
+    return pause + search_limit_ms(d) + margin_ms;
 }
 
 /* ------------------------------------------------------------------------------------------------------------- */

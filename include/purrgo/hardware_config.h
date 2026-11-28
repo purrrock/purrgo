@@ -177,14 +177,17 @@
  *                                    не превышал ~11 с даже при 4-5 спутниках.
  *   PURRGO_GNSS_DUTY_COLD_TIMEOUT_S  то же при холодном старте: первое включение без известного фикса, фикса не было
  *                                    дольше PURRGO_GNSS_DUTY_COLD_AGE_S или приёмник сообщил, что времени не знает
- *                                    (холодный старт на слабом небе занимал 65-82 с).
+ *                                    (холодный старт на слабом небе занимал 65-82 с; на очень слабом - 184 с).
+ *   PURRGO_GNSS_DUTY_COLD_STEP_S     на сколько секунд растёт холодное окно после каждого промаха подряд (0 - не растёт).
+ *   PURRGO_GNSS_DUTY_COLD_TIMEOUT_MAX_S  предел холодного окна. Окна: 90, 150, 210, 240, 240 ... с.
  *   PURRGO_GNSS_DUTY_COLD_AGE_S      возраст последнего фикса, после которого эфемериды считаются устаревшими
  *                                    (живут 2-4 ч).
  *   PURRGO_GNSS_DUTY_HOLD_MS         после первого фикса ждать точность hAcc не хуже PURRGO_GNSS_DUTY_ACCEPT_HACC_M
  *                                    не дольше этого времени, потом принять любой фикс (0 - принимать сразу).
  *   PURRGO_GNSS_DUTY_MIN_FIX_TYPE    минимальный тип фикса (2 - 2D, 3 - 3D).
  *   PURRGO_GNSS_DUTY_MIN_PAUSE_S     наименьшая пауза с EN = Low.
- *   PURRGO_GNSS_DUTY_BACKOFF_MAX_S   пауза после промахов удваивается (период, 2 периода, ...) до этого предела.
+ *   PURRGO_GNSS_DUTY_BACKOFF_MAX_S   пауза после промахов удваивается (период, 2 периода, ...) до этого предела. 600 с:
+ *                                    при холодном окне 240 с рабочий цикл на пределе 240/840 (29%), при 300 с было бы 44%.
  *   PURRGO_GNSS_DUTY_SLOW_FIX_S      фикс дольше этого времени считается медленным: если медленных подряд
  *   PURRGO_GNSS_DUTY_SLOW_COUNT      штук, приёмник дешевле не выключать (рабочий ток ~13 мА при поиске против
  *                                    ~7 мА в PSMCT: граница около 8 с на период 15 с) и он остаётся включённым в
@@ -208,6 +211,12 @@
 #ifndef PURRGO_GNSS_DUTY_COLD_TIMEOUT_S
 #define PURRGO_GNSS_DUTY_COLD_TIMEOUT_S 90
 #endif
+#ifndef PURRGO_GNSS_DUTY_COLD_STEP_S
+#define PURRGO_GNSS_DUTY_COLD_STEP_S 60
+#endif
+#ifndef PURRGO_GNSS_DUTY_COLD_TIMEOUT_MAX_S
+#define PURRGO_GNSS_DUTY_COLD_TIMEOUT_MAX_S 240
+#endif
 #ifndef PURRGO_GNSS_DUTY_COLD_AGE_S
 #define PURRGO_GNSS_DUTY_COLD_AGE_S 7200
 #endif
@@ -224,7 +233,7 @@
 #define PURRGO_GNSS_DUTY_MIN_PAUSE_S 1
 #endif
 #ifndef PURRGO_GNSS_DUTY_BACKOFF_MAX_S
-#define PURRGO_GNSS_DUTY_BACKOFF_MAX_S 300
+#define PURRGO_GNSS_DUTY_BACKOFF_MAX_S 600
 #endif
 #ifndef PURRGO_GNSS_DUTY_SLOW_FIX_S
 #define PURRGO_GNSS_DUTY_SLOW_FIX_S 8
@@ -673,10 +682,12 @@
  * Повторная отправка настройки (набор NMEA) через столько мс после установления
  * связи с модулем (0 - не повторять). Связь установлена, когда от модуля принято
  * корректное предложение NMEA на рабочей скорости (см. PURRGO_GNSS_BAUD_*);
- * повтор нужен на случай потерянной команды, настройка идемпотентна.
+ * повтор нужен на случай потерянной команды, настройка идемпотентна. Только что включённый
+ * модуль отвечает ACK на первую серию с опозданием (в логе 2,0-2,9 с), поэтому срок 3,5 с:
+ * при 2 с повтор уходил зря.
  */
 #ifndef PURRGO_GNSS_CONFIG_RETRY_MS
-#define PURRGO_GNSS_CONFIG_RETRY_MS 2000
+#define PURRGO_GNSS_CONFIG_RETRY_MS 3500
 #endif
 
 /*

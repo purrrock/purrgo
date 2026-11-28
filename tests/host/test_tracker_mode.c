@@ -290,7 +290,7 @@ static void test_tracker_sparse_fixes(void)
     run_ticks(500000U);
     CHECK(fake_gnss_restart_calls() > restarts_before);
     CHECK(!purrgo_app_get_gnss_solution()->valid);
-    CHECK(purrgo_gnss_tracker_wait_ms(g_now) <= 300000U);  /* пауза не больше предела BACKOFF_MAX */
+    CHECK(purrgo_gnss_tracker_wait_ms(g_now) <= (uint32_t)PURRGO_GNSS_DUTY_BACKOFF_MAX_S * 1000U);  /* пауза не больше предела BACKOFF_MAX */
 
     purrgo_app_handle_button(PURRGO_BTN_COMBO_K1_K4);
     CHECK(fake_gnss_restart_profile() == (int)PURRGO_GNSS_PROFILE_NAV);

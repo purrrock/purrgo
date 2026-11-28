@@ -279,12 +279,12 @@ static void test_hint_service(void)
     g_now = 1000;
     feed_pvt(false, 0, 0, 0, 0, 0, 0, false, 0, 0);
     purrgo_utc_hint_service(g_now);                      /* начало отсчёта */
-    g_now = 3000;
+    g_now = 2000;
     feed_pvt(false, 0, 0, 0, 0, 0, 0, false, 0, 0);
     purrgo_utc_hint_service(g_now);
     CHECK(fake_gnss_tx_frames() == 0);                   /* меньше PURRGO_UTC_HINT_GRACE_MS */
 
-    g_now = 5100;
+    g_now = 3100;
     feed_pvt(false, 0, 0, 0, 0, 0, 0, false, 0, 0);
     purrgo_utc_hint_service(g_now);
     CHECK(fake_gnss_tx_frames() == 2);
@@ -292,8 +292,9 @@ static void test_hint_service(void)
     CHECK(total == 60);
     tx_frame(0, &f, &len);
     CHECK(frame_ok(f, len, 0x13, 0x40, 24) && f[6] == 0x10);
+    /* LAST_UTC 10:30:00 плюс 2 с работы устройства (отсчёт с 1000 мс) */
     CHECK(f[10] == (2026 & 0xFF) && f[11] == (2026 >> 8) && f[12] == 11 && f[13] == 25 && f[14] == 10 &&
-          f[15] == 30 && f[16] == 0);
+          f[15] == 30 && f[16] == 2);
     CHECK(f[22] == 0xFF && f[23] == 0xFF);               /* грубая точность: сколько прошло, неизвестно */
     tx_frame(1, &f, &len);
     CHECK(frame_ok(f, len, 0x13, 0x40, 20) && f[6] == 0x01);

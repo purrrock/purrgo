@@ -52,8 +52,7 @@ static bool pick_time(uint32_t now_ms, uint32_t *epoch, uint32_t *t_acc_s, bool 
         return true;
     }
 #if PURRGO_UTC_HINT_BOOT_TIME
-    if (purrgo_utc_hint_floor() != 0U) {
-        *epoch = purrgo_utc_hint_floor();
+    if (purrgo_utc_hint_priv_floor_time(now_ms, epoch)) {
         *t_acc_s = PURRGO_UTC_HINT_BOOT_TACC_S;
         *from_session = false;
         return true;

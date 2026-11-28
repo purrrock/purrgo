@@ -289,13 +289,17 @@ bool purrgo_map_release_idle(uint32_t now_ms, uint32_t idle_ms)
             break;
         }
     }
-    if (!any_open || (uint32_t)(now_ms - s_files_used_ms) < idle_ms) {
+    /* Метка использования может быть позже now_ms (такт взял время до открытия файлов): простой нулевой. */
+    const int32_t idle_diff = (int32_t)(now_ms - s_files_used_ms);
+    const uint32_t idle_elapsed = (idle_diff > 0) ? (uint32_t)idle_diff : 0U;
+
+    if (!any_open || idle_elapsed < idle_ms) {
         return false;
     }
 
     /* Следующий кадр откроет нужные слои заново (map_sync_files()); экран не трогаем. */
     map_close_all_files();
-    PURRGO_LOG("Map files released (idle %lu ms)\r\n", (unsigned long)(now_ms - s_files_used_ms));
+    PURRGO_LOG("Map files released (idle %lu ms)\r\n", (unsigned long)idle_elapsed);
     return true;
 }
 

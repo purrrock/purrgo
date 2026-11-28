@@ -41,6 +41,8 @@ static purrgo_gnss_duty_cfg_t cfg_test(void)
     c.period_ms = 15000U;
     c.fix_timeout_ms = 25000U;
     c.cold_timeout_ms = 90000U;
+    c.cold_step_ms = 60000U;
+    c.cold_max_ms = 240000U;
     c.cold_age_ms = 7200000U;
     c.hold_ms = 3000U;
     c.accept_hacc_mm = 30000U;
@@ -104,6 +106,9 @@ static void test_cfg_default_from_macros(void)
     CHECK(c.cold_timeout_ms == (uint32_t)PURRGO_GNSS_DUTY_COLD_TIMEOUT_S * 1000U);
     CHECK(c.accept_hacc_mm == (uint32_t)PURRGO_GNSS_DUTY_ACCEPT_HACC_M * 1000U);
     CHECK(c.backoff_max_ms == (uint32_t)PURRGO_GNSS_DUTY_BACKOFF_MAX_S * 1000U);
+    CHECK(c.cold_step_ms == (uint32_t)PURRGO_GNSS_DUTY_COLD_STEP_S * 1000U);
+    CHECK(c.cold_max_ms == (uint32_t)PURRGO_GNSS_DUTY_COLD_TIMEOUT_MAX_S * 1000U);
+    CHECK(c.cold_max_ms >= c.cold_timeout_ms);
     CHECK(c.min_fix_type == PURRGO_GNSS_DUTY_MIN_FIX_TYPE);
     CHECK(c.slow_count == PURRGO_GNSS_DUTY_SLOW_COUNT);
     /* Холодный таймаут длиннее горячего, а горячий короче периода пауз: иначе цикл бессмыслен. */
@@ -363,6 +368,64 @@ static void test_cold_when_time_unknown(void)
     CHECK(s.off == 0);                                              /* горячий срок прошёл, ждём дальше */
     step(&s, 60000U);
     CHECK(s.off == 1 && s.d.misses == 1U);                          /* холодный срок вышел без фикса */
+}
+
+/* Холодное окно растёт после каждого промаха подряд до предела; горячее не растёт; фикс возвращает первое окно. */
+static void test_cold_window_grows(void)
+{
+    sim_t s;
+    const uint32_t expect_window_s[] = { 90U, 150U, 210U, 240U, 240U };
+
+    sim_init(&s, cfg_test(), 0U);
+    purrgo_gnss_duty_start(&s.d, s.now, &s.in, false);              /* холодный старт: фикса не было */
+
+    for (unsigned i = 0U; i < sizeof expect_window_s / sizeof expect_window_s[0]; i++) {
+        const int on_before = s.on;
+        const int off_before = s.off;
+        const uint32_t w = purrgo_gnss_duty_wait_ms(&s.d, s.now);
+
+        CHECK(s.d.state == PURRGO_GNSS_DUTY_SEARCH);
+        CHECK(w <= expect_window_s[i] * 1000U && w + 200U >= expect_window_s[i] * 1000U);
+        CHECK(purrgo_gnss_duty_fix_timeout_ms(&s.d) ==
+              s.d.last_pause_ms + expect_window_s[i] * 1000U + 10000U);
+        step(&s, expect_window_s[i] * 1000U - 1000U);
+        CHECK(s.off == off_before);                                 /* окно ещё не вышло */
+        step(&s, 1500U);
+        CHECK(s.off == off_before + 1 && s.d.misses == (uint16_t)(i + 1U));
+        step_until_on(&s, on_before, 700000U);
+        CHECK(s.on == on_before + 1);
+    }
+
+    /* Фикс на пятом окне (184 с, как в полевом логе): принят, счёт промахов сброшен. */
+    step(&s, 184000U);
+    CHECK(s.off == 5);
+    epoch(&s, true, 3U, true, 5000U);
+    step(&s, 100U);
+    CHECK(s.d.misses == 0U && s.off == 6);
+
+    /* Горячий старт после промахов не растёт: окно 25 с. */
+    sim_t h;
+
+    sim_init(&h, cfg_test(), 0U);
+    purrgo_gnss_duty_start(&h.d, h.now, &h.in, true);
+    step(&h, 26000U);
+    CHECK(h.d.misses == 1U);
+    step_until_on(&h, 1, 100000U);
+    CHECK(purrgo_gnss_duty_wait_ms(&h.d, h.now) <= 25000U);
+}
+
+static void test_cold_step_zero_keeps_window(void)
+{
+    sim_t s;
+    purrgo_gnss_duty_cfg_t c = cfg_test();
+
+    c.cold_step_ms = 0U;
+    sim_init(&s, c, 0U);
+    purrgo_gnss_duty_start(&s.d, s.now, &s.in, false);
+    step(&s, 91000U);
+    CHECK(s.d.misses == 1U);
+    step_until_on(&s, 1, 100000U);
+    CHECK(purrgo_gnss_duty_wait_ms(&s.d, s.now) <= 90000U);
 }
 
 static void test_time_known_keeps_hot_timeout(void)
@@ -642,6 +705,8 @@ int main(void)
     test_timeout_does_not_grow_after_misses();
     test_success_restores_period();
     test_cold_when_time_unknown();
+    test_cold_window_grows();
+    test_cold_step_zero_keeps_window();
     test_time_known_keeps_hot_timeout();
     test_time_known_later_does_not_shrink_cold_timeout();
     test_cold_after_old_fix();
