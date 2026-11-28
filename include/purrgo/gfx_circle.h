@@ -5,7 +5,6 @@
 #include <stdint.h>
 
 void gfx_draw_circle(gfx_context_t *ctx, int16_t x0, int16_t y0, int16_t r);
-void gfx_fill_circle(gfx_context_t *ctx, int16_t x0, int16_t y0, int16_t r);
 
 /**
  * @brief Отрисовывает POI контрастным кругом.

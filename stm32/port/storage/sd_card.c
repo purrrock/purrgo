@@ -1209,7 +1209,3 @@ purrgo_sd_state_t purrgo_sd_state(void)
     return s_state;
 }
 
-bool purrgo_sd_is_ready(void)
-{
-    return (s_state == PURRGO_SD_READY);
-}

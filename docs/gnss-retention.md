@@ -50,7 +50,7 @@
 
 Тест подменяет навигатор (`PURRGO_HW_TEST=GNSS_BBR`, см. [`development.md`](development.md), «Аппаратные тесты»), приём идёт
 в «сыром» режиме (`stm32/port/gnss/gnss_raw.h`: без `gnss_link`, подбора скорости, автонастройки и восстановления связи -
-иначе автоматика вмешивалась бы в эксперимент). Исходник: `stm32/port/app/hw_test_gnss.c`.
+иначе автоматика вмешивалась бы в эксперимент). Исходник: `stm32/port/hwtest/hw_test_gnss.c`.
 
 ```text
 cmake --preset stm32u5-release -DPURRGO_HW_TEST=GNSS_BBR                                  # EN + PSMOO (маска 3)

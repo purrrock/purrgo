@@ -22,8 +22,8 @@ API, настройки и подключение к проекту описан
 | `stm32/port/display/display_stm32.c` | framebuffer, накопление области, `display_stm32_poll()`, `display_stm32_ready_for_render()` |
 | `stm32/port/display/eink_wake.c` | пробуждение МК по спаду BUSY (PB2, EXTI2): `purrgo_eink_busy_wake_arm()` / `_disarm()` на время сна, вектор `EXTI2_IRQHandler` |
 | `stm32/port/app/stm32_app.c` | `display_stm32_poll()` на каждом проходе цикла; рендер только при `display_stm32_ready_for_render()` |
-| `stm32/port/display/eink_test.c` | самотесты на железе (`PURRGO_EINK_SELFTEST_4GRAY`, `PURRGO_EINK_SELFTEST_PARTIAL`) |
-| `stm32/port/app/hw_test.c` | аппаратные замеры вместо навигатора (`-DPURRGO_HW_TEST=SD_SPEED`), см. `docs/hardware.md` |
+| `stm32/port/hwtest/eink_test.c` | самотесты на железе (`PURRGO_EINK_SELFTEST_4GRAY`, `PURRGO_EINK_SELFTEST_PARTIAL`) |
+| `stm32/port/hwtest/hw_test.c` | аппаратные замеры вместо навигатора (`-DPURRGO_HW_TEST=SD_SPEED`), см. `docs/hardware.md` |
 | `tests/host/test_display_eink.c` | host-тест очереди на модели панели (нужен сабмодуль) |
 
 Framebuffer PurrGO (176×264, 2 бита на пиксель, 0 = чёрный … 3 = белый) совпадает с буфером epd4g

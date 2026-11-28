@@ -8,7 +8,6 @@
 #include "purrgo/gfx_text.h"
 #include "purrgo/gfx_rect.h"
 #include "purrgo/gfx_line.h"
-#include "purrgo/gfx_circle.h"
 #include "purrgo/logger.h"
 #include "epd4g.h"
 #include "epd4g_bw.h"
@@ -249,6 +248,44 @@ static const et_pt_t et_path[ET_STEPS + 1] = {
     { 108, 150 }, { 116, 130 }, { 128, 112 }, { 142, 98 }, { 152, 80 }
 };
 
+/* Круг, залитый цветом фона контекста (используется только этим самотестом). */
+static void et_fill_circle(gfx_context_t *ctx, int16_t x0, int16_t y0, int16_t r)
+{
+    if (ctx == NULL || ctx->draw_pixel == NULL || r < 0) return;
+
+    int16_t x = r;
+    int16_t y = 0;
+    int16_t err = 1 - r;
+
+    // Временная подмена цвета для заливки цветом фона
+    gfx_color_t old_fg = ctx->color_fg;
+    ctx->color_fg = ctx->color_bg;
+
+    while (x >= y) {
+        gfx_draw_hline(ctx, x0 - x, x0 + x, y0 + y);
+        gfx_draw_hline(ctx, x0 - x, x0 + x, y0 - y);
+
+        if (x != y) {
+            gfx_draw_hline(ctx, x0 - y, x0 + y, y0 + x);
+            gfx_draw_hline(ctx, x0 - y, x0 + y, y0 - x);
+        }
+
+        y++;
+
+        if (err < 0) {
+            // Оптимизация вычисления ошибки
+            err = (int16_t)(err + (y << 1) + 1);
+        } else {
+            x--;
+            // Avoid UB with negative shifts by using multiplication
+            err = (int16_t)(err + ((y - x) * 2) + 1);
+        }
+    }
+
+    // Восстановление исходного цвета переднего плана
+    ctx->color_fg = old_fg;
+}
+
 /* Карта: фон, леса и вода (серые), дороги, строка состояния, трек до точки idx и маркёр. */
 static void et_draw_map(const char *title, int idx, bool mono)
 {
@@ -275,9 +312,9 @@ static void et_draw_map(const char *title, int idx, bool mono)
     }
 
     gfx_set_color(&s_ctx, COLOR_BLACK, COLOR_WHITE);            /* маркёр: чёрный круг с белой точкой */
-    gfx_fill_circle(&s_ctx, et_path[idx].x, et_path[idx].y, 6);
+    et_fill_circle(&s_ctx, et_path[idx].x, et_path[idx].y, 6);
     gfx_set_color(&s_ctx, COLOR_WHITE, COLOR_BLACK);
-    gfx_fill_circle(&s_ctx, et_path[idx].x, et_path[idx].y, 2);
+    et_fill_circle(&s_ctx, et_path[idx].x, et_path[idx].y, 2);
 }
 
 /* Область, охватывающая старую и новую позиции маркёра (с запасом под круг и линию трека). */

@@ -13,6 +13,12 @@
 # Кроме того, CubeMX перезаписывает STM32U585xx_FLASH.ld при каждой генерации,
 # поэтому собирается его копия STM32U585xx_PURRGO.ld с пользовательской секцией
 # .sram4 (LPDMA1 видит только SRAM4). Подмена имени - ниже.
+#
+# Важно: stm32/cmake/gcc-arm-none-eabi.cmake и starm-clang.cmake генерирует CubeMX,
+# в них остаётся -T STM32U585xx_FLASH.ld (без .sram4). Править их вручную нельзя
+# (перезапишутся), поэтому прошивка собирается только пресетами из корня репозитория
+# (stm32u5-*), а stm32/CMakePresets.json (сборка из папки CubeMX-проекта) - лишь
+# запасной вариант: там нет секции .sram4 из STM32U585xx_PURRGO.ld.
 
 get_filename_component(PURRGO_CUBEMX_DIR
     "${CMAKE_CURRENT_LIST_DIR}/../../stm32" ABSOLUTE)

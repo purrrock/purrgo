@@ -260,16 +260,6 @@ void gfx_draw_hline(
     int16_t y
 );
 
-/*
- * Отрисовка вертикальной линии.
- */
-void gfx_draw_vline(
-    gfx_context_t *ctx,
-    int16_t x,
-    int16_t y_start,
-    int16_t y_end
-);
-
 /**
  * @brief Отрисовка точечной линии
  *        (чередование 1 пиксель линии, 1 пиксель пропуска).

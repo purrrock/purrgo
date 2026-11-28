@@ -24,9 +24,10 @@ endif()
 set(CMAKE_PROJECT_NAME PurrGO_STM32U5)
 
 # Платформенные адаптеры STM32 (весь наш код прошивки) - stm32/port/<группа>/:
-#   app/      главный цикл-обёртка, системное время, логгер, аппаратные тесты
+#   app/      главный цикл-обёртка, системное время, логгер
 #   input/    кнопки
-#   display/  дисплей, очередь обновлений E-Ink, самотест
+#   display/  дисплей, очередь обновлений E-Ink
+#   hwtest/   аппаратные тесты (hw_test*.c) и самотест E-Ink (eink_test.c)
 #   gnss/     UART+DMA, связь с модулем, диагностика
 #   storage/  SD по SPI, FatFs, привязка ФС (storage/fatfs - сторонний код)
 #   power/    питание, батарея, PVD, Stop 2
@@ -106,7 +107,7 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
 )
 
 # Режим аппаратного тестирования: вместо главного цикла навигатора после
-# инициализации периферии выполняется один тест (см. port/app/hw_test.h).
+# инициализации периферии выполняется один тест (см. port/hwtest/hw_test.h).
 #   cmake --preset stm32u5-release -DPURRGO_HW_TEST=SD_SPEED
 # Пустое значение - обычная прошивка. Смена значения пересобирает проект.
 set(PURRGO_HW_TEST_NAMES SD_SPEED SD_POWER GNSS_BBR EINK_4GRAY EINK_PARTIAL)
@@ -114,7 +115,7 @@ set(PURRGO_HW_TEST "" CACHE STRING
     "Hardware test instead of the navigator: ${PURRGO_HW_TEST_NAMES} (empty = normal firmware)")
 set_property(CACHE PURRGO_HW_TEST PROPERTY STRINGS "" ${PURRGO_HW_TEST_NAMES})
 
-# Параметры теста GNSS_BBR (port/app/hw_test_gnss.c). Пустое значение - значение по умолчанию из исходника.
+# Параметры теста GNSS_BBR (port/hwtest/hw_test_gnss.c). Пустое значение - значение по умолчанию из исходника.
 #   cmake --preset stm32u5-release -DPURRGO_HW_TEST=GNSS_BBR -DPURRGO_HWTEST_GNSS_PSMOO_BAUD=115200
 # Значение остаётся в кэше CMake: чтобы вернуть умолчание, передайте пустое (-DPURRGO_HWTEST_GNSS_PSMOO_BAUD=).
 set(PURRGO_HWTEST_GNSS_PARAMS PHASES ACQ_TIMEOUT_S ACQ_HOLD_S EN_CYCLES EN_OFF_S EN_FIX_TIMEOUT_S

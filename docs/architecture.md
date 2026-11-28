@@ -67,11 +67,12 @@ purrgo/
 ├── emulator/               # PC emulator (SDL2, WebAssembly)
 ├── stm32/                  # STM32U585 firmware: CubeMX project (microSD over SPI2)
 │   └── port/               # all project code of the firmware (CMake globs port/<group>/*.c)
-│       ├── app/            #   main-loop wrapper, system time, logger, hardware tests
+│       ├── app/            #   main-loop wrapper, system time, logger
 │       ├── input/          #   buttons
-│       ├── display/        #   display, E-Ink update queue, self-test
+│       ├── display/        #   display, E-Ink update queue
 │       ├── gnss/           #   UART+DMA input, link setup, diagnostics
 │       ├── storage/        #   SD over SPI, FatFs (storage/fatfs), filesystem glue
+│       ├── hwtest/         #   hardware tests and E-Ink self-test (not part of the navigator)
 │       └── power/          #   supply, battery, PVD, HAL timebase (LPTIM1), Stop 2
 │
 ├── include/
@@ -86,7 +87,7 @@ purrgo/
 │   │   ├── power/          #   supply, battery, shutdown sequence
 │   │   ├── ui/             #   state machine, screens, menus, keyboard
 │   │   ├── gfx/            #   drawing primitives and font
-│   │   └── sys/            #   configuration, time
+│   │   └── sys/            #   configuration, time, printf replacement (purrgo_format)
 │   └── platform/
 │       └── pc/             # PC adapters
 │

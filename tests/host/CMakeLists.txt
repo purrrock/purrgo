@@ -120,12 +120,12 @@ if(TARGET test_display_eink)
 endif()
 
 # eink_selftest_host прогоняет встроенный самотест частичного обновления
-# (stm32/port/display/eink_test.c) на модели 1-bit контроллера панели и сверяет
+# (stm32/port/hwtest/eink_test.c) на модели 1-bit контроллера панели и сверяет
 # картинку на «стекле» с framebuffer'ом. 
 if(EXISTS ${EPD4G_DIR}/src/epd4g.c)
     add_executable(eink_selftest_host
         ${CMAKE_CURRENT_SOURCE_DIR}/eink_selftest_host.c
-        ${PROJECT_SOURCE_DIR}/stm32/port/display/eink_test.c
+        ${PROJECT_SOURCE_DIR}/stm32/port/hwtest/eink_test.c
         ${PROJECT_SOURCE_DIR}/stm32/port/display/display_stm32.c
         ${PROJECT_SOURCE_DIR}/stm32/port/display/display_eink.c
         ${EPD4G_DIR}/src/epd4g.c
@@ -134,6 +134,7 @@ if(EXISTS ${EPD4G_DIR}/src/epd4g.c)
     target_include_directories(eink_selftest_host PRIVATE
         ${PROJECT_SOURCE_DIR}/include
         ${CMAKE_CURRENT_SOURCE_DIR}/stm32_shim
+        ${PROJECT_SOURCE_DIR}/stm32/port/hwtest
         ${PROJECT_SOURCE_DIR}/stm32/port/display
         ${EPD4G_DIR}/include)
     target_compile_definitions(eink_selftest_host PRIVATE EPD4G_BW_THRESHOLD=3 PURRGO_EINK_TEST_SCENES=0xFFU)

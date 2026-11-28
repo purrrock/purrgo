@@ -203,7 +203,7 @@ cmake --build --preset stm32u5-release
 Пустое значение (`-DPURRGO_HW_TEST=`) возвращает обычную прошивку. Допустимо: `SD_SPEED`, `SD_POWER`, `GNSS_BBR`, `EINK_4GRAY`,
 `EINK_PARTIAL` (последние два включают прежние `PURRGO_EINK_SELFTEST_*`). Результаты идут в UART1 строками
 `HWTEST ...` независимо от `PURRGO_LOG_LEVEL`, поэтому тесты можно собирать и в Release. Реализация:
-`stm32/port/app/hw_test.c`, список имён: `PURRGO_HW_TEST_NAMES` в `stm32/CMakeLists.txt`.
+`stm32/port/hwtest/hw_test.c`, список имён: `PURRGO_HW_TEST_NAMES` в `stm32/CMakeLists.txt`.
 
 **`GNSS_BBR`.** Сохраняет ли GNSS-модуль (G10A-F30) слой конфигурации BBR, часы и эфемериды (а значит, возможен ли горячий
 старт) (1) при выключении по `EN = Low` и (2) в режиме PSMOO. Навигатор не запускается; приём идёт в «сыром» режиме
