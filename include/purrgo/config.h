@@ -58,7 +58,6 @@ uint16_t purrgo_layers_default(void);
 typedef struct {
     int16_t tz_offset_minutes;
     track_logger_mode_t log_mode;
-    bool backlight_on;
 
     /*
      * Директория выбранной карты.

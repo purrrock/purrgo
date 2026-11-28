@@ -299,8 +299,8 @@ static bool name_is_plain(const char* val)
  *              valid (если задан) - дополнительная проверка
  *   CFG_UTC    секунды от 2000-01-01, в файле YYYY-MM-DDTHH:MM:SSZ
  *
- * Не в таблице: backlight_on (не хранится), layers (ключи LAYER_*, таблица
- * s_layers выше) и MAP_DIR по умолчанию (путь платформы, задаётся в init).
+ * Не в таблице: layers (ключи LAYER_*, таблица s_layers выше) и MAP_DIR по
+ * умолчанию (путь платформы, задаётся в init).
  */
 typedef enum {
     CFG_INT,
@@ -499,8 +499,6 @@ void purrgo_config_init(void)
             cfg_store_int((uint8_t*)&app_config + it->offset, it->size, it->def);
         }
     }
-
-    app_config.backlight_on = true;
 
     /* Видимость слоёв карты. */
     app_config.layers = purrgo_layers_default();

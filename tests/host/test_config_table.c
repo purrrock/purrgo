@@ -45,7 +45,6 @@ static void test_default_file(void)
                     "BOOK_FILE=\nBOOK_CRC=00000000\nBOOK_PAGE=0\nWPT_SET=0\nWPT_LAT=0\nWPT_LON=0\nWPT_NAME=\n"
                     "LAYER_LANDUSE=1\n") != NULL);
     CHECK(strstr(t, "LAYER_ROUTE=0\nLAYER_WAYPOINT=0\nLAYER_TRACK=1\n") != NULL);
-    CHECK(app_config.backlight_on);
 }
 
 static void test_round_trip(void)
