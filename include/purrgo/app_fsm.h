@@ -150,7 +150,4 @@ bool purrgo_app_ui_needs_render(uint32_t now_ms);
 void purrgo_app_ui_defer_render(uint32_t delay_ms);
 
 
-// Функция применения часового пояса с календарным пересчетом (влияет на локальное время и расчет восхода/заката)
-void purrgo_app_apply_timezone(const purrgo_gnss_solution_t* utc, purrgo_gnss_solution_t* local, int16_t tz_offset_minutes);
-
 #endif // PURRGO_APP_FSM_H

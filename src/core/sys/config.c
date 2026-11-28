@@ -9,17 +9,33 @@
 
 
 /*
- * Размер буфера чтения PURRGO.CFG: с запасом под комментарии и пустые строки
- * при ручной правке (строки за пределами буфера не читаются).
+ * Размер буферов чтения и записи PURRGO.CFG (на стеке, одновременно живёт один).
+ * Один размер для обоих: файл, который записало устройство, читается целиком;
+ * запас остаётся под комментарии и пустые строки при ручной правке (строки за
+ * пределами буфера не читаются).
+ *
+ * Наихудший размер записи (проверяется _Static_assert ниже): поля фиксированной
+ * длины и ключи, MAP_DIR (до PURRGO_FS_MAX_PATH + 31 символов), ROUTE_FILE,
+ * BOOK_FILE, WPT_NAME и по строке на каждый слой карты.
  */
-#define CONFIG_MAX_SIZE 1024
+#define CONFIG_MAX_SIZE      1536
+#define CONFIG_SAVE_MAX_SIZE CONFIG_MAX_SIZE
 
-/*
- * Буфер записи: наихудший случай - около 250 байт полей и слоёв плюс MAP_DIR
- * (до PURRGO_FS_MAX_PATH + 31 символов), ROUTE_FILE (до PURRGO_ROUTE_NAME_MAX)
- * и позиция чтения (BOOK_FILE до PURRGO_BOOK_NAME_MAX, BOOK_CRC, BOOK_PAGE).
- */
-#define CONFIG_SAVE_MAX_SIZE 1024
+/* Ключи и числа фиксированной длины без MAP_DIR/ROUTE_FILE/BOOK_FILE/WPT_NAME и слоёв. */
+#define CONFIG_SAVE_FIXED_MAX 320U
+/* "LAYER_<ключ>=0\n": самый длинный ключ LANDUSE_LABELS / WATER_LABELS. */
+#define CONFIG_SAVE_LAYER_MAX 24U
+
+_Static_assert(
+    CONFIG_SAVE_FIXED_MAX
+        + (sizeof(((purrgo_config_t*)0)->map_dir) - 1U)
+        + (sizeof(((purrgo_config_t*)0)->route_file) - 1U)
+        + (sizeof(((purrgo_config_t*)0)->book_file) - 1U)
+        + (sizeof(((purrgo_config_t*)0)->wpt_name) - 1U)
+        + (PURRGO_LAYER_COUNT * CONFIG_SAVE_LAYER_MAX)
+        + 1U <= CONFIG_SAVE_MAX_SIZE,
+    "PURRGO.CFG: буфер сохранения меньше наихудшего размера записи"
+);
 
 
 purrgo_config_t app_config;

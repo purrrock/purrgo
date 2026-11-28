@@ -398,18 +398,15 @@ void ui_trip_render_values(gfx_context_t* gfx, const purrgo_gnss_solution_t* gns
 
             purrgo_snprintf(buf, sizeof(buf), "DAY: %02dh %02dm", total_day_min / 60, total_day_min % 60);
             gfx_draw_string(gfx, 10, y_pos, buf);
-            y_pos = (int16_t)(y_pos + 12);
 
         } else if (sun->status == SUN_STATUS_POLAR_DAY) {
             gfx_draw_string(gfx, 10, y_pos, "POLAR DAY");
             y_pos = (int16_t)(y_pos + 12);
             gfx_draw_string(gfx, 10, y_pos, "NO SUNSET DAY: 24h 00m");
-            y_pos = (int16_t)(y_pos + 12);
         } else if (sun->status == SUN_STATUS_POLAR_NIGHT) {
             gfx_draw_string(gfx, 10, y_pos, "POLAR NIGHT");
             y_pos = (int16_t)(y_pos + 12);
             gfx_draw_string(gfx, 10, y_pos, "NO SUNRISE DAY: 00h 00m");
-            y_pos = (int16_t)(y_pos + 12);
         }
     }
 }

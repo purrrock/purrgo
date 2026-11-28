@@ -3,6 +3,7 @@
 #include "purrgo/gnss_adapter.h"
 #include "purrgo/gnss_io.h"
 #include "purrgo/gnss_receiver.h"
+#include "purrgo/hardware_config.h"
 #include "purrgo/logger.h"
 
 #include <string.h>

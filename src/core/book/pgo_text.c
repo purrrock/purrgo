@@ -331,7 +331,7 @@ size_t purrgo_pgo_to_utf8(const char *src, char *dst, size_t dst_size)
 
         if (b < 0x80u) {
             cp = b;
-        } else if (b >= 0x80u && b <= 0xBFu) {
+        } else if (b <= 0xBFu) {   /* b >= 0x80 уже следует из ветки выше */
             cp = 0x0410u + (uint32_t)(b - 0x80u);   /* А..я */
         } else if (b == 0xF0u) {
             cp = 0x0401u;   /* Ё */
