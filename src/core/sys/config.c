@@ -5,6 +5,8 @@
 #include "purrgo/purrgo_time.h"
 #include "purrgo/supply.h"
 #include "purrgo/utc_hint.h"
+#include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
 
@@ -233,9 +235,254 @@ static void format_utc_text(uint32_t epoch, char *buf, size_t size)
                           (unsigned)mo, (unsigned)d, (unsigned)h, (unsigned)mi, (unsigned)s);
 }
 
+/*
+ * Проверка MAP_DIR из PURRGO.CFG. Каталог карты - полный путь (например
+ * "0:/PURRGO/MAPS/name"), поэтому '/' и ':' допустимы, в отличие от имён
+ * ROUTE_FILE и BOOK_FILE. Отбрасываются обратная косая черта, управляющие
+ * символы и компоненты "..". Сам путь к каталогу карт платформы ("../../.."
+ * в PC-эмуляторе) проверке не подлежит, проверяется только остаток после него.
+ */
+static bool map_dir_is_valid(const char* path)
+{
+    if (path[0] == '\0') {
+        return false;
+    }
+
+    const char* maps = purrgo_fs_get_maps_path();
+    const size_t maps_len = strlen(maps);
+    if (maps_len > 0 && strncmp(path, maps, maps_len) == 0 &&
+        (path[maps_len] == '\0' || path[maps_len] == '/')) {
+        path += maps_len;
+    }
+
+    for (const char* p = path; *p != '\0'; p++) {
+        if (*p == '\\' || (unsigned char)*p < 0x20u) {
+            return false;
+        }
+    }
+
+    for (const char* p = path; *p != '\0'; ) {
+        const char* end = strchr(p, '/');
+        const size_t len = (end != NULL) ? (size_t)(end - p) : strlen(p);
+
+        if (len == 2 && p[0] == '.' && p[1] == '.') {
+            return false;
+        }
+        if (end == NULL) {
+            break;
+        }
+        p = end + 1;
+    }
+    return true;
+}
+
+/*
+ * Проверка имени файла (ROUTE_FILE, BOOK_FILE): только имя без пути, не скрытое.
+ */
+static bool name_is_plain(const char* val)
+{
+    return strchr(val, '/') == NULL && strchr(val, '\\') == NULL && val[0] != '.';
+}
+
+
+/*
+ * Таблица параметров PURRGO.CFG: единственное место, где описан параметр.
+ * По ней работают значения по умолчанию (purrgo_config_init), разбор файла
+ * (purrgo_config_load) и запись (purrgo_config_save). Порядок строк = порядок
+ * ключей в файле. Новый параметр: поле в purrgo_config_t и одна строка здесь.
+ *
+ *   CFG_INT    знаковое целое 1/2/4 байта, значение в [min, max]
+ *   CFG_UINT   беззнаковое целое или enum (размер берётся из sizeof поля)
+ *   CFG_BOOL   0|1 (другие значения игнорируются)
+ *   CFG_HEX32  uint32_t, 1-8 шестнадцатеричных цифр
+ *   CFG_STR    строка char[]; длина строго меньше размера поля,
+ *              valid (если задан) - дополнительная проверка
+ *   CFG_UTC    секунды от 2000-01-01, в файле YYYY-MM-DDTHH:MM:SSZ
+ *
+ * Не в таблице: backlight_on (не хранится), layers (ключи LAYER_*, таблица
+ * s_layers выше) и MAP_DIR по умолчанию (путь платформы, задаётся в init).
+ */
+typedef enum {
+    CFG_INT,
+    CFG_UINT,
+    CFG_BOOL,
+    CFG_HEX32,
+    CFG_STR,
+    CFG_UTC
+} cfg_kind_t;
+
+typedef struct {
+    const char* key;
+    cfg_kind_t  kind;
+    size_t      offset;                /* offsetof(purrgo_config_t, поле) */
+    size_t      size;                  /* sizeof поля */
+    int32_t     min;                   /* CFG_INT, CFG_UINT, CFG_BOOL */
+    int32_t     max;
+    int32_t     def;                   /* значение по умолчанию (числа) */
+    bool      (*valid)(const char*);   /* CFG_STR: доп. проверка, NULL - нет */
+} cfg_item_t;
+
+#define CFG_FIELD(f) offsetof(purrgo_config_t, f), sizeof(((purrgo_config_t*)0)->f)
+
+static const cfg_item_t s_cfg[] = {
+    { "TZ_MIN",       CFG_INT,   CFG_FIELD(tz_offset_minutes), -720, 840, 180, NULL },
+    { "MAP_DIR",      CFG_STR,   CFG_FIELD(map_dir),           0, 0, 0, map_dir_is_valid },
+    { "ROUTE_FILE",   CFG_STR,   CFG_FIELD(route_file),        0, 0, 0, name_is_plain },
+    { "ROUTE_SRC",    CFG_BOOL,  CFG_FIELD(route_from_tracks), 0, 1, 0, NULL },
+    { "LAST_LAT_1E7", CFG_INT,   CFG_FIELD(last_lat_1e7),      -900000000, 900000000, 537135000, NULL },
+    { "LAST_LON_1E7", CFG_INT,   CFG_FIELD(last_lon_1e7),      -1800000000, 1800000000, 284199000, NULL },
+    { "LAST_UTC",     CFG_UTC,   CFG_FIELD(last_utc_epoch),    0, 0, 0, NULL },
+    { "POI_MODE",     CFG_UINT,  CFG_FIELD(poi_mode),          PURRGO_POI_MODE_NO, PURRGO_POI_MODE_ICONS, PURRGO_POI_MODE_ICONS, NULL },
+    { "LOG_MODE",     CFG_UINT,  CFG_FIELD(log_mode),          LOGGER_MODE_STANDARD, LOGGER_MODE_OFF, LOGGER_MODE_STANDARD, NULL },
+    { "MAP_DETAILS",  CFG_UINT,  CFG_FIELD(map_details),       PURRGO_MAP_DETAILS_LOW, PURRGO_MAP_DETAILS_HIGH, PURRGO_MAP_DETAILS_HIGH, NULL },
+    { "POWER_SRC",    CFG_UINT,  CFG_FIELD(power_source),      0, PURRGO_POWER_SRC_COUNT - 1, PURRGO_POWER_SRC_DEFAULT, NULL },
+    { "SD_LOG",       CFG_BOOL,  CFG_FIELD(sd_log),            0, 1, 0, NULL },
+    /* 0 - OFF, 1 - LOW, 2 - HIGH. Старый файл с SOUND=1 (было ON) читается как LOW. */
+    { "SOUND",        CFG_UINT,  CFG_FIELD(sound_level),       PURRGO_SOUND_LEVEL_OFF, PURRGO_SOUND_LEVEL_COUNT - 1, PURRGO_SOUND_LEVEL_OFF, NULL },
+    { "BOOK_FILE",    CFG_STR,   CFG_FIELD(book_file),         0, 0, 0, name_is_plain },
+    { "BOOK_CRC",     CFG_HEX32, CFG_FIELD(book_crc32),        0, 0, 0, NULL },
+    { "BOOK_PAGE",    CFG_UINT,  CFG_FIELD(book_page),         0, INT32_MAX, 0, NULL },
+    /* Цель навигации действует, если есть WPT_SET=1 и корректные WPT_LAT и WPT_LON (см. load). */
+    { "WPT_SET",      CFG_BOOL,  CFG_FIELD(wpt_valid),         0, 1, 0, NULL },
+    { "WPT_LAT",      CFG_INT,   CFG_FIELD(wpt_lat_1e7),       -900000000, 900000000, 0, NULL },
+    { "WPT_LON",      CFG_INT,   CFG_FIELD(wpt_lon_1e7),       -1800000000, 1800000000, 0, NULL },
+    { "WPT_NAME",     CFG_STR,   CFG_FIELD(wpt_name),          0, 0, 0, NULL },
+};
+
+#define CFG_COUNT (sizeof(s_cfg) / sizeof(s_cfg[0]))
+
+_Static_assert(CFG_COUNT <= 32U, "cfg: битовая маска прочитанных ключей - uint32_t");
+
+/* Индекс параметра по ключу; CFG_COUNT - не найден. */
+static size_t cfg_find(const char* key)
+{
+    for (size_t i = 0; i < CFG_COUNT; i++) {
+        if (strcmp(key, s_cfg[i].key) == 0) {
+            return i;
+        }
+    }
+    return CFG_COUNT;
+}
+
+static void cfg_store_int(void* dst, size_t size, int64_t v)
+{
+    switch (size) {
+    case 1: { const uint8_t x = (uint8_t)v;  memcpy(dst, &x, sizeof x); break; }
+    case 2: { const uint16_t x = (uint16_t)v; memcpy(dst, &x, sizeof x); break; }
+    default: { const uint32_t x = (uint32_t)v; memcpy(dst, &x, sizeof x); break; }
+    }
+}
+
+static int64_t cfg_fetch_int(const void* src, size_t size, bool is_signed)
+{
+    switch (size) {
+    case 1: { uint8_t x;  memcpy(&x, src, sizeof x); return is_signed ? (int8_t)x  : (int64_t)x; }
+    case 2: { uint16_t x; memcpy(&x, src, sizeof x); return is_signed ? (int16_t)x : (int64_t)x; }
+    default: { uint32_t x; memcpy(&x, src, sizeof x); return is_signed ? (int32_t)x : (int64_t)x; }
+    }
+}
+
+/* Применяет значение из файла к полю; false - значение неверное, поле не тронуто. */
+static bool cfg_apply(const cfg_item_t* it, const char* val)
+{
+    void* dst = (uint8_t*)&app_config + it->offset;
+
+    switch (it->kind) {
+    case CFG_INT:
+    case CFG_UINT:
+    case CFG_BOOL: {
+        const int32_t v = parse_int32(val);
+        if (v < it->min || v > it->max) {
+            return false;
+        }
+        cfg_store_int(dst, it->size, (it->kind == CFG_BOOL) ? (v == 1) : v);
+        return true;
+    }
+    case CFG_HEX32: {
+        uint32_t v;
+        if (!parse_hex32(val, &v)) {
+            return false;
+        }
+        cfg_store_int(dst, it->size, v);
+        return true;
+    }
+    case CFG_STR: {
+        const size_t len = strlen(val);
+        if (len >= it->size || (it->valid != NULL && !it->valid(val))) {
+            return false;
+        }
+        memcpy(dst, val, len + 1U);
+        return true;
+    }
+    case CFG_UTC: {
+        uint32_t epoch;
+        if (!parse_utc_text(val, &epoch)) {
+            return false;
+        }
+        cfg_store_int(dst, it->size, epoch);
+        return true;
+    }
+    }
+    return false;
+}
+
+/* Дописывает строку "KEY=значение\n"; новая длина или -1 при ошибке/переполнении. */
+static int cfg_append(char* buf, size_t size, int len, const cfg_item_t* it)
+{
+    if (len < 0 || (size_t)len >= size) {
+        return -1;
+    }
+
+    char*        out = buf + len;
+    const size_t room = size - (size_t)len;
+    const void*  src = (const uint8_t*)&app_config + it->offset;
+    int          n;
+
+    switch (it->kind) {
+    case CFG_INT:
+    case CFG_BOOL:
+        n = purrgo_snprintf(out, room, "%s=%d\n", it->key, (int)cfg_fetch_int(src, it->size, it->kind == CFG_INT));
+        break;
+    case CFG_UINT:
+        n = purrgo_snprintf(out, room, "%s=%u\n", it->key, (unsigned)cfg_fetch_int(src, it->size, false));
+        break;
+    case CFG_HEX32:
+        n = purrgo_snprintf(out, room, "%s=%08X\n", it->key, (unsigned)cfg_fetch_int(src, it->size, false));
+        break;
+    case CFG_STR:
+        n = purrgo_snprintf(out, room, "%s=%.*s\n", it->key, (int)(it->size - 1U), (const char*)src);
+        break;
+    case CFG_UTC: {
+        char text[UTC_TEXT_LEN + 1U];
+        format_utc_text((uint32_t)cfg_fetch_int(src, it->size, false), text, sizeof text);
+        n = purrgo_snprintf(out, room, "%s=%s\n", it->key, text);
+        break;
+    }
+    default:
+        n = -1;
+        break;
+    }
+    return (n < 0) ? -1 : len + n;
+}
+
+/* Устаревший ключ POI_ENABLED (0 - NO, 1 - CIRCLES); POI_MODE в файле перекрывает по порядку строк. */
+static void cfg_apply_legacy(const char* key, const char* val)
+{
+    if (strcmp(key, "POI_ENABLED") == 0) {
+        const int32_t enabled = parse_int32(val);
+
+        if (enabled == 0) {
+            app_config.poi_mode = PURRGO_POI_MODE_NO;
+        }
+        else if (enabled == 1) {
+            app_config.poi_mode = PURRGO_POI_MODE_CIRCLES;
+        }
+    }
+}
+
 void purrgo_config_init(void)
 {
-    /* Полный сброс: поля, которых нет в списке ниже, тоже обнуляются. */
+    /* Полный сброс: поля, которых нет в таблице, тоже обнуляются. */
     memset(&app_config, 0, sizeof app_config);
 
     /* Хук привязан к состоянию контроллера карты, а оно сбрасывается вместе с настройками. */
@@ -244,85 +491,28 @@ void purrgo_config_init(void)
     /* Последнее известное время хранится в конфигурации: сброс настроек сбрасывает и его. */
     purrgo_utc_hint_set_floor(0U);
 
-    /*
-     * Значения по умолчанию.
-     */
-    app_config.tz_offset_minutes = 180;
-    app_config.log_mode = LOGGER_MODE_STANDARD;
+    /* Значения по умолчанию из таблицы параметров (строки и время - пустые/0 после memset). */
+    for (size_t i = 0; i < CFG_COUNT; i++) {
+        const cfg_item_t* it = &s_cfg[i];
+
+        if (it->kind == CFG_INT || it->kind == CFG_UINT || it->kind == CFG_BOOL) {
+            cfg_store_int((uint8_t*)&app_config + it->offset, it->size, it->def);
+        }
+    }
+
     app_config.backlight_on = true;
 
-    /*
-     * POI по умолчанию отображаются иконками. Сохранённое в config значение
-     * POI_MODE (в том числе NO) перекрывает умолчание.
-     */
-    app_config.poi_mode = PURRGO_POI_MODE_ICONS;
-
-    /*
-     * Подписи по умолчанию выключены.
-     *
-     * На текущем этапе механизм отрисовки подписей ещё не реализован.
-     */
-    app_config.map_details = PURRGO_MAP_DETAILS_HIGH;
-
-    /*
-     * Источник питания: основной тип элементов - Ni-MH.
-     */
-    app_config.power_source = PURRGO_POWER_SRC_DEFAULT;
-
-    /* Запись лога на SD по умолчанию выключена. */
-    app_config.sd_log = false;
-
-    /* Звуковые сигналы по умолчанию выключены. */
-    app_config.sound_level = PURRGO_SOUND_LEVEL_OFF;
-
-    /*
-     * Отображение текущего трека по умолчанию включено.
-     */
-
-
-    /*
-     * Видимость слоев карты.
-     */
+    /* Видимость слоёв карты. */
     app_config.layers = purrgo_layers_default();
 
-    /*
-     * Базовый путь к картам для PC-эмулятора.
-     */
+    /* Базовый путь к картам для PC-эмулятора. */
     purrgo_snprintf(
         app_config.map_dir,
         sizeof(app_config.map_dir),
         "%s",
         purrgo_fs_get_maps_path()
     );
-
-    /*
-     * Маршрут по умолчанию не выбран.
-     */
-    app_config.route_file[0] = '\0';
-    app_config.route_from_tracks = false;
-
-    /*
-     * Цель навигации не задана.
-     */
-    app_config.wpt_valid = false;
-    app_config.wpt_lat_1e7 = 0;
-    app_config.wpt_lon_1e7 = 0;
-    app_config.wpt_name[0] = '\0';
-
-    /*
-     * Книга не открывалась.
-     */
-    app_config.book_file[0] = '\0';
-    app_config.book_crc32 = 0;
-    app_config.book_page = 0;
-
-    /*
-     * Центр карты на холодном старте, пока в PURRGO.CFG нет сохранённого.
-     */
-    app_config.last_lat_1e7 = 537135000;
-    app_config.last_lon_1e7 = 284199000;
 }
-
 
 #define CONFIG_PATH_MAX 96
 
@@ -370,47 +560,6 @@ static void config_recover_interrupted_save(void)
         PURRGO_LOGW("Recovering config from interrupted save\r\n");
         (void)purrgo_fs_replace(tmp_path, cfg_path);
     }
-}
-
-/*
- * Проверка MAP_DIR из PURRGO.CFG. Каталог карты - полный путь (например
- * "0:/PURRGO/MAPS/name"), поэтому '/' и ':' допустимы, в отличие от имён
- * ROUTE_FILE и BOOK_FILE. Отбрасываются обратная косая черта, управляющие
- * символы и компоненты "..". Сам путь к каталогу карт платформы ("../../.."
- * в PC-эмуляторе) проверке не подлежит, проверяется только остаток после него.
- */
-static bool map_dir_is_valid(const char* path)
-{
-    if (path[0] == '\0') {
-        return false;
-    }
-
-    const char* maps = purrgo_fs_get_maps_path();
-    const size_t maps_len = strlen(maps);
-    if (maps_len > 0 && strncmp(path, maps, maps_len) == 0 &&
-        (path[maps_len] == '\0' || path[maps_len] == '/')) {
-        path += maps_len;
-    }
-
-    for (const char* p = path; *p != '\0'; p++) {
-        if (*p == '\\' || (unsigned char)*p < 0x20u) {
-            return false;
-        }
-    }
-
-    for (const char* p = path; *p != '\0'; ) {
-        const char* end = strchr(p, '/');
-        const size_t len = (end != NULL) ? (size_t)(end - p) : strlen(p);
-
-        if (len == 2 && p[0] == '.' && p[1] == '.') {
-            return false;
-        }
-        if (end == NULL) {
-            break;
-        }
-        p = end + 1;
-    }
-    return true;
 }
 
 bool purrgo_config_load(void)
@@ -467,295 +616,41 @@ bool purrgo_config_load(void)
         return false;
     }
 
-    char* line = buf;
+    /* Ключи, значения которых прочитаны и приняты (бит = индекс в s_cfg). */
+    uint32_t seen = 0U;
 
-    /* Цель навигации собирается из нескольких ключей: задана, если есть SET, LAT и LON. */
-    bool wpt_set = false;
-    bool wpt_have_lat = false;
-    bool wpt_have_lon = false;
+    char* line = buf;
 
     while (*line) {
         char* end = line;
 
-        /*
-         * Поиск конца строки.
-         */
-        while (
-            *end &&
-            *end != '\n' &&
-            *end != '\r'
-        ) {
+        /* Поиск конца строки. */
+        while (*end && *end != '\n' && *end != '\r') {
             end++;
         }
 
-        bool is_eof = (*end == '\0');
+        const bool is_eof = (*end == '\0');
 
-        /*
-         * Временно превращаем конец строки в '\0'.
-         */
+        /* Временно превращаем конец строки в '\0'. */
         *end = '\0';
 
-        /*
-         * Поиск разделителя KEY=VALUE.
-         */
+        /* Поиск разделителя KEY=VALUE. */
         char* delim = strchr(line, '=');
 
         if (delim) {
             *delim = '\0';
 
-            char* key = line;
-            char* val = delim + 1;
+            const char* key = line;
+            const char* val = delim + 1;
+            const size_t i = cfg_find(key);
 
-            /*
-             * Часовой пояс в минутах.
-             */
-            if (strcmp(key, "TZ_MIN") == 0) {
-                int32_t tz_min = parse_int32(val);
-
-                if (
-                    tz_min >= -720 &&
-                    tz_min <= 840
-                ) {
-                    app_config.tz_offset_minutes =
-                        (int16_t)tz_min;
+            if (i < CFG_COUNT) {
+                if (cfg_apply(&s_cfg[i], val)) {
+                    seen |= 1U << i;
                 }
             }
-
-            /*
-             * Каталог карт.
-             */
-            else if (strcmp(key, "MAP_DIR") == 0) {
-                if (map_dir_is_valid(val)) {
-                    purrgo_snprintf(
-                        app_config.map_dir,
-                        sizeof(app_config.map_dir),
-                        "%.*s",
-                        (int)(sizeof(app_config.map_dir) - 1),
-                        val
-                    );
-                }
-            }
-
-            /*
-             * Файл маршрута (только имя, без пути).
-             */
-            else if (strcmp(key, "ROUTE_FILE") == 0) {
-                if (strchr(val, '/') == NULL && strchr(val, '\\') == NULL &&
-                    val[0] != '.' &&
-                    strlen(val) < sizeof(app_config.route_file)) {
-                    purrgo_snprintf(
-                        app_config.route_file,
-                        sizeof(app_config.route_file),
-                        "%s",
-                        val
-                    );
-                }
-            }
-
-            else if (strcmp(key, "ROUTE_SRC") == 0) {
-                app_config.route_from_tracks = (parse_int32(val) == 1);
-            }
-
-            /*
-             * Цель навигации (Waypoint).
-             */
-            else if (strcmp(key, "WPT_SET") == 0) {
-                wpt_set = (parse_int32(val) != 0);
-            }
-            else if (strcmp(key, "WPT_LAT") == 0) {
-                int32_t lat = parse_int32(val);
-
-                if (lat >= -900000000 && lat <= 900000000) {
-                    app_config.wpt_lat_1e7 = lat;
-                    wpt_have_lat = true;
-                }
-            }
-            else if (strcmp(key, "WPT_LON") == 0) {
-                int32_t lon = parse_int32(val);
-
-                if (lon >= -1800000000 && lon <= 1800000000) {
-                    app_config.wpt_lon_1e7 = lon;
-                    wpt_have_lon = true;
-                }
-            }
-            else if (strcmp(key, "WPT_NAME") == 0) {
-                if (strlen(val) < sizeof(app_config.wpt_name)) {
-                    purrgo_snprintf(
-                        app_config.wpt_name,
-                        sizeof(app_config.wpt_name),
-                        "%s",
-                        val
-                    );
-                }
-            }
-
-            /*
-             * Позиция чтения: файл книги (только имя), CRC файла и страница.
-             */
-            else if (strcmp(key, "BOOK_FILE") == 0) {
-                if (strchr(val, '/') == NULL && strchr(val, '\\') == NULL &&
-                    val[0] != '.' &&
-                    strlen(val) < sizeof(app_config.book_file)) {
-                    purrgo_snprintf(
-                        app_config.book_file,
-                        sizeof(app_config.book_file),
-                        "%s",
-                        val
-                    );
-                }
-            }
-            else if (strcmp(key, "BOOK_CRC") == 0) {
-                uint32_t crc;
-                if (parse_hex32(val, &crc)) {
-                    app_config.book_crc32 = crc;
-                }
-            }
-            else if (strcmp(key, "BOOK_PAGE") == 0) {
-                int32_t page = parse_int32(val);
-                if (page >= 0) {
-                    app_config.book_page = (uint32_t)page;
-                }
-            }
-
-            /*
-             * Последняя широта.
-             */
-            else if (strcmp(key, "LAST_LAT_1E7") == 0) {
-                int32_t lat = parse_int32(val);
-
-                if (
-                    lat >= -900000000 &&
-                    lat <= 900000000
-                ) {
-                    app_config.last_lat_1e7 = lat;
-                }
-            }
-
-            /*
-             * Последняя долгота.
-             */
-            else if (strcmp(key, "LAST_LON_1E7") == 0) {
-                int32_t lon = parse_int32(val);
-
-                if (
-                    lon >= -1800000000 &&
-                    lon <= 1800000000
-                ) {
-                    app_config.last_lon_1e7 = lon;
-                }
-            }
-
-            /*
-             * Последнее известное время UTC (нижняя граница для времени приёмника и меток файлов).
-             */
-            else if (strcmp(key, "LAST_UTC") == 0) {
-                uint32_t epoch;
-
-                if (parse_utc_text(val, &epoch)) {
-                    app_config.last_utc_epoch = epoch;
-                }
-            }
-
-            /*
-             * Глобальное включение POI.
-             *
-             * Поддержка старого формата.
-             */
-            else if (strcmp(key, "POI_ENABLED") == 0) {
-                int32_t enabled = parse_int32(val);
-
-                if (enabled == 0) {
-                    app_config.poi_mode = PURRGO_POI_MODE_NO;
-                }
-                else if (enabled == 1) {
-                    app_config.poi_mode = PURRGO_POI_MODE_CIRCLES;
-                }
-            }
-
-            /*
-             * Режим отображения POI.
-             */
-            else if (strcmp(key, "POI_MODE") == 0) {
-                int32_t mode = parse_int32(val);
-
-                if (
-                    mode == PURRGO_POI_MODE_NO ||
-                    mode == PURRGO_POI_MODE_CIRCLES ||
-                    mode == PURRGO_POI_MODE_ICONS
-                ) {
-                    app_config.poi_mode = (purrgo_poi_mode_t)mode;
-                }
-            }
-
-            /*
-             * Детализация карты.
-             */
-            else if (strcmp(key, "MAP_DETAILS") == 0) {
-                int32_t mode = parse_int32(val);
-
-                if (
-                    mode == PURRGO_MAP_DETAILS_LOW ||
-                    mode == PURRGO_MAP_DETAILS_HIGH
-                ) {
-                    app_config.map_details = (purrgo_map_details_t)mode;
-                }
-            }
-
-            /*
-             * Источник питания.
-             */
-            else if (strcmp(key, "POWER_SRC") == 0) {
-                int32_t src = parse_int32(val);
-
-                if (src >= 0 && src < PURRGO_POWER_SRC_COUNT) {
-                    app_config.power_source = (purrgo_power_source_t)src;
-                }
-            }
-
-            /*
-             * Запись диагностического лога на SD.
-             */
-            else if (strcmp(key, "SD_LOG") == 0) {
-                const int32_t on = parse_int32(val);
-
-                if (on == 0 || on == 1) {
-                    app_config.sd_log = (on == 1);
-                }
-            }
-
-            /*
-             * Звуковые сигналы.
-             */
-            else if (strcmp(key, "SOUND") == 0) {
-                /* 0 - OFF, 1 - LOW, 2 - HIGH. Старый файл с SOUND=1 (было ON) читается как LOW. */
-                const int32_t level = parse_int32(val);
-
-                if (level >= (int32_t)PURRGO_SOUND_LEVEL_OFF && level < (int32_t)PURRGO_SOUND_LEVEL_COUNT) {
-                    app_config.sound_level = (purrgo_sound_level_t)level;
-                }
-            }
-
-            /*
-             * Режим записи трека.
-             */
-            else if (strcmp(key, "LOG_MODE") == 0) {
-                int32_t mode = parse_int32(val);
-
-                if (
-                    mode == LOGGER_MODE_OFF ||
-                    mode == LOGGER_MODE_STANDARD ||
-                    mode == LOGGER_MODE_EXPEDITION
-                ) {
-                    app_config.log_mode = (track_logger_mode_t)mode;
-                }
-            }
-
-
-
-            /*
-             * Видимость слоев карты.
-             */
             else if (strncmp(key, "LAYER_", 6) == 0) {
+                /* Видимость слоёв карты: LAYER_<ключ>=0|1, любое ненулевое значение - включён. */
                 const int id = layer_find(key + 6);
 
                 if (id >= 0) {
@@ -769,6 +664,9 @@ bool purrgo_config_load(void)
                     }
                 }
             }
+            else {
+                cfg_apply_legacy(key, val);
+            }
         }
 
         if (is_eof) {
@@ -777,18 +675,18 @@ bool purrgo_config_load(void)
 
         line = end + 1;
 
-        /*
-         * Пропуск CR/LF между строками.
-         */
-        while (
-            *line == '\n' ||
-            *line == '\r'
-        ) {
+        /* Пропуск CR/LF между строками. */
+        while (*line == '\n' || *line == '\r') {
             line++;
         }
     }
 
-    app_config.wpt_valid = wpt_set && wpt_have_lat && wpt_have_lon;
+    /* Цель навигации задана, только если приняты и WPT_LAT, и WPT_LON. */
+    if (app_config.wpt_valid &&
+        (seen & ((1U << cfg_find("WPT_LAT")) | (1U << cfg_find("WPT_LON")))) !=
+            ((1U << cfg_find("WPT_LAT")) | (1U << cfg_find("WPT_LON")))) {
+        app_config.wpt_valid = false;
+    }
 
     purrgo_utc_hint_set_floor(app_config.last_utc_epoch);
 
@@ -799,7 +697,6 @@ bool purrgo_config_load(void)
 
     return true;
 }
-
 
 bool purrgo_config_save(void)
 {
@@ -822,8 +719,6 @@ bool purrgo_config_save(void)
     if (purrgo_utc_hint_estimate(&utc_now) && utc_now > app_config.last_utc_epoch) {
         app_config.last_utc_epoch = utc_now;
     }
-    char utc_text[UTC_TEXT_LEN + 1U];
-    format_utc_text(app_config.last_utc_epoch, utc_text, sizeof utc_text);
 
     PURRGO_LOG(
         "Saving configuration to: %s\n\r",
@@ -845,80 +740,12 @@ bool purrgo_config_save(void)
     char buf[CONFIG_SAVE_MAX_SIZE];
 
     /*
-     * Формируем текстовую конфигурацию.
+     * Формируем текстовую конфигурацию: по строке KEY=значение на параметр таблицы s_cfg.
      */
-    int len = purrgo_snprintf(
-        buf,
-        sizeof(buf),
-
-        "TZ_MIN=%d\n"
-        "MAP_DIR=%.*s\n"
-        "ROUTE_FILE=%.*s\n"
-        "ROUTE_SRC=%d\n"
-        "LAST_LAT_1E7=%d\n"
-        "LAST_LON_1E7=%d\n"
-        "LAST_UTC=%s\n"
-        "POI_MODE=%d\n"
-
-        "LOG_MODE=%d\n"
-        "MAP_DETAILS=%d\n"
-        "POWER_SRC=%d\n"
-        "SD_LOG=%d\n"
-        "SOUND=%d\n"
-        "BOOK_FILE=%.*s\n"
-        "BOOK_CRC=%08X\n"
-        "BOOK_PAGE=%u\n"
-        "WPT_SET=%d\n"
-        "WPT_LAT=%d\n"
-        "WPT_LON=%d\n"
-        "WPT_NAME=%.*s\n",
-
-        (int)app_config.tz_offset_minutes,
-
-        (int)(sizeof(app_config.map_dir) - 1),
-        app_config.map_dir,
-
-        (int)(sizeof(app_config.route_file) - 1),
-        app_config.route_file,
-
-        app_config.route_from_tracks ? 1 : 0,
-
-        (int)app_config.last_lat_1e7,
-
-        (int)app_config.last_lon_1e7,
-
-        utc_text,
-
-        (int)app_config.poi_mode,
-
-
-
-        (int)app_config.log_mode,
-
-        (int)app_config.map_details,
-
-        (int)app_config.power_source,
-
-        app_config.sd_log ? 1 : 0,
-
-        (int)app_config.sound_level,
-
-        (int)(sizeof(app_config.book_file) - 1),
-        app_config.book_file,
-
-        (unsigned)app_config.book_crc32,
-
-        (unsigned)app_config.book_page,
-
-        app_config.wpt_valid ? 1 : 0,
-
-        (int)app_config.wpt_lat_1e7,
-
-        (int)app_config.wpt_lon_1e7,
-
-        (int)(sizeof(app_config.wpt_name) - 1),
-        app_config.wpt_name
-    );
+    int len = 0;
+    for (size_t i = 0; i < CFG_COUNT; i++) {
+        len = cfg_append(buf, sizeof(buf), len, &s_cfg[i]);
+    }
 
     /*
      * Слои карты: по строке LAYER_<ИМЯ>=0|1 на слой (текст для ручной правки).
