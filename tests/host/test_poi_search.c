@@ -246,6 +246,7 @@ static void test_categories(void)
     CHECK(strstr(purrgo_poi_category_title(0), "Lodging") != NULL);
     CHECK(purrgo_poi_category_mask(6) == (1ULL << (145 - 128)));
     CHECK((purrgo_poi_category_mask(0) & (1ULL << (167 - 128))) != 0u);
+    CHECK(purrgo_poi_category_mask(11) == ((1ULL << (144 - 128)) | (1ULL << (155 - 128))));   /* броды и перевалы */
     CHECK(purrgo_poi_category_mask(99) == 0u && purrgo_poi_category_title(99)[0] == '\0');
     for (size_t c = 0; c < purrgo_poi_category_count(); c++) {
         CHECK(purrgo_poi_category_mask(c) != 0u);

@@ -52,8 +52,8 @@ static const poi_category_t k_categories[] = {
       BIT(130) | BIT(156) },
     { "Интересное / Sights",
       BIT(141) | BIT(153) | BIT(154) | BIT(157) | BIT(162) | BIT(163) | BIT(164) },
-    { "Перевалы / Passes",
-      BIT(155) },
+    { "Перевалы, броды / Passes",
+      BIT(144) | BIT(155) },
     { "Населённые пункты / Towns",
       BIT(128) | BIT(129) },
 };
