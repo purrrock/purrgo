@@ -196,8 +196,6 @@ Code;PG_class;STYLE;LOD;Layer;OSM_Tags;Description;Enabled;Icon
 144;POI_SMALL;DARK_GRAY_CIRCLE;0;pois;natural=beach;Пляж;0;ромб
 144;POI_SMALL;DARK_GRAY_CIRCLE;0;pois;highway=ford;Брод;1;ромб
 145;POI_SMALL;DARK_GRAY_CIRCLE;0;pois;amenity=fuel;АЗС;1;автозаправка
-144;POI_SMALL;DARK_GRAY_CIRCLE;0;pois;highway=services;Служебный проезд;0;ромб
-144;POI_SMALL;DARK_GRAY_CIRCLE;0;pois;amenity=parking;Парковка;0;ромб
 139;POI_SMALL;DARK_GRAY_CIRCLE;0;pois;amenity=bicycle_repair_station;Ремонт велосипедов;1;велосипед
 164;POI_SMALL;DARK_GRAY_CIRCLE;0;pois;waterway=waterfall;Водопад;1;водопад
 146;POI_SMALL;DARK_GRAY_CIRCLE;0;pois;railway=station;Ж/д станция;1;автомобиль
