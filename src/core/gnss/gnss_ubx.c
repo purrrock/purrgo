@@ -303,22 +303,24 @@ bool purrgo_gnss_ubx_fresh(uint32_t msg_ms, uint32_t now_ms)
 
 /*
  * Время UTC из PVT. Берётся независимо от фикса: приёмник знает время раньше, чем позицию.
- * Время считается известным, только если приёмник объявил validDate и validTime и оценка
- * точности tAcc не хуже PURRGO_UBX_TIME_MAX_TACC_NS: время с большой погрешностью (например,
- * из RTC без поправки спутниками) - это "примерное" время, а на экране оно выглядело бы точным.
+ * Время считается известным, если приёмник объявил validDate и validTime. Оценка точности tAcc
+ * по умолчанию не проверяется: приёмник может часами присылать верное время с tAcc "неизвестна"
+ * (0xFFFFFFFF), а для трека и часов хватает точности в несколько секунд (проверено на устройстве).
+ * От времени, заведомо ушедшего назад (часы без поправки), защищает purrgo_utc_hint_filter().
+ * PURRGO_UBX_TIME_MAX_TACC_NS > 0 возвращает проверку: время с худшей tAcc считается неизвестным.
  * Если время неизвестно, поля времени решения не трогаются (их значения не используются:
  * интерфейс смотрит на time_valid и рисует прочерки).
  */
 #ifndef PURRGO_UBX_TIME_MAX_TACC_NS
-#define PURRGO_UBX_TIME_MAX_TACC_NS 1000000000UL   /* 1 с */
+#define PURRGO_UBX_TIME_MAX_TACC_NS 0UL   /* 0 - tAcc не проверять */
 #endif
 
 static void apply_pvt_time(const uint8_t *p, purrgo_gnss_solution_t *sol)
 {
     const uint8_t valid_flags = p[11];
     const uint32_t t_acc_ns = rd_u32(&p[12]);
-    const bool known = ((valid_flags & 0x01U) != 0U) && ((valid_flags & 0x02U) != 0U) &&
-                       (t_acc_ns <= (uint32_t)PURRGO_UBX_TIME_MAX_TACC_NS);
+    const bool acc_ok = (PURRGO_UBX_TIME_MAX_TACC_NS == 0UL) || (t_acc_ns <= (uint32_t)PURRGO_UBX_TIME_MAX_TACC_NS);
+    const bool known = ((valid_flags & 0x01U) != 0U) && ((valid_flags & 0x02U) != 0U) && acc_ok;
 
     sol->time_valid = known;
     if (known) {
