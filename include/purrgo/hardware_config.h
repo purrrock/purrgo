@@ -63,14 +63,10 @@
  * Период решений в PSMCT задаётся CFG-RATE-MEAS (PURRGO_GNSS_UPDATE_PERIOD_MS):
  * поддержаны 500 мс, 1 с, а также 2..10 с с шагом 1 с (4 Гц и выше PSMCT не поддерживает).
  *
- * Режим PSMOO (ON/OFF, значение 1, для периодов решений дольше 10 с) в навигации (карта,
- * путевой компьютер) не используется намеренно, поэтому PURRGO_GNSS_PSM принимает только
- * OFF и CT: между фиксами приёмник молчит, а ядро (таймаут фикса, запись трека раз в
- * секунду) и связь с модулем (gnss_link: контроль молчания) рассчитаны на поток данных
- * каждую секунду. PSMOO включается только в режиме "трекер с отключённым дисплеем"
- * (PURRGO_GNSS_TRACKER_MODE_OO, блок ниже; описание: docs/gnss-ubx.md, раздел
- * "Энергосбережение приёмника (PSM)"). Для PSMOO нужен RTC в модуле, а настройка
- * хранится и в слое BBR (RAM очищается в состоянии "off").
+ * Режим PSMOO (ON/OFF, значение 1) в прошивке не используется нигде: на модуле G10A-F30 он работал
+ * неприемлемо (docs/gnss-ubx.md, раздел "PSMOO: отказ от режима"), поэтому PURRGO_GNSS_PSM принимает
+ * только OFF и CT. Для периодов решений дольше 10 с трекер выключает приёмник по EN
+ * (PURRGO_GNSS_TRACKER_MODE_EN, блок ниже).
  *
  * Порядок настройки (последними, после всей остальной конфигурации; OPERATEMODE - самым
  * последним ключом, как рекомендует manual):
@@ -120,8 +116,6 @@
  *   PURRGO_GNSS_TRACKER_MODE_CT  (1) - PSMCT с редкими решениями: тот же циклический режим, что в навигации,
  *                                     но период решений PURRGO_GNSS_TRACKER_PERIOD_S (по умолчанию 10 с, предел
  *                                     PSMCT; CFG-RATE-MEAS). Настройка только в RAM, приёмник не уходит в "off".
- *   PURRGO_GNSS_TRACKER_MODE_OO  (2) - PSMOO (ON/OFF): приёмник просыпается раз в период, ищет фикс и засыпает.
- *                                     Сбои этого режима в рабочей прошивке не объяснены (docs/gnss-retention.md).
  *   PURRGO_GNSS_TRACKER_MODE_EN  (3) - цикл по EN: прошивка сама включает приёмник (EN = High) раз в период,
  *                                     ждёт фикс (не дольше таймаута), записывает точку и выключает (EN = Low).
  *                                     Скорость UART 38400, настройка только в RAM после каждого включения (BBR не
@@ -129,25 +123,17 @@
  *                                     паузы растут, при долгом поиске (слабое небо) приёмник не выключается и
  *                                     работает как PSMCT (PURRGO_GNSS_TRACKER_CT_PERIOD_S).
  *                                     По умолчанию.
- *   PURRGO_GNSS_TRACKER_PERIOD_S  период, с. MODE_CT: период решений, 1..10 (по умолчанию 10); MODE_OO: 5..3600 (по
- *                                 умолчанию 15; по manual PSMOO - для периодов дольше 10 с); MODE_EN: период между
- *                                 началами включений (по умолчанию 15). Время ядра в трекере: в режимах CT и OO фикс
+ *   PURRGO_GNSS_TRACKER_PERIOD_S  период, с. MODE_CT: период решений, 1..10 (по умолчанию 10); MODE_EN: период между
+ *                                 началами включений (по умолчанию 15). Время ядра в трекере: в режиме CT фикс
  *                                 считается устаревшим по PURRGO_GNSS_TRACKER_FIX_TIMEOUT_MS, в MODE_EN срок задаёт
  *                                 автомат (purrgo_gnss_tracker_fix_timeout_ms()).
- *   PURRGO_GNSS_TRACKER_ONTIME_S  только MODE_OO: сколько секунд приёмник остаётся в слежении после фикса и выдаёт
- *                                 решения (по умолчанию 2).
  *
  * MODE_EN (результаты теста GNSS_BBR, docs/gnss-retention.md): EN = Low стирает RAM приёмника, но BBR, эфемериды
  * и время сохраняются, поэтому после включения старт горячий (rx-ttff около 1 с на хорошем небе, 7-11 с при 4-5
  * спутниках). Включённое время на точку: загрузка ~0,3 с + время до фикса.
- *
- * MODE_OO по manual (MAX-M10S, 3.6.2.4): в состоянии "off" RAM приёмника очищается вместе с настройкой, поэтому всё,
- * что должно сохраниться (скорость UART, набор сообщений, параметры PSM), отправляется в слои RAM и BBR
- * (PURRGO_GNSS_UBX_LAYERS_PERSIST); RTC и BBR живут на питании backup-домена. DONOTENTEROFF = 0, ACQPERIOD = период.
  */
 #define PURRGO_GNSS_TRACKER_MODE_OFF 0
 #define PURRGO_GNSS_TRACKER_MODE_CT  1
-#define PURRGO_GNSS_TRACKER_MODE_OO  2
 #define PURRGO_GNSS_TRACKER_MODE_EN  3
 
 #ifndef PURRGO_GNSS_TRACKER_MODE
@@ -155,13 +141,12 @@
 #endif
 #if (PURRGO_GNSS_TRACKER_MODE != PURRGO_GNSS_TRACKER_MODE_OFF) && \
     (PURRGO_GNSS_TRACKER_MODE != PURRGO_GNSS_TRACKER_MODE_CT) && \
-    (PURRGO_GNSS_TRACKER_MODE != PURRGO_GNSS_TRACKER_MODE_OO) && \
     (PURRGO_GNSS_TRACKER_MODE != PURRGO_GNSS_TRACKER_MODE_EN)
-#error "PURRGO_GNSS_TRACKER_MODE must be PURRGO_GNSS_TRACKER_MODE_OFF (0), _CT (1), _OO (2) or _EN (3)"
+#error "PURRGO_GNSS_TRACKER_MODE must be PURRGO_GNSS_TRACKER_MODE_OFF (0), _CT (1) or _EN (3)"
 #endif
 
 #ifndef PURRGO_GNSS_TRACKER_PERIOD_S
-#if (PURRGO_GNSS_TRACKER_MODE == PURRGO_GNSS_TRACKER_MODE_OO) || (PURRGO_GNSS_TRACKER_MODE == PURRGO_GNSS_TRACKER_MODE_EN)
+#if PURRGO_GNSS_TRACKER_MODE == PURRGO_GNSS_TRACKER_MODE_EN
 #define PURRGO_GNSS_TRACKER_PERIOD_S 15
 #else
 #define PURRGO_GNSS_TRACKER_PERIOD_S 10
@@ -249,9 +234,6 @@
 #ifndef PURRGO_GNSS_TRACKER_CT_PERIOD_S
 #define PURRGO_GNSS_TRACKER_CT_PERIOD_S 10
 #endif
-#ifndef PURRGO_GNSS_TRACKER_ONTIME_S
-#define PURRGO_GNSS_TRACKER_ONTIME_S 2
-#endif
 
 /*
  * Режим питания приёмника в коротком включении цикла по EN (профиль TRACKER_EN): 0 - FULL (по умолчанию после EN = Low, кадр
@@ -271,7 +253,7 @@
 /* Срок действия фикса в трекере меняется с паузами и берётся у политики: purrgo_gnss_tracker_fix_timeout_ms(). */
 #else
 #define PURRGO_GNSS_TRACKER_EN_ACTIVE 0
-#define PURRGO_GNSS_TRACKER_PM_FRAMES 2   /* PSMCT: DONOTENTEROFF и OPERATEMODE; PSMOO: параметры и OPERATEMODE */
+#define PURRGO_GNSS_TRACKER_PM_FRAMES 2   /* PSMCT: DONOTENTEROFF и OPERATEMODE */
 /*
  * Фикс в трекере моложе этого срока считается действующим: два периода (пропущенный цикл) и запас
  * на поиск спутников после потери сигнала - 30 с.
@@ -280,30 +262,16 @@
     ((2U * (unsigned)PURRGO_GNSS_TRACKER_PERIOD_S + 30U) * 1000U)
 #endif
 #if PURRGO_GNSS_TRACKER_MODE == PURRGO_GNSS_TRACKER_MODE_EN
-/* Профили EN и CT выбираются во время работы (purrgo/gnss_duty.h); PSMOO и PSMCT "трекера" как режим не активны. */
-#define PURRGO_GNSS_TRACKER_PSMOO_ACTIVE 0
+/* Профили EN и CT выбираются во время работы (purrgo/gnss_duty.h); PSMCT "трекера" как режим не активен. */
 #define PURRGO_GNSS_TRACKER_PSMCT_ACTIVE 0
-#define PURRGO_GNSS_TRACKER_BAUD_FRAME 0
 #if (PURRGO_GNSS_TRACKER_CT_PERIOD_S < 1) || (PURRGO_GNSS_TRACKER_CT_PERIOD_S > 10)
 #error "PURRGO_GNSS_TRACKER_CT_PERIOD_S must be 1..10 for PSMCT (CFG-RATE-MEAS)"
 #endif
 #if PURRGO_GNSS_TRACKER_PERIOD_S < 1
 #error "PURRGO_GNSS_TRACKER_PERIOD_S must be >= 1"
 #endif
-#elif PURRGO_GNSS_TRACKER_MODE == PURRGO_GNSS_TRACKER_MODE_OO
-#define PURRGO_GNSS_TRACKER_PSMOO_ACTIVE 1
-#define PURRGO_GNSS_TRACKER_PSMCT_ACTIVE 0
-#define PURRGO_GNSS_TRACKER_BAUD_FRAME 1  /* скорость UART в слой BBR (после пробуждения RAM пуста) */
-#if (PURRGO_GNSS_TRACKER_PERIOD_S < 5) || (PURRGO_GNSS_TRACKER_PERIOD_S > 3600)
-#error "PURRGO_GNSS_TRACKER_PERIOD_S must be 5..3600 for PSMOO (CFG-PM-POSUPDATEPERIOD >= 5 s)"
-#endif
-#if (PURRGO_GNSS_TRACKER_ONTIME_S < 0) || (PURRGO_GNSS_TRACKER_ONTIME_S >= PURRGO_GNSS_TRACKER_PERIOD_S)
-#error "PURRGO_GNSS_TRACKER_ONTIME_S must be 0..PURRGO_GNSS_TRACKER_PERIOD_S-1"
-#endif
 #else
-#define PURRGO_GNSS_TRACKER_PSMOO_ACTIVE 0
 #define PURRGO_GNSS_TRACKER_PSMCT_ACTIVE 1
-#define PURRGO_GNSS_TRACKER_BAUD_FRAME 0
 #if (PURRGO_GNSS_TRACKER_PERIOD_S < 1) || (PURRGO_GNSS_TRACKER_PERIOD_S > 10)
 #error "PURRGO_GNSS_TRACKER_PERIOD_S must be 1..10 for PSMCT (CFG-RATE-MEAS)"
 #endif
@@ -311,13 +279,11 @@
 #else
 #define PURRGO_GNSS_TRACKER_ACTIVE 0
 #define PURRGO_GNSS_TRACKER_EN_ACTIVE 0
-#define PURRGO_GNSS_TRACKER_PSMOO_ACTIVE 0
 #define PURRGO_GNSS_TRACKER_PSMCT_ACTIVE 0
 #define PURRGO_GNSS_TRACKER_PM_FRAMES 0
-#define PURRGO_GNSS_TRACKER_BAUD_FRAME 0
 #endif
 
-/* Приёмнику могут включить любой режим PSM (PSMCT в навигации, PSMCT или PSMOO в трекере). */
+/* Приёмнику могут включить любой режим PSM (PSMCT в навигации и в трекере). */
 #define PURRGO_GNSS_PSM_ANY ((PURRGO_GNSS_PSM_ACTIVE) || (PURRGO_GNSS_TRACKER_ACTIVE))
 
 /*
@@ -341,7 +307,7 @@
  *   - BeiDou B1C в PSM не поддерживается (B1I поддерживается, но его нельзя включать
  *     одновременно с B1C и GLONASS L1OF - даташит G10A-F30, сноска 1);
  *   - SBAS в PSM не принимается, manual рекомендует его отключить.
- * Поэтому при PURRGO_GNSS_PSM != OFF (и при PSMOO в трекере) автоматически выключаются BeiDou и SBAS: в PSM они
+ * Поэтому при PURRGO_GNSS_PSM != OFF (и в режимах трекера CT и EN) автоматически выключаются BeiDou и SBAS: в PSM они
  * не работают. GPS, Galileo, GLONASS и QZSS остаются (по даташиту ток слежения в PSM
  * одинаков для GPS+GAL и GPS+GAL+GLO).
  *
@@ -417,8 +383,7 @@
 #endif
 
 /*
- * Слои для настройки, которая должна пережить состояние "off" PSMOO (RAM приёмника в нём очищается):
- * основные слои плюс BBR.
+ * Слои для настройки, которая должна пережить EN = Low (RAM приёмника при этом очищается): основные слои плюс BBR.
  */
 #define PURRGO_GNSS_UBX_LAYERS_PERSIST ((PURRGO_GNSS_UBX_LAYERS) | 0x02)
 

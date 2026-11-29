@@ -1,15 +1,14 @@
 /*
  * Аппаратный тест GNSS_BBR (-DPURRGO_HW_TEST=GNSS_BBR, см. hw_test.h).
  *
- * Вопрос: что приёмник G10A-F30 (u-blox M10) сохраняет между фиксами
- *   (1) при выключении по EN = Low на 15 с (идея "выключать между точками");
- *   (2) в режиме PSMOO (состояние "off" между фиксами).
+ * Вопрос: что приёмник G10A-F30 (u-blox M10) сохраняет между фиксами при выключении по EN = Low на 15 с
+ * (идея "выключать между точками"; режим PSMOO из проекта удалён, его фаза из теста тоже).
  * Сохраняется ли слой конфигурации BBR, часы, эфемериды и альманах (то есть возможен ли горячий старт).
  *
  * Ход теста (навигатор не запускается; результаты - в UART1 строками "HWTEST GNSS_BBR ..." и на дисплее):
  *
  *   0. Связь. Приёмник опрашивается UBX-NAV-STATUS на 38400 и на 115200 бод (в BBR мог остаться след
- *      прошивки). Состояние настройки читается и чистится от следов прошлых запусков.
+ *      прошивки). Состояние настройки читается и чистится от следов прошлых запусков (в том числе PM-ключей PSMOO в BBR).
  *   1. ACQ. Ожидание первого фикса (PURRGO_HWTEST_GNSS_ACQ_TIMEOUT_S), затем выдержка, чтобы приёмник
  *      набрал эфемериды. Снимок "BASE": msss, эфемериды/альманах (UBX-NAV-ORB), маркер.
  *   2. EN. PURRGO_HWTEST_GNSS_EN_CYCLES раз: в RAM и BBR пишется настройка "NMEA выключен, NAV-PVT и NAV-STATUS
@@ -20,15 +19,7 @@
  *      питание ядра пропадало), число спутников с эфемеридами и альманахом (UBX-NAV-ORB), достоверность времени.
  *      Время до фикса берётся из момента приёма первого PVT с фиксом (hot start около 1-3 с, cold start 25-30 с).
  *      Результат каждого пункта: yes / NO / ? (не удалось определить, например приёмник не ответил на опрос).
- *   3. PSMOO. Набор систем как в рабочей прошивке (SBAS, GLONASS и BeiDou B1C выключены, B1I включён; после смены
- *      ГНСС перезапускается, тест ждёт фикс), затем вывод UBX-NAV-PVT / NAV-STATUS и параметры PSMOO в RAM и BBR
- *      (как у трекера) и режим PSMOO последним ключом. При отказе (NAK) на режим тест сам ищет причину: пробует
- *      только RAM и, как контроль, PSMCT в RAM (принимается ли PSM вообще).
- *      Наблюдение пассивное (тест ничего не отправляет, любая передача будит приёмник): по потоку PVT/STATUS на
- *      каждом всплеске определяются интервал между началами всплесков, длительность работы, msss первого STATUS
- *      (малое значение - ядро стартовало заново после "off"), ttff, ошибки UART и возврат NMEA (настройка потеряна).
- *      В конце один опрос проверяет маркер и режим PSMOO в BBR. Тишина дольше периода будит приёмник опросом.
- *   3b. FLASH (маска 4). Три безвредных ключа, по одному на слой: только RAM, BBR, Flash. Затем UBX-CFG-RST: сначала
+ *   3. FLASH (маска 4). Три безвредных ключа, по одному на слой: только RAM, BBR, Flash. Затем UBX-CFG-RST: сначала
  *      программный сброс (RAM стирается, BBR остаётся), потом аппаратный (стираются RAM и BBR). После каждого
  *      значения читаются из слоёв RAM, BBR и Flash: что пережило сброс и загружается ли Flash в RAM при старте.
  *      После аппаратного сброса снимается состояние навигационных данных. Аппаратный сброс может обнулить
@@ -36,18 +27,15 @@
  *   4. Откат. Из BBR удаляются все ключи теста, в RAM возвращается полный режим.
  *
  * Настройки (-D при сборке, значения по умолчанию ниже):
- *   PURRGO_HWTEST_GNSS_PHASES            битовая маска: 1 EN, 2 PSMOO, 4 FLASH (по умолчанию 3; 4 - только Flash, без ожидания
- *                                        фикса; 7 - все, FLASH последней)
+ *   PURRGO_HWTEST_GNSS_PHASES            битовая маска: 1 EN, 4 FLASH (по умолчанию 1; 4 - только Flash, без ожидания
+ *                                        фикса; 5 - обе, FLASH последней; 0 - только связь и откат: чистит BBR модуля
+ *                                        от следов прошлых прошивок, в том числе от настройки PSMOO)
  *   PURRGO_HWTEST_GNSS_ACQ_TIMEOUT_S     300
  *   PURRGO_HWTEST_GNSS_ACQ_HOLD_S        20     выдержка после первого фикса
  *   PURRGO_HWTEST_GNSS_EN_CYCLES         3
  *   PURRGO_HWTEST_GNSS_EN_OFF_S          15
  *   PURRGO_HWTEST_GNSS_EN_FIX_TIMEOUT_S  90
- *   PURRGO_HWTEST_GNSS_PSMOO_PERIOD_S    15
- *   PURRGO_HWTEST_GNSS_PSMOO_ONTIME_S    2
  *   PURRGO_HWTEST_GNSS_HOT_MS            15000  фикс не позже этого после EN High = горячий старт
- *   PURRGO_HWTEST_GNSS_PSMOO_CYCLES      6      сколько всплесков наблюдать
- *   PURRGO_HWTEST_GNSS_PSMOO_BAUD        0      115200: скорость модуля пишется в RAM и BBR (как в рабочей прошивке)
  *
  * Тест нужно запускать на улице (или у окна с хорошим небом): без фикса сравнение эфемерид и времени фикса
  * теряет смысл (тест об этом напишет).
@@ -77,7 +65,7 @@
 #include <string.h>
 
 #ifndef PURRGO_HWTEST_GNSS_PHASES
-#define PURRGO_HWTEST_GNSS_PHASES 3
+#define PURRGO_HWTEST_GNSS_PHASES 1
 #endif
 #ifndef PURRGO_HWTEST_GNSS_ACQ_TIMEOUT_S
 #define PURRGO_HWTEST_GNSS_ACQ_TIMEOUT_S 300U
@@ -94,25 +82,13 @@
 #ifndef PURRGO_HWTEST_GNSS_EN_FIX_TIMEOUT_S
 #define PURRGO_HWTEST_GNSS_EN_FIX_TIMEOUT_S 90U
 #endif
-#ifndef PURRGO_HWTEST_GNSS_PSMOO_PERIOD_S
-#define PURRGO_HWTEST_GNSS_PSMOO_PERIOD_S 15U
-#endif
-#ifndef PURRGO_HWTEST_GNSS_PSMOO_ONTIME_S
-#define PURRGO_HWTEST_GNSS_PSMOO_ONTIME_S 2U
-#endif
-#ifndef PURRGO_HWTEST_GNSS_PSMOO_CYCLES
-#define PURRGO_HWTEST_GNSS_PSMOO_CYCLES 6U
-#endif
 /* Фикс не позже стольких мс после EN High считается горячим стартом (холодный старт при том же небе - 60-80 с). */
 #ifndef PURRGO_HWTEST_GNSS_HOT_MS
 #define PURRGO_HWTEST_GNSS_HOT_MS 15000U
 #endif
-/* 0 - скорость модуля не меняется (38400); 115200 - как в рабочей прошивке: скорость пишется в RAM и BBR. */
-#ifndef PURRGO_HWTEST_GNSS_PSMOO_BAUD
-#define PURRGO_HWTEST_GNSS_PSMOO_BAUD 0U
-#endif
-#if (PURRGO_HWTEST_GNSS_PSMOO_BAUD != 0U) && (PURRGO_HWTEST_GNSS_PSMOO_BAUD != 115200U)
-#error "PURRGO_HWTEST_GNSS_PSMOO_BAUD must be 0 or 115200"
+/* Бит 2 (фаза PSMOO) удалён вместе с режимом: PSMOO в проекте не используется. */
+#if (PURRGO_HWTEST_GNSS_PHASES) & 2
+#error "PURRGO_HWTEST_GNSS_PHASES: bit 2 (PSMOO phase) was removed; use 1 (EN), 4 (FLASH) or 0 (only cleanup)"
 #endif
 
 #define HT(...) purrgo_logger_write(__VA_ARGS__)
@@ -149,7 +125,7 @@
 #define KEY_SIG_BDS_B1C    0x1031000FU   /* CFG-SIGNAL-BDS_B1C_ENA, L: по умолчанию 1; в PSM не поддерживается */
 #define KEY_MSGOUT_PVT     0x20910007U   /* CFG-MSGOUT-UBX_NAV_PVT_UART1, U1 */
 #define KEY_MSGOUT_STATUS  0x2091001BU   /* CFG-MSGOUT-UBX_NAV_STATUS_UART1, U1 */
-#define KEY_PM_OPMODE      0x20D00001U   /* CFG-PM-OPERATEMODE, E1: 0 FULL, 1 PSMOO, 2 PSMCT */
+#define KEY_PM_OPMODE      0x20D00001U   /* CFG-PM-OPERATEMODE, E1: 0 FULL, 1 PSMOO (не используется), 2 PSMCT */
 #define KEY_PM_NOOFF       0x10D00008U   /* CFG-PM-DONOTENTEROFF, L */
 #define KEY_PM_POSPERIOD   0x40D00002U   /* CFG-PM-POSUPDATEPERIOD, U4 */
 #define KEY_PM_ACQPERIOD   0x40D00003U   /* CFG-PM-ACQPERIOD, U4 */
@@ -743,7 +719,7 @@ static bool link_up(uint32_t t_start, uint32_t timeout_ms, uint32_t *reply_ms)
     return false;
 }
 
-/* Разбудить приёмник из "off" PSMOO: любой фронт на RX (manual MAX-M10S, 3.6.2.5). */
+/* Разбудить приёмник из "off" (если в BBR остался PSMOO прошлой прошивки): любой фронт на RX (manual MAX-M10S, 3.6.2.5). */
 static void wake_receiver(void)
 {
     static const uint8_t wake[] = { 0xFF, 0xFF, 0xFF, 0xFF };
@@ -803,7 +779,7 @@ static void cleanup_receiver(const char *why)
     wake_receiver();
     if (s_baud != BAUD_FACTORY)
     {
-        /* Модуль мог остаться на рабочей скорости (BBR прошлого запуска или PSMOO_BAUD): вернуть заводскую. */
+        /* Модуль мог остаться на рабочей скорости (BBR прошлого запуска или прошлой прошивки): вернуть заводскую. */
         HT("HWTEST GNSS_BBR cleanup (%s): module at %lu baud, restoring %u\r\n", why, (unsigned long)s_baud,
            (unsigned)BAUD_FACTORY);
         (void)set_module_baud(BAUD_FACTORY, LAYER_RAM);
@@ -1064,276 +1040,6 @@ static void __attribute__((unused)) run_en_phase(void)
     scr_refresh(true);
 }
 
-/* ------------------------------------------------------------------------- */
-/* Фаза 3: PSMOO                                                              */
-/* ------------------------------------------------------------------------- */
-
-static void __attribute__((unused)) run_psmoo_phase(void)
-{
-    static const purrgo_ubx_cfg_item_t out_cfg[] = {
-        { KEY_NMEA_UART1, 0U }, { KEY_MSGOUT_PVT, 1U }, { KEY_MSGOUT_STATUS, 1U }, { KEY_MARKER, 1U },
-    };
-    static const purrgo_ubx_cfg_item_t pm_params[] = {
-        { KEY_PM_POSPERIOD, (uint32_t)PURRGO_HWTEST_GNSS_PSMOO_PERIOD_S },
-        { KEY_PM_ACQPERIOD, (uint32_t)PURRGO_HWTEST_GNSS_PSMOO_PERIOD_S },
-        { KEY_PM_ONTIME,    (uint32_t)PURRGO_HWTEST_GNSS_PSMOO_ONTIME_S },
-        { KEY_PM_NOOFF,     0U },
-    };
-    static const purrgo_ubx_cfg_item_t pm_mode = { KEY_PM_OPMODE, 1U };
-
-    const uint32_t silence_ms = ((2U * PURRGO_HWTEST_GNSS_PSMOO_PERIOD_S) + 15U) * 1000U;
-    unsigned nmea_back = 0U;
-    unsigned silences = 0U;
-    bool mode_in_bbr = true;
-
-    HT("HWTEST GNSS_BBR === phase PSMOO: period %u s, on-time %u s, %u bursts ===\r\n",
-       (unsigned)PURRGO_HWTEST_GNSS_PSMOO_PERIOD_S, (unsigned)PURRGO_HWTEST_GNSS_PSMOO_ONTIME_S,
-       (unsigned)PURRGO_HWTEST_GNSS_PSMOO_CYCLES);
-    head_set(0, "GNSS_BBR  phase PSMOO");
-    head_set(1, "period %us ontime %us", (unsigned)PURRGO_HWTEST_GNSS_PSMOO_PERIOD_S,
-             (unsigned)PURRGO_HWTEST_GNSS_PSMOO_ONTIME_S);
-
-    /* Приёмник должен работать (после фазы EN он включён; без фазы EN - просто работает). */
-    if (!link_up(HAL_GetTick(), 15000U, NULL))
-    {
-        HT("HWTEST GNSS_BBR PSMOO: module does not answer, phase skipped\r\n");
-        res_add("PSMOO: no module reply");
-        return;
-    }
-
-    /*
-     * Набор систем как в рабочей прошивке (gnss_receiver.c, PURRGO_GNSS_SIGNALS = GPS_GAL_BDS): SBAS выключен
-     * (manual: в PSM он не обрабатывается), GLONASS выключен, BeiDou B1C выключен (в PSM не поддерживается;
-     * по умолчанию он включён), B1I включён. Порядок тоже как там: сначала выключения, потом включения.
-     * Смена набора перезапускает ГНСС, поэтому после неё ждём связь и фикс (рабочий трекер входит в PSMOO с фиксом).
-     */
-    static const purrgo_ubx_cfg_item_t signals[] = {
-        { KEY_SBAS, 0U }, { KEY_SIG_GLO, 0U }, { KEY_SIG_BDS_B1C, 0U }, { KEY_SIG_BDS_B1, 1U }, { KEY_SIG_BDS, 1U },
-    };
-    const int c0 = valset(LAYER_RAM_BBR, signals, sizeof signals / sizeof signals[0]);
-
-    delay_ms(3000U);
-    (void)link_up(HAL_GetTick(), 10000U, NULL);
-
-    uint32_t pre_fix_ms = 0U;
-
-    s_t_first_fix = 0U;
-    const bool pre_fix = wait_fix(HAL_GetTick(), 90U, "PSM-pre", &pre_fix_ms);
-
-    HT("HWTEST GNSS_BBR PSMOO: signals (SBAS/GLO/B1C off, B1I on) RAM+BBR -> %s; fix %s (%lu ms)\r\n", rc_text(c0),
-       pre_fix ? "obtained" : "NOT obtained in 90 s", (unsigned long)pre_fix_ms);
-
-#if PURRGO_HWTEST_GNSS_PSMOO_BAUD != 0U
-    /* Как в рабочей прошивке: скорость UART пишется и в BBR (иначе после "off" модуль вернулся бы на 38400). */
-    const bool baud_ok = set_module_baud(PURRGO_HWTEST_GNSS_PSMOO_BAUD, LAYER_RAM_BBR);
-
-    HT("HWTEST GNSS_BBR PSMOO: module baud -> %lu (RAM+BBR): link %s\r\n",
-       (unsigned long)PURRGO_HWTEST_GNSS_PSMOO_BAUD, baud_ok ? "OK" : "LOST");
-    res_add("baud %lu: %s", (unsigned long)PURRGO_HWTEST_GNSS_PSMOO_BAUD, baud_ok ? "OK" : "LOST");
-#endif
-    const int c1 = valset(LAYER_RAM_BBR, out_cfg, sizeof out_cfg / sizeof out_cfg[0]);
-    const int c2 = valset(LAYER_RAM_BBR, pm_params, sizeof pm_params / sizeof pm_params[0]);
-    int c3 = valset(LAYER_RAM_BBR, &pm_mode, 1U);
-
-    if (c3 == 0)
-    {
-        /*
-         * Диагностика отказа. (a) только RAM; (b) контроль: PSMCT в RAM (в рабочей прошивке принимается):
-         * если принят, PSM как таковой возможен и отклоняется именно PSMOO; если нет, мешает общее
-         * условие (набор систем, состояние приёмника).
-         */
-        static const purrgo_ubx_cfg_item_t ct_mode = { KEY_PM_OPMODE, 2U };
-        static const purrgo_ubx_cfg_item_t full_mode = { KEY_PM_OPMODE, 0U };
-        const int c3r = valset(LAYER_RAM, &pm_mode, 1U);
-
-        HT("HWTEST GNSS_BBR PSMOO: OPERATEMODE=PSMOO rejected for RAM+BBR; RAM only -> %s\r\n", rc_text(c3r));
-        if (c3r == 1)
-        {
-            mode_in_bbr = false;
-            c3 = 1;
-        }
-        else
-        {
-            const int ct = valset(LAYER_RAM, &ct_mode, 1U);
-
-            HT("HWTEST GNSS_BBR PSMOO: control OPERATEMODE=PSMCT (RAM) -> %s: %s\r\n", rc_text(ct),
-               (ct == 1) ? "PSM in general is accepted, only PSMOO is rejected"
-                         : "PSM is rejected altogether (precondition: signals, time, receiver state)");
-            res_add("control PSMCT: %s", rc_text(ct));
-            if (ct == 1)
-            {
-                (void)valset(LAYER_RAM, &full_mode, 1U);
-            }
-        }
-    }
-
-    HT("HWTEST GNSS_BBR PSMOO: config: signals %s, output %s, params %s, mode %s (%s)\r\n", rc_text(c0),
-       rc_text(c1), rc_text(c2), rc_text(c3), mode_in_bbr ? "RAM+BBR" : "RAM only");
-    res_add("sig %s out %s par %s", rc_text(c0), rc_text(c1), rc_text(c2));
-    res_add("mode %s (%s)", rc_text(c3), mode_in_bbr ? "BBR" : "RAM");
-    if ((c1 != 1) || (c2 != 1) || (c3 != 1))
-    {
-        HT("HWTEST GNSS_BBR PSMOO: configuration not accepted, phase aborted\r\n");
-        return;
-    }
-
-    /*
-     * Наблюдение ПАССИВНОЕ: тест ничего не отправляет, пока идут всплески (любая передача на RX будит приёмник из
-     * "off" и удерживает его: прошлый прогон показал, что опросы меняли ритм). Всплеск - это серия периодических
-     * PVT/STATUS; пауза больше 3 с - приёмник ушёл в "off". Из потока берутся: интервал между началами
-     * всплесков (сетка периода), длительность работы, msss первого STATUS всплеска (малое значение - ядро
-     * стартовало заново после "off"), ttff, состояние PSM, спутники, ошибки UART, возврат NMEA (настройка потеряна).
-     * Маркер и режим в BBR проверяются опросом один раз в конце.
-     */
-    {
-        static const purrgo_ubx_cfg_item_t canary = { KEY_CANARY, CANARY_VALUE };
-
-        HT("HWTEST GNSS_BBR PSMOO: RAM-only canary -> %s\r\n", rc_text(valset(LAYER_RAM, &canary, 1U)));
-    }
-    s_nmea_dollars = 0U;
-    const uint32_t t_start = HAL_GetTick();
-    const uint32_t total_ms = ((PURRGO_HWTEST_GNSS_PSMOO_CYCLES + 2U) * PURRGO_HWTEST_GNSS_PSMOO_PERIOD_S + 180U) * 1000U;
-    uint32_t seen_pvt = s_seq_pvt;
-    uint32_t seen_sta = s_seq_status;
-    uint32_t t_last_frame = t_start;
-    uint32_t t_prev_burst = 0U;
-    uint32_t t_burst = 0U;
-    uint32_t gap_ms = 0U;
-    uint32_t msss_first = 0U;
-    uint32_t frames = 0U;
-    uint32_t err_mark = purrgo_gnss_raw_errors();
-    uint32_t err_all = 0U;
-    bool in_burst = false;
-    bool sta_seen = false;
-    unsigned done = 0U;
-
-    while (done < PURRGO_HWTEST_GNSS_PSMOO_CYCLES)
-    {
-        idle_step();
-
-        const uint32_t now = HAL_GetTick();
-
-        if ((uint32_t)(now - t_start) > total_ms)
-        {
-            HT("HWTEST GNSS_BBR PSMOO: overall timeout, %u bursts completed\r\n", done);
-            break;
-        }
-        if (s_nmea_dollars != 0U)
-        {
-            nmea_back++;
-            HT("HWTEST GNSS_BBR PSMOO: NMEA '$' x%lu appeared - receiver is back to factory output (configuration lost)\r\n",
-               (unsigned long)s_nmea_dollars);
-            s_nmea_dollars = 0U;
-        }
-
-        const bool got_pvt = (s_seq_pvt != seen_pvt);
-        const bool got_sta = (s_seq_status != seen_sta);
-
-        if (got_pvt || got_sta)
-        {
-            seen_pvt = s_seq_pvt;
-            seen_sta = s_seq_status;
-            t_last_frame = now;
-            if (!in_burst)
-            {
-                in_burst = true;
-                sta_seen = false;
-                frames = 0U;
-                t_burst = now;
-                gap_ms = (t_prev_burst != 0U) ? (uint32_t)(now - t_prev_burst) : 0U;
-            }
-            if (got_pvt)
-            {
-                frames++;
-            }
-            if (got_sta && !sta_seen)
-            {
-                sta_seen = true;
-                msss_first = s_st.msss;
-            }
-        }
-        else if (in_burst && ((uint32_t)(now - t_last_frame) > 3000U))
-        {
-            const uint32_t on_ms = (uint32_t)(t_last_frame - t_burst);
-            const uint32_t errs = purrgo_gnss_raw_errors() - err_mark;
-
-            err_mark = purrgo_gnss_raw_errors();
-            err_all += errs;
-            done++;
-            in_burst = false;
-            t_prev_burst = t_burst;
-            HT("HWTEST GNSS_BBR PSMOO burst %u: t=%lu s, start-to-start %lu ms (period %u s), on %lu ms, PVT frames %lu,"
-               " msss at first STATUS %lu ms (small = core restarted), last msss %lu ms, receiver ttff %lu ms,"
-               " psm=%u fix=%u sv=%u, UART errors %lu\r\n", done, (unsigned long)((t_burst - t_start) / 1000U),
-               (unsigned long)gap_ms, (unsigned)PURRGO_HWTEST_GNSS_PSMOO_PERIOD_S, (unsigned long)on_ms,
-               (unsigned long)frames, (unsigned long)msss_first, (unsigned long)s_st.msss, (unsigned long)s_st.ttff,
-               (unsigned)s_pvt.psm, (unsigned)s_pvt.fix_type, (unsigned)s_pvt.num_sv, (unsigned long)errs);
-            res_add("B%u g%lu.%lu on%lu.%lu t%lu sv%u", done, (unsigned long)(gap_ms / 1000U),
-                    (unsigned long)((gap_ms % 1000U) / 100U), (unsigned long)(on_ms / 1000U),
-                    (unsigned long)((on_ms % 1000U) / 100U), (unsigned long)s_st.ttff, (unsigned)s_pvt.num_sv);
-            head_set(2, "burst %u/%u psm=%u", done, (unsigned)PURRGO_HWTEST_GNSS_PSMOO_CYCLES, (unsigned)s_pvt.psm);
-            head_set(3, "fix=%u sv=%u nmea=%u", (unsigned)s_pvt.fix_type, (unsigned)s_pvt.num_sv, nmea_back);
-            scr_refresh(false);
-        }
-        else if (!in_burst && ((uint32_t)(now - t_last_frame) > silence_ms))
-        {
-            /* Настоящая тишина: опрос будит приёмник и показывает, жив ли он и на какой скорости. */
-            snap_t s;
-
-            silences++;
-            HT("HWTEST GNSS_BBR PSMOO: SILENT for %lu ms (expected a burst every %u s), probing (wakes the receiver)\r\n",
-               (unsigned long)(now - t_last_frame), (unsigned)PURRGO_HWTEST_GNSS_PSMOO_PERIOD_S);
-            wake_receiver();
-            const bool alive = link_up(HAL_GetTick(), 8000U, NULL);
-
-            take_snapshot(&s);
-            log_snap("after-silence", &s);
-            HT("HWTEST GNSS_BBR PSMOO: after silence module is %s at %lu baud, NMEA '$' seen=%lu\r\n",
-               alive ? "ALIVE" : "DEAD", (unsigned long)s_baud, (unsigned long)s_nmea_dollars);
-            res_add("silence: %s %lu bd", alive ? "alive" : "DEAD", (unsigned long)s_baud);
-            scr_refresh(true);
-            if (!alive || (silences >= 2U))
-            {
-                break;
-            }
-            seen_pvt = s_seq_pvt;
-            seen_sta = s_seq_status;
-            t_last_frame = HAL_GetTick();
-            in_burst = false;
-        }
-    }
-
-    /* Итоговая проверка опросом (будит приёмник): маркер и режим в BBR и RAM. */
-    snap_t fin;
-
-    wake_receiver();
-    (void)link_up(HAL_GetTick(), 8000U, NULL);
-    take_snapshot(&fin);
-    log_snap("PSMOO-final", &fin);
-
-    const int32_t op_bbr = fin.bbr[1];
-    const bool final_ok = fin.alive && (fin.bbr_rc > 0) && (fin.bbr[0] == 1) && (mode_in_bbr ? (op_bbr == 1) : (fin.ram[1] == 1));
-    const unsigned n = (unsigned)PURRGO_HWTEST_GNSS_PSMOO_CYCLES;
-
-    const bool canary_kept = fin.alive && (fin.ram_rc > 0) && (fin.ram[2] == (int32_t)CANARY_VALUE);
-
-    HT("HWTEST GNSS_BBR === PSMOO SUMMARY: %u/%u bursts, NMEA reappeared %u, real silences %u, UART errors %lu,"
-       " final check: marker BBR=%ld, OPERATEMODE BBR=%ld RAM=%ld (%s); RAM-only value after the off cycles: %s ===\r\n",
-       done, n, nmea_back, silences, (unsigned long)err_all, (long)fin.bbr[0], (long)op_bbr, (long)fin.ram[1],
-       final_ok ? "config kept" : "NOT confirmed", canary_kept ? "KEPT (RAM survives PSMOO off)" : "LOST (RAM is cleared)");
-    if ((done == n) && (nmea_back == 0U) && (silences == 0U) && final_ok)
-    {
-        HT("HWTEST GNSS_BBR PSMOO VERDICT: PSMOO ran %u off/on cycles, configuration (BBR) survived\r\n", n);
-    }
-    else
-    {
-        HT("HWTEST GNSS_BBR PSMOO VERDICT: configuration or the receiver was LOST or the run is incomplete (see above)\r\n");
-    }
-    res_add("PSMOO %u/%u nm%u sil%u bbr:%c ram:%c", done, n, nmea_back, silences, final_ok ? 'Y' : 'N',
-            canary_kept ? 'Y' : 'N');
-    scr_refresh(true);
-}
-
 #if (PURRGO_HWTEST_GNSS_PHASES & 4)
 /* ------------------------------------------------------------------------- */
 /* Фаза 4: слой Flash                                                         */
@@ -1574,7 +1280,7 @@ void purrgo_hw_test_gnss_bbr(void)
     }
     s_t_first_fix = 0U;
 
-#if (PURRGO_HWTEST_GNSS_PHASES & 3)
+#if (PURRGO_HWTEST_GNSS_PHASES & 1)
     uint32_t fix_ms = 0U;
 
     /* 1. ACQ. */
@@ -1602,12 +1308,9 @@ void purrgo_hw_test_gnss_bbr(void)
     scr_refresh(true);
 #endif
 
-    /* 2, 3. Основные фазы. */
+    /* 2. Основные фазы. */
 #if (PURRGO_HWTEST_GNSS_PHASES & 1)
     run_en_phase();
-#endif
-#if (PURRGO_HWTEST_GNSS_PHASES & 2)
-    run_psmoo_phase();
 #endif
 #if (PURRGO_HWTEST_GNSS_PHASES & 4)
     run_flash_phase();   /* последней: аппаратный сброс стирает BBR и навигационные данные */

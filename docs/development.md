@@ -81,15 +81,15 @@ cmake --build --preset stm32u5-debug
 | `PURRGO_TRACK_DIAG=ON` | CMake-опция | Диагностическая запись трека (каждая эпоха GNSS), см. раздел [«Полевой тест фильтров трека»](#полевой-тест-фильтров-трека) |
 | `PURRGO_WERROR=ON` | CMake-опция | Предупреждения кода проекта - ошибки (включена в CI: host-тесты и сборка прошивки) |
 | `PURRGO_LOG_LEVEL=0..4` | CMake-опция | Уровень логирования, см. выше |
-| `PURRGO_GNSS_TRACKER_MODE=0..3` | флаг компилятора | Режим приёмника в трекере: 0 не трогать, 1 PSMCT, 2 PSMOO, 3 цикл по EN (по умолчанию). Stop 2 при этом не затрагивается. На G10A-F30 PSMOO не работает, это эксперимент, см. `include/purrgo/hardware_config.h` и [`gnss-ubx.md`](gnss-ubx.md) |
+| `PURRGO_GNSS_TRACKER_MODE=0,1,3` | флаг компилятора | Режим приёмника в трекере: 0 не трогать, 1 PSMCT, 3 цикл по EN (по умолчанию). Значение 2 (PSMOO) удалено. Stop 2 при этом не затрагивается, см. `include/purrgo/hardware_config.h` и [`gnss-ubx.md`](gnss-ubx.md) |
 | `PURRGO_STOP2=0` | флаг компилятора | Отключить Stop 2 целиком (по умолчанию 1) |
 | `PURRGO_STOP_HSI_KERNEL_ON=1` | флаг компилятора | HSI16 не гаснет в Stop (по умолчанию 0) |
 | `PURRGO_GNSS_TIMEPULSE=0` | флаг компилятора | Заводской 1PPS модуля, светодиод мигает (по умолчанию 1 - импульс не выдаётся, 2 - вывод отпущен) |
 
-Пример: PSMOO вместо цикла по EN при включённом Stop 2:
+Пример: PSMCT вместо цикла по EN при включённом Stop 2:
 
 ```sh
-cmake --preset stm32u5-debug -DCMAKE_C_FLAGS="-DPURRGO_GNSS_TRACKER_MODE=2"
+cmake --preset stm32u5-debug -DCMAKE_C_FLAGS="-DPURRGO_GNSS_TRACKER_MODE=1"
 cmake --build --preset stm32u5-debug
 ```
 
@@ -206,16 +206,13 @@ cmake --build --preset stm32u5-release
 `stm32/port/hwtest/hw_test.c`, список имён: `PURRGO_HW_TEST_NAMES` в `stm32/CMakeLists.txt`.
 
 **`GNSS_BBR`.** Сохраняет ли GNSS-модуль (G10A-F30) слой конфигурации BBR, часы и эфемериды (а значит, возможен ли горячий
-старт) (1) при выключении по `EN = Low` и (2) в режиме PSMOO. Навигатор не запускается; приём идёт в «сыром» режиме
+старт) при выключении по `EN = Low`. Навигатор не запускается; приём идёт в «сыром» режиме
 (`stm32/port/gnss/gnss_raw.h`: без подбора скорости, настройки и восстановления связи), результаты - в UART1 строками
 `HWTEST GNSS_BBR ...` и на дисплей. Запускать на улице. Ход: связь на 38400/115200 бод и очистка следов прошлых запусков;
 `ACQ` - первый фикс и снимок `BASE`; `EN` - маркер в RAM+BBR (`CFG-ITFM-ENABLE = 1`), `EN = Low` на 15 с, снимок сразу
 после включения (маркер в BBR и RAM по `UBX-CFG-VALGET`, `msss` из `UBX-NAV-STATUS`, число спутников с эфемеридами и
-альманахом по `UBX-NAV-ORB`, достоверность времени), время до фикса; `PSMOO` - параметры и вывод `UBX-NAV-PVT/STATUS` в RAM+BBR,
-наблюдение всплесков данных и снимок на каждом (маркер, режим PSMOO в BBR, не вернулся ли NMEA, ошибки приёма UART,
-тишина дольше периода); в конце откат (`VALDEL` BBR). Параметры передаются в CMake (`-DPURRGO_HWTEST_GNSS_PSMOO_BAUD=115200`; значение остаётся в кэше, пустое - умолчание): `PURRGO_HWTEST_GNSS_PHASES` (битовая маска: 1 EN, 2 PSMOO, 4 FLASH; по умолчанию 3, `4` - только Flash без ожидания фикса),
-`..._ACQ_TIMEOUT_S`, `..._ACQ_HOLD_S`, `..._EN_CYCLES`, `..._EN_OFF_S`, `..._EN_FIX_TIMEOUT_S`, `..._PSMOO_PERIOD_S`,
-`..._PSMOO_ONTIME_S`, `..._PSMOO_CYCLES`. Итоговые строки: `EN SUMMARY` / `EN VERDICT` и `PSMOO SUMMARY` / `PSMOO VERDICT`. Методика подробно и результаты прогонов: [`gnss-retention.md`](gnss-retention.md), логи: `docs/measurements/gnss_test/`.
+альманахом по `UBX-NAV-ORB`, достоверность времени), время до фикса; в конце откат (`VALDEL` BBR). Параметры передаются в CMake (например `-DPURRGO_HWTEST_GNSS_EN_CYCLES=5`; значение остаётся в кэше, пустое - умолчание): `PURRGO_HWTEST_GNSS_PHASES` (битовая маска: 1 EN, 4 FLASH; по умолчанию 1, `4` - только Flash без ожидания фикса, `0` - только связь и откат: очистка BBR модуля от следов прошлых прошивок, в том числе PSMOO),
+`..._ACQ_TIMEOUT_S`, `..._ACQ_HOLD_S`, `..._EN_CYCLES`, `..._EN_OFF_S`, `..._EN_FIX_TIMEOUT_S`, `..._HOT_MS`. Итоговые строки: `EN SUMMARY` / `EN VERDICT`. Фаза PSMOO удалена вместе с режимом (маска 2 - ошибка компиляции). Методика подробно и результаты прогонов: [`gnss-retention.md`](gnss-retention.md), логи: `docs/measurements/gnss_test/`.
 
 **`GNSS_BBR`, фаза FLASH** (`-DPURRGO_HWTEST_GNSS_PHASES=4`). Проверяет слой Flash конфигурации приёмника: три безвредных ключа записываются по одному в слои RAM, BBR и Flash, затем модуль сбрасывается `UBX-CFG-RST` сначала программно (RAM стирается, BBR остаётся), потом аппаратно (стираются RAM и BBR). После каждого сброса значения читаются из всех трёх слоёв: что пережило сброс и загружается ли Flash в RAM при старте. После аппаратного сброса печатается состояние эфемерид и альманаха: следующий фикс может быть холодным (до минуты). Итог: строки `FLASH SW reset`, `FLASH HW reset`, `FLASH VERDICT`. Ключи теста откатываются в `cleanup_receiver()` (в том числе при следующем запуске, если тест прерван). Запись во Flash ограничена ресурсом, поэтому запускать эту фазу нужно редко. Результат: слой Flash есть и переживает оба сброса, см. [`gnss-retention.md`](gnss-retention.md).
 

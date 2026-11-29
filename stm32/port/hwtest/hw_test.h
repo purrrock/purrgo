@@ -12,7 +12,7 @@
  *     (пусто)       обычная прошивка, главный цикл навигатора;
  *     SD_SPEED      скорость чтения microSD (сырые сектора и FatFs);
  *     SD_POWER      циклы выключения/включения питания microSD и повторной инициализации;
- *     GNSS_BBR      сохраняет ли GNSS-модуль BBR, часы и эфемериды при EN = Low и в PSMOO
+ *     GNSS_BBR      сохраняет ли GNSS-модуль BBR, часы и эфемериды при EN = Low
  *                   (hw_test_gnss.c; вывод в UART1 и на дисплей);
  *     EINK_4GRAY    самотест 4-gray    (PURRGO_EINK_SELFTEST_4GRAY);
  *     EINK_PARTIAL  самотест partial   (PURRGO_EINK_SELFTEST_PARTIAL).

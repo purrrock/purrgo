@@ -33,7 +33,7 @@ static gnss_diag_state_t s_last_state = GNSS_DIAG_NO_DATA;
 static uint32_t s_ubx_ack_reported = 0U;
 static uint32_t s_ubx_nak_reported = 0U;
 static bool s_last_reported_fix;
-static bool s_expect_gaps;   /* приёмник в PSMOO: между фиксами тишина - штатно */
+static bool s_expect_gaps;   /* трекер: между фиксами тишина - штатно (PSMCT с редкими решениями, цикл по EN) */
 static uint8_t s_bad_reports;   /* подряд отчётов "нет данных" / "не NMEA": сбой железа с 2-го (холодный старт не в счёт) */
 
 #define MONITOR_BAD_REPORTS_FAULT 2U
@@ -41,7 +41,7 @@ static uint8_t s_bad_reports;   /* подряд отчётов "нет данн�
 /*
  * Отчёт по периодам трекера (только сборка с уровнем DEBUG и PURRGO_GNSS_LOG_PERIODIC = 1): раз в PURRGO_GNSS_TRACKER_PERIOD_S строка
  * "GNSS: tracker #N: FIX/NO FIX ..." - было ли за период действительное решение (PVT с fixOK). Окно
- * отсчитывается от входа в трекер: период приёмника (PSMOO/PSMCT) считает тот же кварц с точностью до ppm,
+ * отсчитывается от входа в трекер: период приёмника (PSMCT) считает тот же кварц с точностью до ppm,
  * так что окно держится в фазе с циклами приёмника, но сдвиг от начала цикла произвольный.
  */
 #if PURRGO_GNSS_TRACKER_ACTIVE && PURRGO_GNSS_LOG_PERIODIC && (PURRGO_LOG_LEVEL >= PURRGO_LOG_LEVEL_DEBUG)
@@ -313,7 +313,7 @@ void purrgo_gnss_monitor_process(void)
 #endif
 
     /*
-     * PSMOO (трекер): приёмник молчит между фиксами, "нет данных", "нет фикса" и "связь есть, решения
+     * Трекер: решения идут реже (цикл по EN - приёмник ещё и выключен между точками), "нет данных", "нет фикса" и "связь есть, решения
      * нет" здесь штатны. Состояние PSM и ответы приёмника выше сообщаются, остальное - нет.
      */
     if (s_expect_gaps)

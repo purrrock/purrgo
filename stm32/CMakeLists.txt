@@ -116,10 +116,10 @@ set(PURRGO_HW_TEST "" CACHE STRING
 set_property(CACHE PURRGO_HW_TEST PROPERTY STRINGS "" ${PURRGO_HW_TEST_NAMES})
 
 # Параметры теста GNSS_BBR (port/hwtest/hw_test_gnss.c). Пустое значение - значение по умолчанию из исходника.
-#   cmake --preset stm32u5-release -DPURRGO_HW_TEST=GNSS_BBR -DPURRGO_HWTEST_GNSS_PSMOO_BAUD=115200
-# Значение остаётся в кэше CMake: чтобы вернуть умолчание, передайте пустое (-DPURRGO_HWTEST_GNSS_PSMOO_BAUD=).
+#   cmake --preset stm32u5-release -DPURRGO_HW_TEST=GNSS_BBR -DPURRGO_HWTEST_GNSS_EN_CYCLES=5
+# Значение остаётся в кэше CMake: чтобы вернуть умолчание, передайте пустое (-DPURRGO_HWTEST_GNSS_EN_CYCLES=).
 set(PURRGO_HWTEST_GNSS_PARAMS PHASES ACQ_TIMEOUT_S ACQ_HOLD_S EN_CYCLES EN_OFF_S EN_FIX_TIMEOUT_S
-    PSMOO_PERIOD_S PSMOO_ONTIME_S PSMOO_CYCLES PSMOO_BAUD HOT_MS)
+    HOT_MS)
 foreach(_p IN LISTS PURRGO_HWTEST_GNSS_PARAMS)
     set(PURRGO_HWTEST_GNSS_${_p} "" CACHE STRING "GNSS_BBR test parameter ${_p} (empty = default)")
 endforeach()

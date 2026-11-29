@@ -15,9 +15,9 @@
 #define UBX_SYNC1            0xB5U
 #define UBX_SYNC2            0x62U
 #define UBX_CLASS_CFG        0x06U
-#define UBX_ID_CFG_VALSET    0x8AU
 #define UBX_ID_CFG_VALDEL    0x8CU
 #define UBX_VALDEL_MAX_KEYS  64U
+#define UBX_ID_CFG_VALSET    0x8AU
 #define UBX_CLASS_MON        0x0AU
 #define UBX_ID_MON_VER       0x04U
 #define UBX_VALSET_MAX_ITEMS 64U
@@ -234,17 +234,11 @@ size_t purrgo_ubx_build_valset(uint8_t *out, size_t out_size, uint8_t layers,
 #define UBX_KEY_SIGNAL_BDS_B1C_ENA   0x1031000FU  /* L: BeiDou B1C */
 #define UBX_KEY_SIGNAL_GLO_ENA       0x10310025U  /* L */
 
-/*
- * Параметры PSMOO для трекера (PURRGO_GNSS_TRACKER_MODE_OO, см. hardware_config.h) и скорость UART.
- * Ключи: UBX-M10 SPG 5.10 Interface Description, группы CFG-PM и CFG-UART1.
- */
-#define UBX_KEY_PM_POSUPDATEPERIOD   0x40D00002U  /* U4, с: период фиксов PSMOO (>= 5) */
-#define UBX_KEY_PM_ACQPERIOD         0x40D00003U  /* U4, с: период повторного поиска после неудачи */
-#define UBX_KEY_PM_ONTIME            0x30D00005U  /* U2, с: сколько оставаться в слежении после фикса */
+/* Скорость UART (UBX-M10 SPG 5.10 Interface Description, группа CFG-UART1). */
 #define UBX_KEY_UART1_BAUDRATE       0x40520001U  /* U4, бит/с */
 
 #define UBX_PM_MODE_FULL  0U   /* CFG-PM-OPERATEMODE: нормальная работа */
-#define UBX_PM_MODE_PSMOO 1U   /* ON/OFF */
+/* Значение 1 (PSMOO, ON/OFF) прошивка не использует: см. docs/gnss-ubx.md. */
 #define UBX_PM_MODE_PSMCT 2U   /* циклическое слежение */
 
 /*
@@ -257,7 +251,6 @@ typedef struct {
     const purrgo_ubx_cfg_item_t *items;
     size_t count;
     uint8_t layers;
-    bool del;   /* true: UBX-CFG-VALDEL по ключам items[i].key (значения не используются) */
 } cfg_group_t;
 
 #define CFG_MAX_GROUPS 24U
@@ -270,7 +263,6 @@ static void add_group(cfg_group_t *groups, size_t *n, const char *name,
         groups[*n].items = items;
         groups[*n].count = count;
         groups[*n].layers = layers;
-        groups[*n].del = false;
         (*n)++;
     }
 }
@@ -312,9 +304,6 @@ static const key_name_t k_key_names[] = {
     { UBX_KEY_TP_LEN_LOCK_TP1,      "TP-LEN-LOCK" },
     { UBX_KEY_PM_OPERATEMODE,       "PM-OPERATEMODE" },
     { UBX_KEY_PM_DONOTENTEROFF,     "PM-DONOTENTEROFF" },
-    { UBX_KEY_PM_POSUPDATEPERIOD,   "PM-POSUPDATEPERIOD" },
-    { UBX_KEY_PM_ACQPERIOD,         "PM-ACQPERIOD" },
-    { UBX_KEY_PM_ONTIME,            "PM-ONTIME" },
     { UBX_KEY_SIGNAL_SBAS_ENA,      "SIGNAL-SBAS" },
     { UBX_KEY_SIGNAL_BDS_ENA,       "SIGNAL-BDS" },
     { UBX_KEY_SIGNAL_BDS_B1_ENA,    "SIGNAL-BDS-B1I" },
@@ -338,7 +327,6 @@ static const char *pm_mode_name(uint32_t v)
 {
     switch (v) {
         case UBX_PM_MODE_FULL:  return "FULL";
-        case UBX_PM_MODE_PSMOO: return "PSMOO";
         case UBX_PM_MODE_PSMCT: return "PSMCT";
         default:                return NULL;
     }
@@ -388,7 +376,7 @@ static void log_group(const cfg_group_t *g, size_t frame_len)
     char line[200];
     size_t pos = 0U;
 
-    log_append(line, sizeof line, &pos, "GNSS: TX %s %s", g->name, g->del ? "VALDEL" : "VALSET");
+    log_append(line, sizeof line, &pos, "GNSS: TX %s %s", g->name, "VALSET");
     log_layers(line, sizeof line, &pos, g->layers);
     for (size_t i = 0U; i < g->count; i++) {
         const char *name = key_name(g->items[i].key);
@@ -398,7 +386,7 @@ static void log_group(const cfg_group_t *g, size_t frame_len)
         } else {
             log_append(line, sizeof line, &pos, " %s", name);
         }
-        if (!g->del) {
+        {
             const char *vname = (g->items[i].key == UBX_KEY_PM_OPERATEMODE)
                                     ? pm_mode_name(g->items[i].value) : NULL;
 
@@ -419,19 +407,7 @@ static void log_group(const cfg_group_t *g, size_t frame_len)
 static void send_group(purrgo_gnss_tx_fn tx, const cfg_group_t *g)
 {
     uint8_t frame[96];
-    size_t len;
-
-    if (g->del) {
-        uint32_t keys[8];
-        const size_t n = (g->count <= 8U) ? g->count : 8U;
-
-        for (size_t i = 0U; i < n; i++) {
-            keys[i] = g->items[i].key;
-        }
-        len = purrgo_ubx_build_valdel(frame, sizeof frame, g->layers, keys, n);
-    } else {
-        len = purrgo_ubx_build_valset(frame, sizeof frame, g->layers, g->items, g->count);
-    }
+    const size_t len = purrgo_ubx_build_valset(frame, sizeof frame, g->layers, g->items, g->count);
 
     if (len == 0U) {
         PURRGO_LOGE("GNSS: UBX-CFG-VALSET build failed (%s)\r\n", g->name);
@@ -441,8 +417,7 @@ static void send_group(purrgo_gnss_tx_fn tx, const cfg_group_t *g)
     tx(frame, len);
 }
 
-void purrgo_gnss_receiver_configure_ubx_profile(purrgo_gnss_tx_fn tx, purrgo_gnss_profile_t profile,
-                                                uint32_t uart_baud)
+void purrgo_gnss_receiver_configure_ubx_profile(purrgo_gnss_tx_fn tx, purrgo_gnss_profile_t profile)
 {
     /*
      * Профиль трекера в режиме PSMCT (PURRGO_GNSS_TRACKER_MODE_CT): те же кадры, что в навигации, но решения
@@ -494,20 +469,6 @@ void purrgo_gnss_receiver_configure_ubx_profile(purrgo_gnss_tx_fn tx, purrgo_gns
         return;
     }
 
-    /*
-     * Профиль трекера: PSMOO. В состоянии "off" RAM приёмника очищается, поэтому вся настройка
-     * уходит ещё и в BBR (иначе после пробуждения пропали бы скорость UART, набор сообщений и сам
-     * режим). В остальных случаях профиль - навигация (по умолчанию слой PURRGO_GNSS_UBX_LAYERS).
-     */
-#if PURRGO_GNSS_TRACKER_PSMOO_ACTIVE
-    const bool tracker = (profile == PURRGO_GNSS_PROFILE_TRACKER);
-    const bool after_tracker = (profile == PURRGO_GNSS_PROFILE_NAV_AFTER_TRACKER);
-#else
-    const bool tracker = false;
-    const bool after_tracker = false;
-    (void)uart_baud;
-#endif
-    (void)after_tracker;
     (void)profile;
     /*
      * Профиль EN (PURRGO_GNSS_TRACKER_EN_BBR): набор систем, вывод сообщений, NMEA и прочее - в RAM и BBR, чтобы
@@ -520,16 +481,15 @@ void purrgo_gnss_receiver_configure_ubx_profile(purrgo_gnss_tx_fn tx, purrgo_gns
     const bool persist_en = false;
 #endif
     (void)persist_en;
-    const uint8_t layers = (tracker || persist_en) ? (uint8_t)PURRGO_GNSS_UBX_LAYERS_PERSIST
-                                                   : (uint8_t)PURRGO_GNSS_UBX_LAYERS;
+    /* Профиль навигации и CT - слой PURRGO_GNSS_UBX_LAYERS (RAM), профиль EN - ещё и BBR. */
+    const uint8_t layers = persist_en ? (uint8_t)PURRGO_GNSS_UBX_LAYERS_PERSIST
+                                      : (uint8_t)PURRGO_GNSS_UBX_LAYERS;
 #if PURRGO_GNSS_PSM_ANY
     /*
-     * PM-ключи: в профиле трекера - RAM и BBR (PSMOO обязан пережить состояние "off"), в навигации - только
-     * основной слой (PURRGO_GNSS_UBX_LAYERS). На железе PSMCT в BBR приёмник отклонил (NAK на OPERATEMODE = 2),
-     * а в RAM принимает. Режим PSMOO из BBR после трекера убирает кадр "PM BBR clean" (UBX-CFG-VALDEL).
+     * PM-ключи - только основной слой (PURRGO_GNSS_UBX_LAYERS), в BBR они не пишутся ни в одном профиле. На железе
+     * PSMCT в BBR приёмник отклонил (NAK на OPERATEMODE = 2), а в RAM принимает.
      */
-    const uint8_t pm_layers = tracker ? (uint8_t)PURRGO_GNSS_UBX_LAYERS_PERSIST
-                                      : (uint8_t)PURRGO_GNSS_UBX_LAYERS;
+    const uint8_t pm_layers = (uint8_t)PURRGO_GNSS_UBX_LAYERS;
 #endif
 
     /* 1. Частота решений и набор NMEA (как и без UBX-расширений). */
@@ -637,19 +597,6 @@ void purrgo_gnss_receiver_configure_ubx_profile(purrgo_gnss_tx_fn tx, purrgo_gns
 #endif
 #endif
 
-#if PURRGO_GNSS_TRACKER_PSMOO_ACTIVE
-    /*
-     * 4b. Скорость UART в слой BBR (только профиль трекера): после пробуждения из "off" RAM пуста, и
-     * без этого модуль вернулся бы на заводскую скорость, а UART МК остался на рабочей. Значение то
-     * же, что уже установлено (команда смены скорости применяется без перезапуска).
-     */
-    purrgo_ubx_cfg_item_t baud_item = { UBX_KEY_UART1_BAUDRATE, uart_baud };
-
-    if (tracker && uart_baud != 0U) {
-        add_group(groups, &n, "UART baud", &baud_item, 1U, layers);
-    }
-#endif
-
 #if PURRGO_GNSS_NMEA_OFF
     /*
      * 5. NMEA выключается ПОСЛЕ определения скорости UART (gnss_link искал модуль по NMEA заводской
@@ -663,49 +610,12 @@ void purrgo_gnss_receiver_configure_ubx_profile(purrgo_gnss_tx_fn tx, purrgo_gns
     add_group(groups, &n, "NMEA off", &nmea_off, 1U, layers);
 #endif
 
-#if PURRGO_GNSS_TRACKER_PSMOO_ACTIVE
-    if (after_tracker) {
-        /* Параметры PSMOO, записанные профилем трекера в BBR (ключи те же, что в профиле трекера). */
-        static const purrgo_ubx_cfg_item_t pm_bbr_keys[] = {
-            { UBX_KEY_PM_OPERATEMODE, 0U },
-            { UBX_KEY_PM_POSUPDATEPERIOD, 0U },
-            { UBX_KEY_PM_ACQPERIOD, 0U },
-            { UBX_KEY_PM_ONTIME, 0U },
-            { UBX_KEY_PM_DONOTENTEROFF, 0U },
-        };
-
-        add_group(groups, &n, "PM BBR clean", pm_bbr_keys, sizeof pm_bbr_keys / sizeof pm_bbr_keys[0], 0x02U);
-        groups[n - 1U].del = true;
-    }
-#endif
-
 #if PURRGO_GNSS_PSM_ANY
     /*
      * 6. Режим энергосбережения - после всей остальной настройки, чтобы смена режима не мешала ей.
-     * OPERATEMODE - последним ключом (для PSMOO обязательно: иначе приёмник мог бы уйти в "off", не
-     * дождавшись остальных ключей). Все кадры - отдельные VALSET: отказ оставит приёмник в
-     * прежнем режиме, остальная настройка не пострадает. PM-ключи идут в слои RAM и BBR.
+     * OPERATEMODE - последним ключом. Все кадры - отдельные VALSET: отказ оставит приёмник в
+     * прежнем режиме, остальная настройка не пострадает.
      */
-#if PURRGO_GNSS_TRACKER_PSMOO_ACTIVE
-    if (tracker) {
-        /*
-         * PSMOO для трекера: период фиксов и поиска, слежение после фикса. DONOTENTEROFF = 0:
-         * без сигнала приёмник засыпает и повторяет поиск через ACQPERIOD, а не жжёт ток непрерывным
-         * поиском (в навигации он включён). Сетка периодов привязана к неделе GPS (GRIDOFFSET = 0).
-         */
-        static const purrgo_ubx_cfg_item_t psmoo_params[] = {
-            { UBX_KEY_PM_POSUPDATEPERIOD, (uint32_t)PURRGO_GNSS_TRACKER_PERIOD_S },
-            { UBX_KEY_PM_ACQPERIOD,       (uint32_t)PURRGO_GNSS_TRACKER_PERIOD_S },
-            { UBX_KEY_PM_ONTIME,          (uint32_t)PURRGO_GNSS_TRACKER_ONTIME_S },
-            { UBX_KEY_PM_DONOTENTEROFF,   0U },
-        };
-        static const purrgo_ubx_cfg_item_t psmoo_mode = { UBX_KEY_PM_OPERATEMODE, UBX_PM_MODE_PSMOO };
-
-        add_group(groups, &n, "PSMOO params", psmoo_params,
-                  sizeof psmoo_params / sizeof psmoo_params[0], pm_layers);
-        add_group(groups, &n, "PSMOO mode", &psmoo_mode, 1U, pm_layers);
-    } else
-#endif
     {
         /*
          * Циклическое слежение (PSMCT): в навигации при PURRGO_GNSS_PSM, в профиле трекера - в режиме
@@ -765,7 +675,7 @@ void purrgo_gnss_receiver_configure_ubx_profile(purrgo_gnss_tx_fn tx, purrgo_gns
 
 void purrgo_gnss_receiver_configure_ubx(purrgo_gnss_tx_fn tx)
 {
-    purrgo_gnss_receiver_configure_ubx_profile(tx, PURRGO_GNSS_PROFILE_NAV, 0U);
+    purrgo_gnss_receiver_configure_ubx_profile(tx, PURRGO_GNSS_PROFILE_NAV);
 }
 
 /*
@@ -795,17 +705,15 @@ size_t purrgo_gnss_receiver_build_baud(uint8_t *out, size_t out_size, uint32_t b
 
 void purrgo_gnss_receiver_configure(purrgo_gnss_tx_fn tx)
 {
-    purrgo_gnss_receiver_configure_profile(tx, PURRGO_GNSS_PROFILE_NAV, 0U);
+    purrgo_gnss_receiver_configure_profile(tx, PURRGO_GNSS_PROFILE_NAV);
 }
 
-void purrgo_gnss_receiver_configure_profile(purrgo_gnss_tx_fn tx, purrgo_gnss_profile_t profile,
-                                            uint32_t uart_baud)
+void purrgo_gnss_receiver_configure_profile(purrgo_gnss_tx_fn tx, purrgo_gnss_profile_t profile)
 {
 #if (PURRGO_HW_GNSS_RECEIVER == PURRGO_GNSS_RECEIVER_UBX)
-    purrgo_gnss_receiver_configure_ubx_profile(tx, profile, uart_baud);
+    purrgo_gnss_receiver_configure_ubx_profile(tx, profile);
 #else
     (void)tx;
     (void)profile;
-    (void)uart_baud;
 #endif
 }

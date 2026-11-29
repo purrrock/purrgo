@@ -118,9 +118,9 @@ static bool gnss_cfg_retry_pending = false;
 #endif
 
 /*
- * Профиль настройки приёмника (purrgo_gnss_set_profile): навигация или трекер (PSMOO). После
- * включения модуля всегда навигация. Выход из трекера идёт в два шага: приёмник в состоянии "off"
- * будится активностью на RX, настройка навигации отправляется после паузы (gnss_profile_apply_pending).
+ * Профиль настройки приёмника (purrgo_gnss_set_profile): навигация или трекер (PSMCT, режимы EN и CT). После
+ * включения модуля - профиль, с которым он включён (purrgo_gnss_power_on: навигация). Приёмник нигде не уходит
+ * в состояние "off", поэтому смена профиля - просто повторная отправка настройки.
  */
 static purrgo_gnss_profile_t gnss_profile = PURRGO_GNSS_PROFILE_NAV;
 
@@ -139,20 +139,6 @@ static bool gnss_en_cfg_written = false;     /* настройка EN отпра
 static uint32_t gnss_en_pvt_base = 0U;       /* значение pvt_count в момент включения модуля */
 static bool gnss_en_settle_pending = false;
 static uint32_t gnss_en_t_tx = 0U;           /* когда ушла последняя настройка EN */
-#endif
-
-#if PURRGO_GNSS_TRACKER_ACTIVE
-static bool gnss_profile_apply_pending = false;
-static uint32_t gnss_profile_t_apply = 0U;
-/* В слой BBR приёмника записан профиль трекера: настройка навигации должна его очистить. */
-static bool gnss_bbr_dirty = false;
-
-static void gnss_wake_receiver(void);
-
-/* Пауза после будящих байтов: приёмник выходит из "off" и запускается не мгновенно. */
-#define GNSS_WAKE_SETTLE_MS 300U
-/* Пауза после последней команды перед выключением по EN: модуль принимает и применяет её. */
-#define GNSS_RESTORE_TX_MS 50U
 #endif
 
 /* Определение скорости UART и её смена (см. gnss_link.h). */
@@ -272,25 +258,11 @@ static void gnss_uart_tx(const uint8_t *data, size_t len)
     (void)gnss_tx_raw(data, len);
 }
 
-/*
- * Отправить приёмнику настройку текущего профиля. Скорость UART передаётся для профиля трекера: он
- * записывает её в слой BBR (RAM приёмника в состоянии "off" PSMOO очищается).
- */
+/* Отправить приёмнику настройку текущего профиля. */
 static void gnss_apply_config(void)
 {
-    purrgo_gnss_profile_t profile = gnss_profile;
+    const purrgo_gnss_profile_t profile = gnss_profile;
 
-#if PURRGO_GNSS_TRACKER_ACTIVE
-    if (profile == PURRGO_GNSS_PROFILE_TRACKER)
-    {
-        gnss_bbr_dirty = true;
-    }
-    else if ((profile == PURRGO_GNSS_PROFILE_NAV) && gnss_bbr_dirty)
-    {
-        profile = PURRGO_GNSS_PROFILE_NAV_AFTER_TRACKER;   /* заодно очистить BBR от PSMOO */
-    }
-    /* Профили цикла по EN (_EN, _CT) настройку пишут только в RAM: BBR не трогается, чистить нечего. */
-#endif
 #if PURRGO_GNSS_TRACKER_EN_ACTIVE && PURRGO_GNSS_TRACKER_EN_BBR
     if (profile == PURRGO_GNSS_PROFILE_TRACKER_EN)
     {
@@ -299,7 +271,7 @@ static void gnss_apply_config(void)
         gnss_en_t_tx = HAL_GetTick();
     }
 #endif
-    purrgo_gnss_receiver_configure_profile(gnss_uart_tx, profile, gnss_link_baud(&gnss_link));
+    purrgo_gnss_receiver_configure_profile(gnss_uart_tx, profile);
 #if PURRGO_GNSS_TRACKER_EN_ACTIVE && PURRGO_GNSS_TRACKER_EN_BBR
     if (profile == PURRGO_GNSS_PROFILE_TRACKER_EN)
     {
@@ -408,29 +380,6 @@ void purrgo_gnss_power_off(void)
         return;
     }
 
-#if PURRGO_GNSS_TRACKER_ACTIVE
-    /*
-     * EN в Low не гарантирует, что приёмник забудет режим: если питание backup-домена сохраняется, в BBR
-     * остался бы PSMOO, и после следующего включения приёмник замолчал бы до первого периода. Поэтому, если
-     * мы в трекере (или выход из него ещё не применён), сначала будим приёмник и возвращаем настройку
-     * навигации в RAM и BBR. Блокирующе (~0,35 с), только при выключении из трекера.
-     */
-    if ((gnss_profile == PURRGO_GNSS_PROFILE_TRACKER) || gnss_profile_apply_pending)
-    {
-        const gnss_link_state_t link = gnss_link_state(&gnss_link);
-
-        gnss_profile = PURRGO_GNSS_PROFILE_NAV;
-        gnss_profile_apply_pending = false;
-        if ((link == GNSS_LINK_READY) || (link == GNSS_LINK_DEGRADED))
-        {
-            gnss_wake_receiver();
-            HAL_Delay(GNSS_WAKE_SETTLE_MS);
-            gnss_apply_config();
-            HAL_Delay(GNSS_RESTORE_TX_MS);
-        }
-    }
-#endif
-
 #if PURRGO_GNSS_TRACKER_EN_ACTIVE && PURRGO_GNSS_TRACKER_EN_BBR
     /*
      * Настройка EN ушла в BBR только что (фикс пришёл раньше, чем модуль применил её): EN = Low сразу оборвал бы
@@ -505,10 +454,6 @@ static void gnss_power_on_profile(purrgo_gnss_profile_t profile)
     /* 3. DMA-приём, затем связь с модулем (скорость, набор NMEA). Модуль после EN Low -> High
      *    снова на заводской скорости (настройка слоя RAM потеряна). */
     gnss_profile = profile;   /* профиль нужен до purrgo_gnss_init(): от него зависит скорость связи */
-#if PURRGO_GNSS_TRACKER_ACTIVE
-    gnss_profile_apply_pending = false;
-    gnss_bbr_dirty = false;
-#endif
     gnss_powered = true;
     gnss_last_head = 0U;
 #if PURRGO_GNSS_TRACKER_EN_ACTIVE && PURRGO_GNSS_TRACKER_EN_BBR
@@ -537,9 +482,6 @@ void purrgo_gnss_restart_profile(purrgo_gnss_profile_t profile)
     if (gnss_powered)
     {
         gnss_profile = PURRGO_GNSS_PROFILE_NAV;
-#if PURRGO_GNSS_TRACKER_ACTIVE
-        gnss_profile_apply_pending = false;
-#endif
         purrgo_gnss_power_off();
         HAL_Delay(GNSS_EN_LOW_MS);
     }
@@ -762,22 +704,6 @@ static void gnss_link_begin(void)
 }
 
 #if PURRGO_GNSS_TRACKER_ACTIVE
-/**
- * @brief Разбудить приёмник из состояния "off" PSMOO.
- *
- * Источник пробуждения - любой фронт на RX модуля (manual MAX-M10S, 3.6.2.5), поэтому достаточно
- * отправить несколько байтов 0xFF (каждый даёт стартовый бит). Сами байты модуль не разбирает.
- */
-static void gnss_wake_receiver(void)
-{
-    static const uint8_t wake[] = { 0xFF, 0xFF, 0xFF, 0xFF };
-
-    PURRGO_LOGI("GNSS: TX wake-up 4 x 0xFF (PSMOO)\r\n");
-    (void)gnss_tx_raw(wake, sizeof wake);
-}
-#endif
-
-#if PURRGO_GNSS_TRACKER_ACTIVE
 static const char *gnss_profile_name(purrgo_gnss_profile_t profile)
 {
     switch (profile)
@@ -785,7 +711,6 @@ static const char *gnss_profile_name(purrgo_gnss_profile_t profile)
     case PURRGO_GNSS_PROFILE_TRACKER:    return "TRACKER";
     case PURRGO_GNSS_PROFILE_TRACKER_EN: return "TRACKER_EN";
     case PURRGO_GNSS_PROFILE_TRACKER_CT: return "TRACKER_CT";
-    case PURRGO_GNSS_PROFILE_NAV_AFTER_TRACKER:
     case PURRGO_GNSS_PROFILE_NAV:
     default:                             return "NAV";
     }
@@ -806,7 +731,6 @@ void purrgo_gnss_set_profile(purrgo_gnss_profile_t profile)
     const gnss_link_state_t link = gnss_link_state(&gnss_link);
 
     gnss_profile = profile;
-    gnss_profile_apply_pending = false;
 
     if (!gnss_powered || ((link != GNSS_LINK_READY) && (link != GNSS_LINK_DEGRADED)))
     {
@@ -815,40 +739,16 @@ void purrgo_gnss_set_profile(purrgo_gnss_profile_t profile)
         return;
     }
 
-    if ((profile == PURRGO_GNSS_PROFILE_TRACKER_EN) || (profile == PURRGO_GNSS_PROFILE_TRACKER_CT))
-    {
-        /* Цикл по EN: приёмник работает на заводской скорости, настройка в RAM сразу (и повтор по таймеру). */
-        PURRGO_LOG("GNSS: profile %s\r\n", gnss_profile_name(profile));
-        gnss_apply_config();
+    /*
+     * Приёмник работает (в состояние "off" он не уходит): настройка сразу и повтор через PURRGO_GNSS_CONFIG_RETRY_MS.
+     * Профили EN и CT цикла по EN - на заводской скорости, в RAM; TRACKER (PSMCT) и NAV - на рабочей.
+     */
+    PURRGO_LOG("GNSS: profile %s\r\n", gnss_profile_name(profile));
+    gnss_apply_config();
 #if (PURRGO_GNSS_CONFIG_RETRY_MS > 0)
-        gnss_t_cfg = HAL_GetTick();
-        gnss_cfg_retry_pending = true;
+    gnss_t_cfg = HAL_GetTick();
+    gnss_cfg_retry_pending = true;
 #endif
-    }
-    else if (profile == PURRGO_GNSS_PROFILE_TRACKER)
-    {
-        /* Вход: приёмник работает, настройка сразу (и повтор через PURRGO_GNSS_CONFIG_RETRY_MS). */
-        PURRGO_LOG("GNSS: profile TRACKER (%s, fix every %u s)\r\n",
-                   PURRGO_GNSS_TRACKER_PSMOO_ACTIVE ? "PSMOO" : "PSMCT",
-                   (unsigned)PURRGO_GNSS_TRACKER_PERIOD_S);
-        gnss_apply_config();
-#if (PURRGO_GNSS_CONFIG_RETRY_MS > 0)
-        gnss_t_cfg = HAL_GetTick();
-        gnss_cfg_retry_pending = true;
-#endif
-    }
-    else
-    {
-        /* Выход: приёмник, возможно, в состоянии "off". Будим и ждём паузу, настройка уходит из poll. */
-        PURRGO_LOG("GNSS: profile NAV (wake receiver)\r\n");
-#if (PURRGO_GNSS_CONFIG_RETRY_MS > 0)
-        gnss_cfg_retry_pending = false;
-#endif
-        purrgo_gnss_monitor_expect_gaps(false);
-        gnss_wake_receiver();
-        gnss_profile_t_apply = HAL_GetTick();
-        gnss_profile_apply_pending = true;
-    }
 #else
     (void)profile;
 #endif
@@ -922,9 +822,6 @@ static void gnss_recover_link(uint32_t now)
     gnss_rx_error_flag = false;
     purrgo_gnss_ring_reset(&gnss_ring);
     gnss_last_head = 0U;
-#if PURRGO_GNSS_TRACKER_ACTIVE
-    gnss_profile_apply_pending = false;
-#endif
     purrgo_gnss_monitor_expect_gaps(false);
     gnss_link_begin();
 }
@@ -1013,21 +910,6 @@ bool purrgo_gnss_read_byte(uint8_t *byte)
                        (unsigned)purrgo_gnss_ubx_cfg_replies(), (unsigned)purrgo_gnss_ubx_cfg_count());
             gnss_apply_config();
         }
-    }
-#endif
-
-#if PURRGO_GNSS_TRACKER_ACTIVE
-    /* Выход из трекера: приёмник разбужен, пауза прошла - отправить настройку навигации. */
-    if (gnss_profile_apply_pending &&
-        ((uint32_t)(HAL_GetTick() - gnss_profile_t_apply) >= GNSS_WAKE_SETTLE_MS))
-    {
-        gnss_profile_apply_pending = false;
-        gnss_apply_config();
-#if (PURRGO_GNSS_CONFIG_RETRY_MS > 0)
-        /* Первая отправка могла потеряться (приёмник только проснулся): повтор, как после включения. */
-        gnss_t_cfg = HAL_GetTick();
-        gnss_cfg_retry_pending = true;
-#endif
     }
 #endif
 
@@ -1224,12 +1106,6 @@ bool purrgo_gnss_stop_ready(uint32_t now_ms)
     /* Отложенные команды приёмнику тоже отсчитываются по таймеру. */
 #if (PURRGO_GNSS_CONFIG_RETRY_MS > 0)
     if (gnss_cfg_retry_pending)
-    {
-        return false;
-    }
-#endif
-#if PURRGO_GNSS_TRACKER_ACTIVE
-    if (gnss_profile_apply_pending)
     {
         return false;
     }

@@ -267,7 +267,7 @@ static void purrgo_stm32_idle(uint32_t now_ms)
       purrgo_stm32_buttons_idle() &&
       purrgo_gnss_stop_ready(now_ms))
   {
-    /* Приёмник выдаёт решение раз в секунду (кроме трекера с PSMOO и выключенного GNSS в читалке). */
+    /* Приёмник выдаёт решение раз в секунду (кроме трекера и выключенного GNSS в читалке). */
     uint32_t max_ms = (purrgo_gnss_is_powered() && !purrgo_app_tracker_mode_active())
                     ? PURRGO_STOP2_NAV_MAX_MS
                     : PURRGO_STOP2_MAX_MS;

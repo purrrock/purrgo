@@ -135,7 +135,7 @@ static void test_tracker_mode(void)
     CHECK(fake_gnss_profile_calls() == 0);
     CHECK(purrgo_gnss_tracker_active());
 #else
-    /* Приёмник - в профиль трекера (PSMOO). */
+    /* Приёмник - в профиль трекера (PSMCT, PURRGO_GNSS_TRACKER_MODE_CT). */
     CHECK(fake_gnss_profile_calls() == 1);
     CHECK(fake_gnss_profile_last() == (int)PURRGO_GNSS_PROFILE_TRACKER);
 #endif
@@ -240,7 +240,7 @@ static void test_tracker_exit_restores_off(void)
  * задаёт политика purrgo_gnss_tracker_fix_timeout_ms(): пауза плюс ожидание фикса плюс запас, а не 5 с.
  * Без новых решений политика фиксирует промахи и растит паузы, дольше срока фикс сбрасывается.
  *
- * PSMOO: приёмник выдаёт решение раз в период и молчит между ними. Фикс остаётся действующим до
+ * PSMCT (режим CT): приёмник выдаёт решение раз в период. Фикс остаётся действующим до
  * длинного таймаута трекера (а не 5 с); без решений дольше таймаута фикс сбрасывается.
  *
  * Что здесь НЕ проверяется: логгер получает каждое решение один раз, а не копию устаревшего фикса

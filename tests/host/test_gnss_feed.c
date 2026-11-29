@@ -275,7 +275,7 @@ static void test_timeout_caller_chooses_duration(void)
     f.solution.valid = true;
     f.last_rx_ms = 0U;
 
-    /* Трекер с PSMOO: срок длиннее, приёмник молчит между фиксами. */
+    /* Трекер: срок длиннее, решения идут реже. */
     for (uint32_t t = 1000U; t <= 60000U; t += 1000U) {
         purrgo_gnss_feed_check_timeout(&f, t, 60000U);
         CHECK(f.solution.valid);

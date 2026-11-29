@@ -79,12 +79,12 @@ void purrgo_gnss_restart_profile(purrgo_gnss_profile_t profile);
  * @brief Переключить профиль настройки приёмника (см. purrgo_gnss_profile_t в gnss_receiver.h).
  *
  * Навигация (PURRGO_GNSS_PROFILE_NAV) - данные каждую секунду, PSMCT; трекер
- * (PURRGO_GNSS_PROFILE_TRACKER) - PSMOO: приёмник просыпается раз в PURRGO_GNSS_TRACKER_PERIOD_S и
- * между фиксами молчит. Вызывается ядром при входе в режим TRACKER (SCREEN OFF) и выходе из него.
+ * (PURRGO_GNSS_PROFILE_TRACKER, PURRGO_GNSS_TRACKER_MODE_CT) - PSMCT с решениями раз в
+ * PURRGO_GNSS_TRACKER_PERIOD_S. Приёмник в обоих профилях остаётся включённым и в состояние "off" не уходит.
+ * Вызывается ядром при входе в режим TRACKER (SCREEN OFF) и выходе из него.
  *
- * STM32: не блокирует. Вход в трекер - сразу отправка настройки (повторно через
- * PURRGO_GNSS_CONFIG_RETRY_MS); выход - приёмник будится активностью на RX, настройка навигации
- * уходит после паузы. Пока GNSS выключен или идёт поиск скорости UART, профиль запоминается и
+ * STM32: не блокирует. Смена профиля - сразу отправка настройки (повторно через
+ * PURRGO_GNSS_CONFIG_RETRY_MS). Пока GNSS выключен или идёт поиск скорости UART, профиль запоминается и
  * применяется после установления связи. Повторный вызов с тем же профилем ничего не делает.
  * PC: заглушка.
  */

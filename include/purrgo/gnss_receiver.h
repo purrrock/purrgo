@@ -25,9 +25,8 @@ typedef void (*purrgo_gnss_tx_fn)(const uint8_t *data, size_t len);
  * Профиль настройки приёмника:
  *   PURRGO_GNSS_PROFILE_NAV     - навигация (карта, путевой компьютер): данные каждую секунду,
  *                                 при PURRGO_GNSS_PSM = PSMCT;
- *   PURRGO_GNSS_PROFILE_TRACKER - режим "трекер с отключённым дисплеем": решения раз в
- *                                 PURRGO_GNSS_TRACKER_PERIOD_S, PSMCT (PURRGO_GNSS_TRACKER_MODE_CT, по умолчанию)
- *                                 или PSMOO (MODE_OO); при PURRGO_GNSS_TRACKER_MODE_OFF совпадает с
+ *   PURRGO_GNSS_PROFILE_TRACKER - режим "трекер с отключённым дисплеем" при PURRGO_GNSS_TRACKER_MODE_CT: решения раз
+ *                                 в PURRGO_GNSS_TRACKER_PERIOD_S, PSMCT; в остальных режимах трекера совпадает с
  *                                 PURRGO_GNSS_PROFILE_NAV.
  *   PURRGO_GNSS_PROFILE_TRACKER_EN / _CT - цикл по EN (PURRGO_GNSS_TRACKER_MODE_EN, purrgo/gnss_duty.h):
  *                                 _EN - короткое включение: полная мощность, скорость UART не меняется (38400),
@@ -39,13 +38,6 @@ typedef void (*purrgo_gnss_tx_fn)(const uint8_t *data, size_t len);
 typedef enum {
     PURRGO_GNSS_PROFILE_NAV = 0,
     PURRGO_GNSS_PROFILE_TRACKER,
-    /*
-     * Навигация после трекера: то же, что PURRGO_GNSS_PROFILE_NAV, плюс удаление из слоя BBR параметров
-     * PSMOO (OPERATEMODE, периоды, ONTIME, DONOTENTEROFF), записанных профилем трекера. Слой RAM
-     * перекрывается настройкой навигации и так, удаление нужно, чтобы PSMOO не вернулся из BBR, если
-     * RAM приёмника когда-нибудь очистится (сброс, состояние "off").
-     */
-    PURRGO_GNSS_PROFILE_NAV_AFTER_TRACKER,
     PURRGO_GNSS_PROFILE_TRACKER_EN,
     PURRGO_GNSS_PROFILE_TRACKER_CT
 } purrgo_gnss_profile_t;
@@ -57,13 +49,8 @@ typedef enum {
  */
 void purrgo_gnss_receiver_configure(purrgo_gnss_tx_fn tx);
 
-/*
- * То же для заданного профиля. uart_baud - текущая скорость UART приёмника (0 - не задана): в профиле
- * трекера она записывается в слой BBR, потому что RAM приёмника в состоянии "off" PSMOO очищается и
- * без этого модуль после пробуждения оказался бы на заводской скорости.
- */
-void purrgo_gnss_receiver_configure_profile(purrgo_gnss_tx_fn tx, purrgo_gnss_profile_t profile,
-                                            uint32_t uart_baud);
+/* То же для заданного профиля. */
+void purrgo_gnss_receiver_configure_profile(purrgo_gnss_tx_fn tx, purrgo_gnss_profile_t profile);
 
 /*
  * Реализация для u-blox M10 (всегда доступна, в том числе для host-тестов).
@@ -73,8 +60,7 @@ void purrgo_gnss_receiver_configure_profile(purrgo_gnss_tx_fn tx, purrgo_gnss_pr
  * (CFG-UART1OUTPROT-NMEA, PURRGO_GNSS_UBX_NMEA = 0) и опрос UBX-MON-VER.
  */
 void purrgo_gnss_receiver_configure_ubx(purrgo_gnss_tx_fn tx);
-void purrgo_gnss_receiver_configure_ubx_profile(purrgo_gnss_tx_fn tx, purrgo_gnss_profile_t profile,
-                                                uint32_t uart_baud);
+void purrgo_gnss_receiver_configure_ubx_profile(purrgo_gnss_tx_fn tx, purrgo_gnss_profile_t profile);
 
 /*
  * Собирает команду смены скорости UART приёмника на baud бит/с (u-blox M10:

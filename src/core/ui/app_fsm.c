@@ -145,8 +145,6 @@ static purrgo_gnss_duty_input_t tracker_duty_input(void) {
 /* Что трекер делает с приёмником, для строки лога. */
 #if PURRGO_GNSS_TRACKER_EN_ACTIVE
 #define TRACKER_LOG_GNSS "EN cycle"
-#elif PURRGO_GNSS_TRACKER_PSMOO_ACTIVE
-#define TRACKER_LOG_GNSS "PSMOO"
 #elif PURRGO_GNSS_TRACKER_PSMCT_ACTIVE
 #define TRACKER_LOG_GNSS "PSMCT"
 #else
@@ -168,8 +166,8 @@ static void tracker_mode_entered(void) {
 
     /*
      * Экрану и трекеру не нужен фикс каждую секунду. Цикл по EN (PURRGO_GNSS_TRACKER_MODE_EN): прошивка сама
-     * включает приёмник раз в период, ждёт фикс и выключает (purrgo_gnss_tracker_*). Иначе приёмник - в PSMOO
-     * или PSMCT (просыпается раз в период или работает с редкими решениями).
+     * включает приёмник раз в период, ждёт фикс и выключает (purrgo_gnss_tracker_*). Иначе приёмник - в PSMCT
+     * (работает с редкими решениями).
      * Таймаут фикса длиннее на всё время режима (gnss_fix_timeout_ms); отсчёт молчания начинается
      * заново, чтобы последняя секунда до входа не считалась.
      */
@@ -202,7 +200,7 @@ static void tracker_mode_left(void) {
 
     /*
      * Приёмник возвращается к данным каждую секунду. Цикл по EN: он перезапускается с профилем навигации (115200 бод,
-     * полный набор сообщений); иначе будится активностью на RX (см. gnss_io.h).
+     * полный набор сообщений); иначе ему отправляется настройка навигации (см. gnss_io.h).
      */
 #if PURRGO_GNSS_TRACKER_EN_ACTIVE
     purrgo_gnss_tracker_stop();
@@ -523,8 +521,8 @@ void purrgo_app_feed_gnss_byte(uint8_t byte) {
 }
 
 /*
- * Срок, после которого молчание приёмника считается потерей фикса. В трекере с PSMOO приёмник молчит
- * между фиксами (период PURRGO_GNSS_TRACKER_PERIOD_S), поэтому там срок длиннее.
+ * Срок, после которого молчание приёмника считается потерей фикса. В трекере решения идут реже (период
+ * PURRGO_GNSS_TRACKER_PERIOD_S, в цикле по EN приёмник ещё и выключен между точками), поэтому там срок длиннее.
  */
 static uint32_t gnss_fix_timeout_ms(void) {
 #if PURRGO_GNSS_TRACKER_EN_ACTIVE
