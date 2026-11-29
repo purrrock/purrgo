@@ -4,6 +4,7 @@
 
 #include "purrgo/fs_hal.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <dirent.h>
 #include <string.h>
@@ -75,21 +76,31 @@ uint32_t purrgo_fs_read(
 }
 
 
+static bool s_write_no_space = false;
+
+bool purrgo_fs_write_no_space(void) {
+    return s_write_no_space;
+}
+
 uint32_t purrgo_fs_write(
     purrgo_file_t* file,
     const uint8_t* data,
     uint32_t size
 ) {
+    s_write_no_space = false;
     if (!file || !data) {
         return 0;
     }
 
-    return (uint32_t)fwrite(
+    errno = 0;
+    const uint32_t written = (uint32_t)fwrite(
         data,
         1,
         (size_t)size,
         (FILE*)file
     );
+    s_write_no_space = (written < size) && (errno == ENOSPC);
+    return written;
 }
 
 

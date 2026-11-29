@@ -11,6 +11,11 @@
 #include "ui_search.h"
 #include "purrgo/ui/ui_dirty.h"
 #include "purrgo/hw_health.h"
+#include "purrgo/hw_fault.h"
+#include "purrgo/purrgo_format.h"
+#include "purrgo/supply.h"
+#include "purrgo/track_logger.h"
+#include "purrgo/tracker_status.h"
 
 #include "purrgo/gfx_text.h"
 #include "purrgo/gfx_rect.h"
@@ -42,10 +47,13 @@ static display_mode_t ui_display_mode(purrgo_state_t state)
 }
 
 /*
- * Экран-предупреждение режима трекера с отключённым дисплеем. Рисуется один раз
- * при входе в режим; после этого экран не обновляется (e-ink хранит картинку
- * без питания). Шрифт 6x8 px, строка - не более 29 символов.
+ * Экран режима трекера с отключённым дисплеем: состояние записи и итоги трека. Перерисовывается раз в
+ * PURRGO_UI_TRACKER_REDRAW_MS (app_fsm.c), между обновлениями e-ink хранит картинку без питания. Шрифт 6x8 px,
+ * строка - не более 29 символов.
  */
+#define TRACKER_LABEL_X  6
+#define TRACKER_VALUE_X  60
+
 static void ui_draw_centered(gfx_context_t* gfx, int16_t y, const char* text)
 {
     const int16_t w = (int16_t)(6 * strlen(text));
@@ -106,12 +114,42 @@ static void ui_render_halt(gfx_context_t* gfx)
     ui_draw_centered(gfx, 216, "BATTERIES OFF AND ON");
 }
 
+static void ui_tracker_row(gfx_context_t* gfx, int16_t y, const char* label, const char* value)
+{
+    gfx_draw_string(gfx, TRACKER_LABEL_X, y, label);
+    gfx_draw_string(gfx, TRACKER_VALUE_X, y, value);
+}
+
+/* Дистанция: до километра - метры, дальше километры с двумя знаками. */
+static void ui_tracker_format_distance(char* out, size_t size, uint32_t metres)
+{
+    if (metres < 1000U) {
+        (void)purrgo_snprintf(out, size, "%u M", (unsigned)metres);
+    } else {
+        (void)purrgo_snprintf(out, size, "%u.%02u KM", (unsigned)(metres / 1000U),
+                              (unsigned)((metres % 1000U) / 10U));
+    }
+}
+
 static void ui_render_tracker_off(gfx_context_t* gfx)
 {
     if (purrgo_hw_dead(PURRGO_HWF_DISPLAY)) {
         ui_render_display_fault(gfx);
         return;
     }
+    purrgo_logger_stats_t stats;
+    purrgo_tracker_status_in_t in;
+    char text[32];
+
+    purrgo_logger_get_stats(&stats);
+    in.logger_mode = purrgo_logger_get_mode();
+    in.logger_state = purrgo_logger_get_state();
+    in.storage_full = stats.storage_full;
+    in.sd_fault = purrgo_hw_fault_active(PURRGO_HWF_SD) || purrgo_hw_dead(PURRGO_HWF_SD);
+    in.supply_blocked = purrgo_supply_storage_blocked();
+    in.gnss_fault = purrgo_hw_fault_active(PURRGO_HWF_GNSS) || purrgo_hw_dead(PURRGO_HWF_GNSS);
+    in.gnss_fix = s_last_gnss.valid;
+
     gfx_set_color(gfx, BLACK, WHITE);
     gfx_clear(gfx);
 
@@ -122,18 +160,43 @@ static void ui_render_tracker_off(gfx_context_t* gfx)
     gfx_fill_rect(gfx, 0, (int16_t)(PURRGO_HW_DISPLAY_HEIGHT_PX - 9),
                   PURRGO_HW_DISPLAY_WIDTH_PX, 9);
     ui_draw_centered(gfx, (int16_t)(PURRGO_HW_DISPLAY_HEIGHT_PX - 8), "TRACKER MODE");
-
     gfx_set_color(gfx, BLACK, WHITE);
-    gfx_draw_rect(gfx, 8, 40, (int16_t)(PURRGO_HW_DISPLAY_WIDTH_PX - 16), 90);
 
-    ui_draw_centered(gfx, 56, "TRACK RECORDING");
-    ui_draw_centered(gfx, 68, "IN PROGRESS");
-    ui_draw_centered(gfx, 92, "SCREEN IS OFF");
-    ui_draw_centered(gfx, 104, "(NOT UPDATED)");
+    /* Состояние: запись и GNSS. */
+    ui_tracker_row(gfx, 20, "REC", purrgo_tracker_rec_text(purrgo_tracker_rec_status(&in)));
+    ui_tracker_row(gfx, 32, "GNSS", purrgo_tracker_gnss_text(purrgo_tracker_gnss_status(&in)));
 
-    ui_draw_centered(gfx, 160, "TO EXIT PRESS");
-    ui_draw_centered(gfx, 172, "K1 + K4");
-    ui_draw_centered(gfx, 184, "TOGETHER");
+    /* Итоги трека. */
+    (void)purrgo_snprintf(text, sizeof text, "%u", (unsigned)stats.points);
+    ui_tracker_row(gfx, 52, "POINTS", text);
+    ui_tracker_format_distance(text, sizeof text, stats.distance_m);
+    ui_tracker_row(gfx, 64, "TRACK", text);
+    if (stats.last_valid) {
+        (void)purrgo_snprintf(text, sizeof text, "%02u.%02u %02u:%02u", (unsigned)stats.last_day,
+                              (unsigned)stats.last_month, (unsigned)stats.last_hours,
+                              (unsigned)stats.last_minutes);
+    } else {
+        (void)purrgo_snprintf(text, sizeof text, "NO POINTS YET");
+    }
+    ui_tracker_row(gfx, 76, "LAST PT", text);
+
+    /* Неисправность: заметная инверсная полоса. */
+    if (!purrgo_tracker_status_ok(&in)) {
+        gfx_set_color(gfx, WHITE, BLACK);
+        gfx_fill_rect(gfx, 0, 98, PURRGO_HW_DISPLAY_WIDTH_PX, 11);
+        ui_draw_centered(gfx, 100, "ATTENTION: CHECK DEVICE");
+        gfx_set_color(gfx, BLACK, WHITE);
+    }
+
+    gfx_draw_rect(gfx, 8, 124, (int16_t)(PURRGO_HW_DISPLAY_WIDTH_PX - 16), 42);
+    ui_draw_centered(gfx, 134, "SCREEN IS OFF, UPDATED");
+    (void)purrgo_snprintf(text, sizeof text, "EVERY %u MIN",
+                          (unsigned)(PURRGO_UI_TRACKER_REDRAW_MS / 60000U));
+    ui_draw_centered(gfx, 146, text);
+
+    ui_draw_centered(gfx, 190, "TO EXIT PRESS");
+    ui_draw_centered(gfx, 202, "K1 + K4");
+    ui_draw_centered(gfx, 214, "TOGETHER");
 }
 
 bool purrgo_app_ui_is_power_off(void)
@@ -367,6 +430,10 @@ void purrgo_app_ui_render(
             break;
         case APP_STATE_TRACKER_SCREEN_OFF:
             ui_render_tracker_off(gfx);
+            /* Значения меняются по всему экрану: обновляется весь экран (после первого полного - частично). */
+            if (!purrgo_hw_dead(PURRGO_HWF_DISPLAY)) {
+                display_refresh_region(0, 0, PURRGO_HW_DISPLAY_WIDTH_PX, PURRGO_HW_DISPLAY_HEIGHT_PX);
+            }
             break;
         case APP_STATE_FAULT_HALT:
             ui_render_halt(gfx);

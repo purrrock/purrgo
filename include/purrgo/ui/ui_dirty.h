@@ -51,6 +51,14 @@ typedef enum {
 #define PURRGO_UI_MIN_MAP_REDRAW_MS 7000U
 #endif
 
+/*
+ * Экран трекера (APP_STATE_TRACKER_SCREEN_OFF) обновляется раз в столько мс: итоги записи и сбои. Каждое обновление -
+ * это пробуждение дисплея и расход заряда, поэтому период длинный; сбой при этом виден не позже этого срока.
+ */
+#ifndef PURRGO_UI_TRACKER_REDRAW_MS
+#define PURRGO_UI_TRACKER_REDRAW_MS 300000U
+#endif
+
 void purrgo_ui_dirty_mark(purrgo_ui_dirty_t flags);
 void purrgo_ui_dirty_clear(purrgo_ui_dirty_t flags);
 

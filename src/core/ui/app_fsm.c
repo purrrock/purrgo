@@ -133,8 +133,9 @@ static void book_mode_left(void) {
 /*
  * Вход в режим трекера с отключённым дисплеем: запись трека идёт как в режиме
  * EXPEDITION независимо от настройки LOG. Настройка в app_config не меняется:
- * по выходу логгеру возвращается выбранный пользователем режим. Экран один раз
- * перерисовывается в предупреждение (purrgo_app_ui_render), дальше не меняется.
+ * по выходу логгеру возвращается выбранный пользователем режим. Экран сразу
+ * перерисовывается в экран трекера (purrgo_app_ui_render), дальше обновляется
+ * раз в PURRGO_UI_TRACKER_REDRAW_MS: итоги записи и сбои (tracker_status.h).
  */
 #if PURRGO_GNSS_TRACKER_ACTIVE
 /* Что политика цикла по EN (purrgo/gnss_duty.h) знает о текущем решении приёмника. */
@@ -169,6 +170,7 @@ static void tracker_mode_entered(void) {
     purrgo_logger_set_release_between_writes(TRACKER_SD_RELEASE);
     render_gate_active = false;
     purrgo_ui_dirty_defer_cancel();
+    purrgo_ui_dirty_now(purrgo_system_time_ms());   /* первый кадр сразу, следующий - через период трекера */
     tracker_logged_seq = gnss_feed.fix_seq - 1U;   /* действующий фикс уходит логгеру один раз сразу */
 
     /*
@@ -810,11 +812,23 @@ void purrgo_app_tick(uint32_t current_time_ms) {
         purrgo_gnss_tracker_tick(current_time_ms, &duty_in);   /* включение, приём фикса, выключение, паузы */
     }
 #endif
+    if (current_state == APP_STATE_TRACKER_SCREEN_OFF && !purrgo_hw_dead(PURRGO_HWF_DISPLAY)) {
+        /*
+         * Экран трекера обновляется по таймеру: очередное обновление ставится в очередь после каждого вывода.
+         * Неисправный дисплей не трогаем: ему положен один кадр с причиной (hw_health.h).
+         */
+        purrgo_ui_dirty_defer();
+    }
     purrgo_gnss_feed_check_timeout(&gnss_feed, current_time_ms, gnss_fix_timeout_ms());
 
     // Накопленные изменения данных выводим не чаще минимального интервала (на карте он больше).
-    purrgo_ui_dirty_set_interval((current_state == APP_STATE_MAP) ? PURRGO_UI_MIN_MAP_REDRAW_MS
-                                                                  : PURRGO_UI_MIN_DATA_REDRAW_MS);
+    uint32_t redraw_interval_ms = PURRGO_UI_MIN_DATA_REDRAW_MS;
+    if (current_state == APP_STATE_MAP) {
+        redraw_interval_ms = PURRGO_UI_MIN_MAP_REDRAW_MS;
+    } else if (current_state == APP_STATE_TRACKER_SCREEN_OFF) {
+        redraw_interval_ms = PURRGO_UI_TRACKER_REDRAW_MS;
+    }
+    purrgo_ui_dirty_set_interval(redraw_interval_ms);
     purrgo_ui_dirty_tick(current_time_ms);
 
     if (current_time_ms - last_gnss_update_ms >= 1000U) {
@@ -997,7 +1011,8 @@ void purrgo_app_update(const purrgo_gnss_solution_t* current_fix) {
      * Трекер с отключённым дисплеем: работает только запись трека. Всё, что
      * могло бы вызвать перерисовку (смена фикса, минуты, смещение маркера,
      * состояние логгера), пропускается: каждое обновление e-ink - это расход
-     * заряда, а экран всё равно не должен меняться.
+     * заряда. Экран обновляется только по таймеру (purrgo_app_tick,
+     * PURRGO_UI_TRACKER_REDRAW_MS) и берёт итоги и сбои у логгера при выводе.
      */
     if (current_state == APP_STATE_TRACKER_SCREEN_OFF) {
         prev_fix = *current_fix;

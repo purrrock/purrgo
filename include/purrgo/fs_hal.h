@@ -24,6 +24,12 @@ typedef enum {
 purrgo_file_t* purrgo_fs_open(const char* filepath, fs_mode_t mode);
 /* Возвращает число реально записанных байт; значение меньше size означает ошибку записи. */
 uint32_t purrgo_fs_write(purrgo_file_t* file, const uint8_t* data, uint32_t size);
+/*
+ * true - последняя запись purrgo_fs_write() оказалась короче запрошенной из-за нехватки места на томе (карта
+ * заполнена), а не из-за ошибки обмена с картой. Успешная (полная) запись сбрасывает признак.
+ * Трекер по нему отличает "SD FULL" от "SD ERROR" на экране.
+ */
+bool purrgo_fs_write_no_space(void);
 // Добавлена функция чтения (уже использовалась в прототипе gpx_parser)
 uint32_t purrgo_fs_read(purrgo_file_t* file, uint8_t* buffer, uint32_t size);
 bool purrgo_fs_seek(purrgo_file_t* file, uint32_t offset);

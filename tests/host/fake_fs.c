@@ -109,9 +109,12 @@ purrgo_file_t* purrgo_fs_open(const char* p, fs_mode_t m) {
     }
     return NULL;
 }
+static int s_last_write_no_space;
+bool purrgo_fs_write_no_space(void) { return s_last_write_no_space != 0; }
 uint32_t purrgo_fs_write(purrgo_file_t* f, const uint8_t* d, uint32_t n) {
     ffile_t* ff = &files[f->idx];
-    if (g_fault.fail_write) return 0;
+    s_last_write_no_space = 0;
+    if (g_fault.fail_write) { s_last_write_no_space = g_fault.no_space; return 0; }
     if (g_fault.partial_write_bytes) { if (n > g_fault.partial_write_bytes) n = g_fault.partial_write_bytes; g_fault.partial_write_bytes = 0; g_fault.fail_write = 1; }
     ff->data = realloc(ff->data, f->pos + n + 1);
     memcpy(ff->data + f->pos, d, n); f->pos += n;

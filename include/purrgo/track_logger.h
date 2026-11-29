@@ -98,6 +98,24 @@ bool purrgo_logger_get_last_two_points(
     track_point_t *last
 );
 
+/*
+ * Итоги записи текущего трека (GPX-файла) для экрана трекера. Отсчёт начинается с создания файла (первый старт,
+ * смена суток); продолжение того же файла после сбоя записи и остановка логгера итоги не сбрасывают, их
+ * обнуляет только новый файл и purrgo_logger_reset().
+ */
+typedef struct {
+    uint32_t points;        /* записанных точек (принятых фильтром и переданных в буфер GPX) */
+    uint32_t distance_m;    /* сумма длин отрезков между записанными точками, м (по хордам: кривые чуть короче) */
+    bool last_valid;        /* точка записана (поля last_* достоверны) */
+    uint8_t last_day;       /* время последней записанной точки по часовому поясу пользователя */
+    uint8_t last_month;
+    uint8_t last_hours;
+    uint8_t last_minutes;
+    bool storage_full;      /* логгер в ERROR, потому что на карте нет места (а не из-за ошибки обмена) */
+} purrgo_logger_stats_t;
+
+void purrgo_logger_get_stats(purrgo_logger_stats_t *out);
+
 track_logger_state_t purrgo_logger_get_state(void);
 
 #endif // PURRGO_TRACK_LOGGER_H

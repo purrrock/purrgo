@@ -6,6 +6,7 @@ typedef struct {
     int fail_open_append, fail_open_all, fail_truncate;
     uint32_t partial_write_bytes;   /* однократная частичная запись, затем fail_write_next_full */
     int fail_write_next_full;
+    int no_space;                   /* сбой записи (fail_write) - из-за нехватки места: purrgo_fs_write_no_space() */
 } fake_fs_faults_t;
 extern fake_fs_faults_t g_fault;
 void fake_fs_reset(void);

@@ -594,8 +594,16 @@ purrgo_file_t* purrgo_fs_open(const char* filepath, fs_mode_t mode) {
     return file;
 }
 
+/* Последняя запись не поместилась: на томе нет свободных кластеров (см. purrgo_fs_write_no_space). */
+static bool s_write_no_space = false;
+
+bool purrgo_fs_write_no_space(void) {
+    return s_write_no_space;
+}
+
 uint32_t purrgo_fs_write(purrgo_file_t* file, const uint8_t* data, uint32_t size) {
     if (!file || !data || size == 0) return 0;
+    s_write_no_space = false;
 
     invalidate_cache_for_file(file);
 
@@ -612,6 +620,11 @@ uint32_t purrgo_fs_write(purrgo_file_t* file, const uint8_t* data, uint32_t size
     FRESULT res = f_write(&file->fil, data, (UINT)size, &bw);
     if (res != FR_OK) {
         PURRGO_LOGE("purrgo_fs_write: write error: %d\n\r", res);
+    } else if (bw < size) {
+        /* FatFs при полном томе возвращает FR_OK и меньшее число байт: нового кластера нет. */
+        s_write_no_space = true;
+        PURRGO_LOGE("purrgo_fs_write: no space left on card (%u of %u bytes)\n\r",
+                    (unsigned)bw, (unsigned)size);
     }
     /*
      * При ошибке FatFs bw может быть > 0 (часть данных записана);

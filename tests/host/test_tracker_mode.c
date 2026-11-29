@@ -3,8 +3,9 @@
  *   - пункт стоит сразу ниже POWER OFF;
  *   - вход: логгер переходит в EXPEDITION (настройка LOG в app_config не меняется),
  *     на экран один раз выводится предупреждение;
- *   - в режиме запись трека идёт, а перерисовок больше нет (смена минуты, фикса,
- *     состояния логгера, обычные кнопки);
+ *   - в режиме запись трека идёт, а перерисовок по данным нет (смена минуты, фикса,
+ *     состояния логгера, обычные кнопки); экран обновляется только по таймеру
+ *     (PURRGO_UI_TRACKER_REDRAW_MS, test_tracker_status_redraw);
  *   - выход только по PURRGO_BTN_COMBO_K1_K4: возврат на карту, логгеру
  *     возвращается режим из настроек, карта перерисовывается;
  *   - вне режима трекера комбинация игнорируется.
@@ -19,6 +20,7 @@
 #include "purrgo/menu_controller.h"
 #include "purrgo/track_logger.h"
 #include "purrgo/hardware_config.h"
+#include "purrgo/hw_fault.h"
 #include "purrgo/ui/ui_dirty.h"
 #include "fake_fs.h"
 #include "fake_power.h"
@@ -289,10 +291,80 @@ static void test_tracker_sparse_fixes(void)
 #endif
 }
 
+/*
+ * Экран трекера обновляется раз в PURRGO_UI_TRACKER_REDRAW_MS: первый кадр при входе, дальше по таймеру (не раньше и не
+ * позже), а не по данным. Сбой GNSS или SD к очередному обновлению рисует полосу ATTENTION, после исправления
+ * картинка возвращается.
+ */
+static void test_tracker_status_redraw(void)
+{
+    gfx_context_t g;
+
+    fake_fs_reset();
+    fake_power_reset();
+    purrgo_hw_fault_reset();
+    memset(&app_config, 0, sizeof app_config);
+    g_now = 1200000;
+    purrgo_logger_reset();
+    purrgo_app_ui_reset();
+    purrgo_app_init();
+    app_config.log_mode = LOGGER_MODE_STANDARD;
+    purrgo_logger_set_mode(app_config.log_mode);
+    CHECK(gfx_init(&g, W, H, g_fb, cb_draw, cb_read));
+
+    run_ticks(1000);
+    feed_epoch(10, 0);
+    run_ticks(1000);
+    purrgo_app_ui_render(&g, purrgo_app_get_gnss_solution(), NULL);
+    purrgo_app_handle_button(PURRGO_BTN_KEY4_LONG);
+    purrgo_app_handle_button(PURRGO_BTN_KEY4_SHORT);
+    for (int i = 0; i < 2; i++) { purrgo_app_handle_button(PURRGO_BTN_KEY2_SHORT); }
+    purrgo_app_handle_button(PURRGO_BTN_KEY3_SHORT);
+    CHECK(purrgo_app_tracker_mode_active());
+
+    /* Первый кадр - сразу при входе. */
+    CHECK(purrgo_app_ui_needs_render(g_now));
+    memset(g_fb, 0, sizeof g_fb);
+    purrgo_app_ui_render(&g, purrgo_app_get_gnss_solution(), NULL);
+    const int black_ok = count_px(BLACK + 1);
+    CHECK(black_ok > 500);
+    CHECK(!purrgo_app_ui_needs_render(g_now));
+
+    /* Дальше по таймеру: ни на секунду раньше периода, а в пределах периода плюс такт - уже да. */
+    run_ticks(PURRGO_UI_TRACKER_REDRAW_MS - 5000U);
+    CHECK(!purrgo_app_ui_needs_render(g_now));
+    run_ticks(5000U + 200U);
+    CHECK(purrgo_app_ui_needs_render(g_now));
+
+    /* Сбой GNSS: к этому обновлению на экране полоса ATTENTION (добавляется заливка чёрным). */
+    purrgo_hw_fault(PURRGO_HWF_GNSS, "test: module sends no data");
+    memset(g_fb, 0, sizeof g_fb);
+    purrgo_app_ui_render(&g, purrgo_app_get_gnss_solution(), NULL);
+    const int black_fault = count_px(BLACK + 1);
+    CHECK(black_fault > black_ok + 800);
+    CHECK(!purrgo_app_ui_needs_render(g_now));
+
+    /* Следующее обновление снова через период; сбой устранён - полосы ATTENTION нет (текст строк мог измениться). */
+    purrgo_hw_fault_clear(PURRGO_HWF_GNSS);
+    run_ticks(PURRGO_UI_TRACKER_REDRAW_MS - 5000U);
+    CHECK(!purrgo_app_ui_needs_render(g_now));
+    run_ticks(5000U + 200U);
+    CHECK(purrgo_app_ui_needs_render(g_now));
+    memset(g_fb, 0, sizeof g_fb);
+    purrgo_app_ui_render(&g, purrgo_app_get_gnss_solution(), NULL);
+    CHECK(count_px(BLACK + 1) < black_fault - 800);
+
+    /* Выход из режима: таймер трекера больше не гонит обновления, карта перерисуется один раз. */
+    purrgo_app_handle_button(PURRGO_BTN_COMBO_K1_K4);
+    CHECK(purrgo_app_get_state() == APP_STATE_MAP);
+    CHECK(purrgo_app_ui_needs_render(g_now));
+}
+
 int main(void)
 {
     test_tracker_sparse_fixes();
     test_tracker_mode();
     test_tracker_exit_restores_off();
+    test_tracker_status_redraw();
     return test_finish("test_tracker_mode");
 }

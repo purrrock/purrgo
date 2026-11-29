@@ -144,6 +144,19 @@ static const char* GPX_FOOTER =
 /* Начало нового трека (новый файл): приложение сбрасывает дистанцию трека и т.п. */
 static purrgo_logger_new_track_cb_t s_new_track_cb = NULL;
 
+/* Итоги текущего трека (purrgo_logger_get_stats()). */
+static purrgo_logger_stats_t s_stats;
+/* Последний сбой записи - из-за нехватки места на карте (по purrgo_fs_write_no_space()). */
+static bool s_write_failed_no_space = false;
+
+void purrgo_logger_get_stats(purrgo_logger_stats_t *out) {
+    if (out == NULL) {
+        return;
+    }
+    *out = s_stats;
+    out->storage_full = (current_state == LOGGER_STATE_ERROR) && s_write_failed_no_space;
+}
+
 void purrgo_logger_set_new_track_callback(purrgo_logger_new_track_cb_t cb) {
     s_new_track_cb = cb;
 }
@@ -216,9 +229,11 @@ static bool flush_buffer(void) {
         // Часть данных могла дойти до файла: оставляем в буфере только хвост.
         memmove(write_buffer, write_buffer + written, buffer_pos - written);
         buffer_pos -= written;
+        s_write_failed_no_space = purrgo_fs_write_no_space();
         return false;
     }
     buffer_pos = 0;
+    s_write_failed_no_space = false;
     return true;
 }
 
@@ -642,6 +657,8 @@ static bool logger_start_impl(const purrgo_gnss_solution_t* first_fix, bool keep
     max_along = 0;
     last_dir_valid = false;
     outlier_count = 0;
+    memset(&s_stats, 0, sizeof s_stats);   /* новый файл - новые итоги */
+    s_write_failed_no_space = false;
 
     // Clear the RAM buffer for the new session
     if (!keep_ram) {
@@ -924,6 +941,17 @@ static bool logger_add_point_impl(const purrgo_gnss_solution_t* fix) {
         prev_lat = last_recorded_lat;
         prev_lon = last_recorded_lon;
     }
+    /* Итоги: отрезок от прежней точки считается, если опорная точка не сброшена (первая точка, выброс). */
+    s_stats.points++;
+    if (!reference_reset) {
+        s_stats.distance_m += step_m;
+    }
+    s_stats.last_valid = true;
+    s_stats.last_day = local_fix.day;
+    s_stats.last_month = local_fix.month;
+    s_stats.last_hours = local_fix.hours;
+    s_stats.last_minutes = local_fix.minutes;
+
     last_recorded_lat = fix->lat_1e7;
     last_recorded_lon = fix->lon_1e7;
     last_recorded_time = utc_epoch; // Фильтр хранит историю в UTC
@@ -1120,4 +1148,6 @@ void purrgo_logger_reset(void) {
     buffer_pos = 0;
     ram_track_head = 0;
     ram_track_count = 0;
+    memset(&s_stats, 0, sizeof s_stats);
+    s_write_failed_no_space = false;
 }
