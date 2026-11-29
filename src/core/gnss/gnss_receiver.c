@@ -442,12 +442,12 @@ static void plan_init(cfg_plan_t *p, purrgo_gnss_profile_t profile)
     p->prof_ct = PURRGO_GNSS_TRACKER_ACTIVE && (profile == PURRGO_GNSS_PROFILE_TRACKER_CT);
 
     /*
-     * Профиль EN (PURRGO_GNSS_TRACKER_EN_BBR): набор систем, вывод сообщений, NMEA и прочее - в RAM и BBR, чтобы
+     * Профиль EN: набор систем, вывод сообщений, NMEA и прочее - в RAM и BBR, чтобы
      * после EN = Low модуль включался уже настроенным и настройку не нужно было слать заново. PM-ключи остаются
      * только в RAM (PSMCT в BBR приёмник отклоняет, а после EN = Low RAM пуста и режим - полная мощность).
      * Профиль навигации и CT - слой PURRGO_GNSS_UBX_LAYERS (RAM), профиль EN - ещё и BBR.
      */
-    const bool persist_en = p->prof_en && PURRGO_GNSS_TRACKER_EN_BBR;
+    const bool persist_en = p->prof_en;
 
     p->layers = persist_en ? (uint8_t)PURRGO_GNSS_UBX_LAYERS_PERSIST : (uint8_t)PURRGO_GNSS_UBX_LAYERS;
     /*

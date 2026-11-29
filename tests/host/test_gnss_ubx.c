@@ -874,7 +874,7 @@ static void test_valdel_builder(void) {}
 
 /*
  * Профили цикла по EN: после каждого включения слой RAM приёмника пуст,
- * настройка записывается в RAM и BBR (PURRGO_GNSS_TRACKER_EN_BBR): после EN = Low модуль включается уже настроенным,
+ * настройка записывается в RAM и BBR: после EN = Low модуль включается уже настроенным,
  * а прошивка шлёт её только первый раз после старта МК или при потере BBR (gnss_io.c). Только в RAM остаётся режим
  * питания (OPERATEMODE). VALDEL нет, скорость UART не меняется, параметров PSMOO нет (режим удалён). _EN: те же сообщения, что в навигации, полная мощность. _CT: приёмник остаётся включённым
  * (слабое небо): PSMCT с периодом PURRGO_GNSS_TRACKER_CT_PERIOD_S. Ни в одном нет NAV-SAT (список спутников
@@ -906,8 +906,7 @@ static void test_tracker_profile_en(void)
         if (valset_value_n(i, 0x20D00001U, &pm_v) || valset_value_n(i, 0x10D00008U, &pm_v)) {   /* OPERATEMODE/DONOTENTEROFF: только RAM (PSMCT в BBR отклоняется) */
             CHECK(g_cfg[i][7] == (uint8_t)PURRGO_GNSS_UBX_LAYERS);
         } else {                                                      /* остальное: RAM+BBR, после EN = Low слать не нужно */
-            CHECK(g_cfg[i][7] == (uint8_t)(PURRGO_GNSS_TRACKER_EN_BBR ? PURRGO_GNSS_UBX_LAYERS_PERSIST
-                                                                      : PURRGO_GNSS_UBX_LAYERS));
+            CHECK(g_cfg[i][7] == (uint8_t)PURRGO_GNSS_UBX_LAYERS_PERSIST);
         }
     }
     CHECK(frame_with_key(key_baud) == -1);                            /* скорость UART не меняется */

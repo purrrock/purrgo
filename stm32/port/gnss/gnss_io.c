@@ -124,7 +124,7 @@ static bool gnss_cfg_retry_pending = false;
  */
 static purrgo_gnss_profile_t gnss_profile = PURRGO_GNSS_PROFILE_NAV;
 
-#if PURRGO_GNSS_TRACKER_ACTIVE && PURRGO_GNSS_TRACKER_EN_BBR
+#if PURRGO_GNSS_TRACKER_ACTIVE
 /*
  * Цикл по EN: настройка профиля EN записана в BBR модуля (RAM+BBR, gnss_receiver.c), после EN = High её слать не
  * нужно. Решает первый кадр после включения, без таймеров (модуль может молчать секунды, а МК спать в Stop 2):
@@ -263,7 +263,7 @@ static void gnss_apply_config(void)
 {
     const purrgo_gnss_profile_t profile = gnss_profile;
 
-#if PURRGO_GNSS_TRACKER_ACTIVE && PURRGO_GNSS_TRACKER_EN_BBR
+#if PURRGO_GNSS_TRACKER_ACTIVE
     if (profile == PURRGO_GNSS_PROFILE_TRACKER_EN)
     {
         gnss_en_cfg_written = true;
@@ -272,7 +272,7 @@ static void gnss_apply_config(void)
     }
 #endif
     purrgo_gnss_receiver_configure_profile(gnss_uart_tx, profile);
-#if PURRGO_GNSS_TRACKER_ACTIVE && PURRGO_GNSS_TRACKER_EN_BBR
+#if PURRGO_GNSS_TRACKER_ACTIVE
     if (profile == PURRGO_GNSS_PROFILE_TRACKER_EN)
     {
         gnss_en_t_tx = HAL_GetTick();   /* отсчёт от конца передачи (кадры уходят блокирующе) */
@@ -378,7 +378,7 @@ void purrgo_gnss_power_off(void)
         return;
     }
 
-#if PURRGO_GNSS_TRACKER_ACTIVE && PURRGO_GNSS_TRACKER_EN_BBR
+#if PURRGO_GNSS_TRACKER_ACTIVE
     /*
      * Настройка EN ушла в BBR только что (фикс пришёл раньше, чем модуль применил её): EN = Low сразу оборвал бы
      * запись, и следующее включение пришло бы с пустым BBR. Выдержка от конца передачи; ждать приходится только
@@ -454,7 +454,7 @@ static void gnss_power_on_profile(purrgo_gnss_profile_t profile)
     gnss_profile = profile;   /* профиль нужен до purrgo_gnss_init(): от него зависит скорость связи */
     gnss_powered = true;
     gnss_last_head = 0U;
-#if PURRGO_GNSS_TRACKER_ACTIVE && PURRGO_GNSS_TRACKER_EN_BBR
+#if PURRGO_GNSS_TRACKER_ACTIVE
     gnss_en_pvt_base = purrgo_gnss_ubx_status()->pvt_count;   /* до начала приёма: гонки с разбором нет */
     gnss_en_settle_pending = false;
 #endif
@@ -628,7 +628,7 @@ static void link_on_state(gnss_link_state_t state, uint32_t baud, void *ctx)
         }
         /* Диагностика с нуля на рабочей скорости, затем настройка набора NMEA. */
         purrgo_gnss_monitor_link(baud, true);
-#if PURRGO_GNSS_TRACKER_ACTIVE && PURRGO_GNSS_TRACKER_EN_BBR
+#if PURRGO_GNSS_TRACKER_ACTIVE
         if ((gnss_profile == PURRGO_GNSS_PROFILE_TRACKER_EN) && gnss_en_cfg_written)
         {
             /* Что пришло, пока искали связь: NMEA - у модуля заводская настройка, только UBX - настройка из BBR. */
@@ -891,7 +891,7 @@ bool purrgo_gnss_read_byte(uint8_t *byte)
             PURRGO_LOG("GNSS: config confirmed by module (%u/%u replies), retry skipped\r\n",
                        (unsigned)purrgo_gnss_ubx_cfg_replies(), (unsigned)purrgo_gnss_ubx_cfg_count());
         }
-#if PURRGO_GNSS_TRACKER_ACTIVE && PURRGO_GNSS_TRACKER_EN_BBR
+#if PURRGO_GNSS_TRACKER_ACTIVE
         else if ((gnss_profile == PURRGO_GNSS_PROFILE_TRACKER_EN) &&
                  (purrgo_gnss_ubx_status()->pvt_count != gnss_en_pvt_base))
         {
