@@ -140,6 +140,7 @@ typedef struct {
     uint8_t pvt_fix_type;        /* fixType: 0 нет, 2 2D, 3 3D, 4 GNSS+DR, 5 только время */
     bool pvt_fix_ok;
     bool pvt_time_valid;         /* validTime: время известно (позиции ещё может не быть) */
+    uint32_t pvt_t_acc_ns;       /* tAcc последнего PVT, нс (оценка точности времени) */
     uint8_t pvt_num_sv;
     uint32_t pvt_ms;             /* время приёма (purrgo_system_time_ms) */
     uint32_t pvt_count;

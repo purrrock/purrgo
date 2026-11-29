@@ -644,6 +644,34 @@ void purrgo_app_tick(uint32_t current_time_ms) {
 }
 
 /*
+ * Диагностика: почему трек ещё не пишется. Строка выводится при смене причины и не чаще раза в
+ * 15 с, чтобы по логу было видно, когда пришли фикс и время и что именно держит старт записи.
+ */
+#define LOGGER_WAIT_LOG_PERIOD_MS 15000U
+static bool s_wait_logged;
+static uint32_t s_wait_logged_ms;
+static uint8_t s_wait_logged_code;
+
+static void log_logger_wait_reason(const purrgo_gnss_solution_t* fix, uint32_t now_ms,
+                                   track_logger_mode_t mode, track_logger_state_t state) {
+    if (mode == LOGGER_MODE_OFF || state == LOGGER_STATE_RECORDING) {
+        return;
+    }
+    const uint8_t code = (uint8_t)((fix->valid ? 1U : 0U) | (fix->time_valid ? 2U : 0U));
+    if (s_wait_logged && code == s_wait_logged_code &&
+        (uint32_t)(now_ms - s_wait_logged_ms) < LOGGER_WAIT_LOG_PERIOD_MS) {
+        return;
+    }
+    s_wait_logged = true;
+    s_wait_logged_code = code;
+    s_wait_logged_ms = now_ms;
+    const purrgo_gnss_ubx_status_t* st = purrgo_gnss_ubx_status();
+    PURRGO_LOGI("Track: waiting, fix=%u time=%u (PVT fixType=%u validTime=%u tAcc=%lu ns sv=%u)\r\n",
+                (unsigned)fix->valid, (unsigned)fix->time_valid, (unsigned)st->pvt_fix_type,
+                (unsigned)st->pvt_time_valid, (unsigned long)st->pvt_t_acc_ns, (unsigned)st->pvt_num_sv);
+}
+
+/*
  * Обслуживание трек-логгера: старт/повторные попытки, запись точек.
  * Вызывается раз в секунду из purrgo_app_update() на всех экранах, кроме читалки.
  */
@@ -671,8 +699,10 @@ static void track_logger_service(const purrgo_gnss_solution_t* current_fix) {
      * пока время не подтвердится (обычно оно приходит вместе с фиксом, секундой раньше или позже).
      */
     if (!current_fix->valid || !current_fix->time_valid) {
+        log_logger_wait_reason(current_fix, now, logger_mode, logger_state);
         return;
     }
+    s_wait_logged = false;
 
     if (logger_mode != LOGGER_MODE_OFF &&
         (logger_state == LOGGER_STATE_IDLE || logger_state == LOGGER_STATE_ERROR) &&

@@ -659,6 +659,7 @@ bool purrgo_gnss_ubx_process_frame(uint8_t msg_class, uint8_t msg_id, const uint
             s_st.pvt_fix_type = payload[20];
             s_st.pvt_fix_ok = solution->valid;
             s_st.pvt_time_valid = ((payload[11] >> 1) & 1U) != 0U;
+            s_st.pvt_t_acc_ns = rd_u32(&payload[12]);
             s_st.pvt_num_sv = payload[23];
             s_st.pvt_ms = now_ms;
             s_st.pvt_count++;
