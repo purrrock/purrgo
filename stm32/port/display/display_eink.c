@@ -109,6 +109,21 @@ static uint32_t      s_idle_since;
 static uint32_t      s_retry_at;
 static bool          s_have_retry;
 
+/*
+ * Дисплей признан неисправным (hw_health.h): после последней попытки показать причину панель отключается
+ * насовсем (до перезапуска прибора), новые обновления не запускаются.
+ *   s_disable_pending - отключение заказано; панель отключается, когда последний кадр прошёл и HAT
+ *                       заснул, когда последняя попытка не удалась, либо по сроку s_disable_deadline;
+ *   s_disable_not_before - раньше этого момента не отключать: главный цикл ещё не успел заказать кадр
+ *                       с причиной (заказ идёт после решения о неисправности).
+ */
+#define EINK_DISABLE_GRACE_MS    500U
+#define EINK_DISABLE_DEADLINE_MS 45000U
+static bool          s_disabled;
+static bool          s_disable_pending;
+static uint32_t      s_disable_not_before;
+static uint32_t      s_disable_deadline;
+
 /* ------------------------------- helpers --------------------------------- */
 
 static bool time_reached(uint32_t now, uint32_t t)
@@ -128,6 +143,30 @@ static bool request_pending(void)
     return s_req_full || s_req_region;
 }
 
+/* Отключить панель: операция прервана, запросы сняты, HAT в сон; обновления больше не запускаются. */
+static void disable_now(void)
+{
+    epd4g_abort();
+    s_op = OP_NONE;
+    s_req_full = false;
+    s_req_region = false;
+    s_have_retry = false;
+    invalidate_panel();
+    purrgo_hat_sleep_lines();
+    s_disabled = true;
+    s_disable_pending = false;
+    PURRGO_LOGE("E-Ink: display switched off after a fault\r\n");
+}
+
+static bool disable_due(uint32_t now)
+{
+    if (time_reached(now, s_disable_deadline)) {
+        return true;
+    }
+    return time_reached(now, s_disable_not_before) && !request_pending() && s_op == OP_NONE &&
+           !epd4g_is_busy() && (purrgo_hat_asleep() || s_hw == HW_OFF);
+}
+
 static void op_done(int rc, uint32_t now)
 {
     const eink_op_t op = s_op;
@@ -144,6 +183,9 @@ static void op_done(int rc, uint32_t now)
         }
         s_retry_at = now + EINK_RETRY_DELAY_MS;
         s_have_retry = true;
+        if (s_disable_pending && time_reached(now, s_disable_not_before)) {
+            disable_now();   /* последняя попытка показать причину не удалась */
+        }
         return;
     }
     purrgo_hw_fault_clear(PURRGO_HWF_DISPLAY);   /* операция панели прошла: эпизод сбоя закончен */
@@ -302,6 +344,14 @@ static void poll_core(bool allow_sleep)
 {
     const uint32_t now = HAL_GetTick();
 
+    if (s_disabled) {
+        return;
+    }
+    if (s_disable_pending && disable_due(now)) {
+        disable_now();
+        return;
+    }
+
     /*
      * epd4g_poll() вызывается всегда, не только при своей операции: именно он запускает
      * автоматическое выключение питания панели после простоя. Это обычное задание
@@ -367,12 +417,18 @@ void display_eink_set_next_update_hint(uint32_t ms)
 
 void display_eink_request_full(void)
 {
+    if (s_disabled) {
+        return;
+    }
     s_req_full = true;
     s_pause_known = false;
 }
 
 void display_eink_request_region(int16_t x, int16_t y, int16_t w, int16_t h)
 {
+    if (s_disabled) {
+        return;
+    }
     if (w <= 0 || h <= 0) {
         return;
     }
@@ -411,7 +467,7 @@ static uint32_t left_ms(uint32_t now, uint32_t t)
     return time_reached(now, t) ? 0U : (uint32_t)(t - now);
 }
 
-uint32_t display_eink_wait_ms(bool *on_busy)
+static uint32_t wait_ms_core(bool *on_busy)
 {
     const uint32_t now = HAL_GetTick();
     uint32_t ms = DISPLAY_EINK_WAIT_FOREVER;
@@ -497,8 +553,47 @@ void display_eink_wait(void)
     }
 }
 
+/* Ожидание с учётом срока отключения: цикл должен проснуться и отключить панель вовремя. */
+uint32_t display_eink_wait_ms(bool *on_busy)
+{
+    if (s_disabled) {
+        *on_busy = false;
+        return DISPLAY_EINK_WAIT_FOREVER;
+    }
+    uint32_t ms = wait_ms_core(on_busy);
+
+    if (s_disable_pending) {
+        const uint32_t left = left_ms(HAL_GetTick(), s_disable_deadline);
+
+        if (left < ms) {
+            ms = left;
+        }
+    }
+    return ms;
+}
+
+void display_eink_disable_on_fault(void)
+{
+    if (s_disabled || s_disable_pending) {
+        return;
+    }
+    const uint32_t now = HAL_GetTick();
+
+    s_disable_pending = true;
+    s_disable_not_before = now + EINK_DISABLE_GRACE_MS;
+    s_disable_deadline = now + EINK_DISABLE_DEADLINE_MS;
+}
+
+bool display_eink_is_disabled(void)
+{
+    return s_disabled;
+}
+
 void display_eink_sleep(void)
 {
+    if (s_disabled) {
+        return;
+    }
     display_eink_wait();
     (void)epd4g_wait();        /* автоматическое выключение питания, если оно ещё идёт: иначе power off вернёт ERR_BUSY */
     if (s_hw != HW_OFF && !s_ram_lost) {

@@ -47,4 +47,10 @@ bool purrgo_stop2_enter(uint32_t max_ms, bool wake_on_busy);
  */
 void purrgo_stop2_power_off(void);
 
+/*
+ * Останов без возврата: Stop 2 без источников пробуждения (кроме будильника сброса IWDG). Выход - только
+ * выключатель батарей. Для защиты от цикла перезагрузок (watchdog.h, boot_guard.h).
+ */
+void purrgo_stop2_halt(void) __attribute__((noreturn));
+
 #endif /* PURRGO_STOP_MODE_H */

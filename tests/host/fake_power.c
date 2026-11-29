@@ -8,6 +8,7 @@
 #include "purrgo/supply.h"
 #include "purrgo/gnss_io.h"
 #include "purrgo/sound.h"
+#include "purrgo/hw_health.h"
 #include "fake_power.h"
 #include <stddef.h>
 #include <string.h>
@@ -51,8 +52,28 @@ void purrgo_platform_sound_stop(void)
     s_sound_stops++;
 }
 
+/* Хуки отключения и пробы узлов (hw_health.h): записывают вызовы. */
+static int s_node_disable[PURRGO_HWF_COUNT], s_node_probe[PURRGO_HWF_COUNT];
+static bool s_node_probe_result = true;
+static void (*s_node_probe_cb)(purrgo_hw_t);
+int fake_node_disable_calls(purrgo_hw_t hw) { return s_node_disable[hw]; }
+int fake_node_probe_calls(purrgo_hw_t hw) { return s_node_probe[hw]; }
+void fake_node_set_probe_result(bool ok) { s_node_probe_result = ok; }
+void fake_node_set_probe_cb(void (*cb)(purrgo_hw_t)) { s_node_probe_cb = cb; }
+void purrgo_platform_node_disable(purrgo_hw_t hw) { s_node_disable[hw]++; }
+bool purrgo_platform_node_probe(purrgo_hw_t hw)
+{
+    s_node_probe[hw]++;
+    if (s_node_probe_cb != NULL) { s_node_probe_cb(hw); }
+    return s_node_probe_result;
+}
+
 void fake_power_reset(void)
 {
+    memset(s_node_disable, 0, sizeof s_node_disable);
+    memset(s_node_probe, 0, sizeof s_node_probe);
+    s_node_probe_result = true;
+    s_node_probe_cb = NULL;
     s_seq = s_unmount_calls = s_off_calls = s_unmount_seq = s_off_seq = 0;
     s_gnss_off_calls = s_gnss_off_seq = 0;
     s_gnss_on_calls = s_gnss_on_seq = 0;

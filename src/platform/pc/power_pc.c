@@ -3,6 +3,7 @@
 #include "purrgo/supply.h"
 #include "purrgo/pc_power.h"
 #include "purrgo/hardware_config.h"
+#include "purrgo/hw_health.h"
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -60,4 +61,16 @@ uint16_t purrgo_platform_battery_pin_mv(void)
 bool purrgo_platform_supply_low(void)
 {
     return s_supply_low;
+}
+
+/* На PC отключать и пробовать нечего: узлы эмулируются (отказы узлов в эмуляторе не происходят). */
+void purrgo_platform_node_disable(purrgo_hw_t hw)
+{
+    (void)hw;
+}
+
+bool purrgo_platform_node_probe(purrgo_hw_t hw)
+{
+    (void)hw;
+    return true;
 }

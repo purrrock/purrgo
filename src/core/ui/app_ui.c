@@ -10,6 +10,7 @@
 #include "ui_book.h"
 #include "ui_search.h"
 #include "purrgo/ui/ui_dirty.h"
+#include "purrgo/hw_health.h"
 
 #include "purrgo/gfx_text.h"
 #include "purrgo/gfx_rect.h"
@@ -52,8 +53,65 @@ static void ui_draw_centered(gfx_context_t* gfx, int16_t y, const char* text)
     gfx_draw_string(gfx, (int16_t)((PURRGO_HW_DISPLAY_WIDTH_PX - w) / 2), y, text);
 }
 
+/*
+ * Кадры с предупреждением о сбое (hw_health.h): трекер при неисправном дисплее и полный останов. Как и экран
+ * трекера, рисуются один раз. Дисплей может уже не отвечать: это последняя попытка показать причину.
+ */
+static void ui_draw_fault_bars(gfx_context_t* gfx, const char* title)
+{
+    gfx_set_color(gfx, BLACK, WHITE);
+    gfx_clear(gfx);
+    gfx_set_color(gfx, WHITE, BLACK);
+    gfx_fill_rect(gfx, 0, 0, PURRGO_HW_DISPLAY_WIDTH_PX, 9);
+    ui_draw_centered(gfx, 1, title);
+    gfx_fill_rect(gfx, 0, (int16_t)(PURRGO_HW_DISPLAY_HEIGHT_PX - 9), PURRGO_HW_DISPLAY_WIDTH_PX, 9);
+    ui_draw_centered(gfx, (int16_t)(PURRGO_HW_DISPLAY_HEIGHT_PX - 8), title);
+    gfx_set_color(gfx, BLACK, WHITE);
+    gfx_draw_rect(gfx, 8, 40, (int16_t)(PURRGO_HW_DISPLAY_WIDTH_PX - 16), 110);
+}
+
+static void ui_render_display_fault(gfx_context_t* gfx)
+{
+    ui_draw_fault_bars(gfx, "DISPLAY FAULT");
+    ui_draw_centered(gfx, 56, "DISPLAY IS BROKEN");
+    ui_draw_centered(gfx, 68, "AND SWITCHED OFF");
+    ui_draw_centered(gfx, 92, "TRACKER MODE:");
+    ui_draw_centered(gfx, 104, "TRACK RECORDING");
+    ui_draw_centered(gfx, 116, "CONTINUES");
+    ui_draw_centered(gfx, 168, "TO POWER OFF PRESS");
+    ui_draw_centered(gfx, 180, "K1 + K4");
+    ui_draw_centered(gfx, 192, "TOGETHER");
+}
+
+static void ui_render_halt(gfx_context_t* gfx)
+{
+    int16_t y = 80;
+
+    ui_draw_fault_bars(gfx, "DEVICE FAULT");
+    ui_draw_centered(gfx, 56, "NO WORKING MODE");
+    if (purrgo_hw_dead(PURRGO_HWF_SD)) {
+        ui_draw_centered(gfx, y, "SD CARD FAULT");
+        y = (int16_t)(y + 12);
+    }
+    if (purrgo_hw_dead(PURRGO_HWF_GNSS)) {
+        ui_draw_centered(gfx, y, "GNSS FAULT");
+        y = (int16_t)(y + 12);
+    }
+    if (purrgo_hw_dead(PURRGO_HWF_DISPLAY)) {
+        ui_draw_centered(gfx, y, "DISPLAY FAULT");
+    }
+    ui_draw_centered(gfx, 168, "SD AND GNSS ARE TRIED");
+    ui_draw_centered(gfx, 180, "EVERY 10 MIN");
+    ui_draw_centered(gfx, 204, "TO RESTART SWITCH");
+    ui_draw_centered(gfx, 216, "BATTERIES OFF AND ON");
+}
+
 static void ui_render_tracker_off(gfx_context_t* gfx)
 {
+    if (purrgo_hw_dead(PURRGO_HWF_DISPLAY)) {
+        ui_render_display_fault(gfx);
+        return;
+    }
     gfx_set_color(gfx, BLACK, WHITE);
     gfx_clear(gfx);
 
@@ -310,6 +368,9 @@ void purrgo_app_ui_render(
         case APP_STATE_TRACKER_SCREEN_OFF:
             ui_render_tracker_off(gfx);
             break;
+        case APP_STATE_FAULT_HALT:
+            ui_render_halt(gfx);
+            break;
         default:
             break;
     }
@@ -328,11 +389,15 @@ void purrgo_app_ui_render(
     if (current_state != APP_STATE_BOOK_READ &&
         current_state != APP_STATE_BOOK_SEARCH_INPUT &&
         current_state != APP_STATE_SEARCH &&
-        current_state != APP_STATE_TRACKER_SCREEN_OFF) {
+        current_state != APP_STATE_TRACKER_SCREEN_OFF &&
+        current_state != APP_STATE_FAULT_HALT) {
         ui_draw_key_hints(gfx, current_state, current_state != prev_state);
     }
 
-    if (current_state != prev_state || s_full_refresh_requested) {
+    const bool fault_frame = current_state == APP_STATE_FAULT_HALT ||
+        (current_state == APP_STATE_TRACKER_SCREEN_OFF && purrgo_hw_dead(PURRGO_HWF_DISPLAY));
+
+    if (current_state != prev_state || s_full_refresh_requested || fault_frame) {
         display_refresh();
         ui_map_full_refresh_done();
     } else {
@@ -340,6 +405,11 @@ void purrgo_app_ui_render(
     }
 
     s_full_refresh_requested = false;
+
+    /* Кадр с предупреждением о сбое нарисован: больше перерисовок не просим. */
+    if (fault_frame) {
+        purrgo_app_ui_fault_frame_done();
+    }
 
     prev_state = current_state;
 }

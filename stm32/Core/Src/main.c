@@ -30,6 +30,7 @@
 /* USER CODE BEGIN Includes */
 
 #include "stm32_app.h"
+#include "watchdog.h"
 #include "purrgo/logger.h"
 #include "eink_test.h"
 #include "hw_test.h"
@@ -223,6 +224,9 @@ void Error_Handler(void)
   /* USER CODE BEGIN Error_Handler_Debug */
   /* User can add his own implementation to report the HAL error return state */
   __disable_irq();
+#if PURRGO_WATCHDOG
+  purrgo_wdg_fault_reset();   /* запись причины и перезапуск (watchdog.h, boot_guard.h) */
+#endif
   while (1)
   {
   }

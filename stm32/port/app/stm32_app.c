@@ -26,6 +26,8 @@
 #include "supply_stm32.h"
 #include "gnss_monitor.h"
 #include "stop_mode.h"
+#include "watchdog.h"
+#include "hat_power.h"
 #include "gnss_stop.h"
 #include "eink_wake.h"
 #include "timebase.h"
@@ -399,6 +401,18 @@ void purrgo_stm32_init(void)
   PURRGO_LOG("UART1 logger OK\r\n");
 
   /*
+   * Причина сброса и счётчик аварийных перезапусков подряд (сторожевой таймер, HardFault). Порог достигнут:
+   * бесконечная перезагрузка разряжала бы батареи, поэтому всё отключается, МК засыпает до выключателя
+   * батарей (docs/fault-handling.md).
+   */
+  if (purrgo_wdg_boot_check())
+  {
+    HAL_GPIO_WritePin(GNSS_EN_GPIO_Port, GNSS_EN_Pin, GPIO_PIN_RESET);   /* GNSS: EN = Low */
+    purrgo_hat_sleep_lines();                                            /* HAT дисплея: сон; SD уже обесточена */
+    purrgo_stop2_halt();
+  }
+
+  /*
    * -------------------------------------------------------------------------
    * Контроль напряжения питания (PVD).
    * -------------------------------------------------------------------------
@@ -475,11 +489,17 @@ void purrgo_stm32_init(void)
    * (см. purrgo_stm32_display_and_banner()).
    */
   last_button_poll_ms = purrgo_system_time_ms();
+
+  /* Сторожевой таймер: с этого момента зависание главного цикла ведёт к перезапуску (watchdog.h). */
+  purrgo_wdg_start();
 }
 
 void purrgo_stm32_process(void)
 {
   uint32_t current_time_ms = purrgo_system_time_ms();
+
+  /* Главный цикл жив: сбросить сторожевой таймер (и обнулить счётчик перезапусков после 5 минут работы). */
+  purrgo_wdg_service(current_time_ms);
 
   /*
    * E-Ink: продвинуть неблокирующий драйвер (запуск обновления из очереди,

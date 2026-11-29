@@ -26,6 +26,7 @@
 #include "purrgo/config.h"
 #include "purrgo/gnss_types.h"
 #include "purrgo/hw_fault.h"
+#include "purrgo/hw_health.h"
 #include "purrgo/menu_controller.h"
 #include "purrgo/power.h"
 #include "purrgo/sound.h"
@@ -562,6 +563,7 @@ static void test_hw_fault(void)
     fake_sound_reset();
     purrgo_hw_fault_clear(PURRGO_HWF_SYSTEM);
     purrgo_hw_fault(PURRGO_HWF_SYSTEM, "LPTIM1 timebase is not running");
+    purrgo_hw_health_reset(g_now);   /* сбои SD и GNSS выше накопились бы до DEAD (hw_health.h) и дали бы второй сигнал */
     g_now += 100;
     purrgo_app_tick(g_now);
     CHECK(fake_sound_count(PURRGO_SOUND_ERROR) == 1);

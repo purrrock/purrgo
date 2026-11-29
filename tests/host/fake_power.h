@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "purrgo/sound.h"
+#include "purrgo/hw_fault.h"
 /*
  * Тестовые платформенные хуки выключения (purrgo_platform_storage_unmount,
  * purrgo_platform_enter_power_off): запоминают порядок вызовов и не завершают процесс.
@@ -64,4 +65,11 @@ void fake_gnss_tx_reset(void);
 void fake_gnss_tx_set_fail(bool fail);   /* purrgo_gnss_write() вернёт false */
 int fake_gnss_tx_frames(void);           /* число успешных вызовов */
 const uint8_t *fake_gnss_tx_data(size_t *len);
+
+/* Вызовы purrgo_platform_node_disable()/probe() по узлам (hw_health.h); результат пробы по умолчанию true. */
+int fake_node_disable_calls(purrgo_hw_t hw);
+int fake_node_probe_calls(purrgo_hw_t hw);
+void fake_node_set_probe_result(bool ok);
+/* Что делает "узел" во время пробы: тест сам зовёт purrgo_hw_fault()/purrgo_hw_fault_clear(). */
+void fake_node_set_probe_cb(void (*cb)(purrgo_hw_t));
 #endif

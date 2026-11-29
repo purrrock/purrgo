@@ -21,6 +21,9 @@
 #include "purrgo/search_screen.h"
 #include "purrgo/sound.h"
 #include "purrgo/hw_fault.h"
+#include "purrgo/hw_health.h"
+#include "purrgo/map.h"
+#include "purrgo/power.h"
 #include "gnss/gnss_feed.h"
 #include "purrgo/utc_hint.h"
 #include "nav/logger_retry.h"
@@ -65,6 +68,12 @@ static purrgo_app_data_change_t data_change = {0};
 
 // Политика повторных попыток логгера (nav/logger_retry.h)
 static purrgo_logger_retry_t logger_retry = {0};
+
+/*
+ * Нужен ли кадр с предупреждением о сбое (режим трекера при неисправном дисплее, полный останов): один
+ * кадр, дальше перерисовок нет (purrgo_app_ui_fault_frame_done()).
+ */
+static bool s_fault_frame_pending = false;
 
 static bool is_book_state(purrgo_state_t state) {
     return state == APP_STATE_BOOK_LIST || state == APP_STATE_BOOK_READ ||
@@ -267,6 +276,8 @@ void purrgo_app_init(void) {
     purrgo_ui_dirty_throttle_reset(last_gnss_update_ms);
     purrgo_battery_monitor_reset();
     purrgo_supply_reset();
+    purrgo_hw_health_reset(last_gnss_update_ms);
+    s_fault_frame_pending = false;
     render_gate_active = false;
     purrgo_app_data_change_reset(&data_change);
     /*
@@ -301,7 +312,18 @@ void purrgo_app_ui_defer_render(uint32_t delay_ms) {
     render_gate_active = true;
 }
 
+void purrgo_app_ui_fault_frame_done(void) {
+    s_fault_frame_pending = false;
+}
+
 bool purrgo_app_ui_needs_render(uint32_t now_ms) {
+    /*
+     * Неисправный дисплей и полный останов: нужен один кадр с предупреждением, дальше экран не
+     * трогаем (иначе дисплей, который не отвечает, держал бы прибор от глубокого сна).
+     */
+    if ((current_state == APP_STATE_FAULT_HALT || purrgo_hw_dead(PURRGO_HWF_DISPLAY)) && !s_fault_frame_pending) {
+        return false;
+    }
     /*
      * Флаг карты имеет смысл только на экране карты: на остальных экранах
      * он остаётся взведённым до возврата и не должен гнать перерисовку.
@@ -422,6 +444,11 @@ static void page_loop_next(void) {
 void purrgo_app_handle_button(purrgo_btn_t button) {
     const purrgo_state_t prev_state = current_state;
 
+    /* Полный останов: кнопки не действуют (выход только по выключателю батарей или пробе SD и GNSS). */
+    if (current_state == APP_STATE_FAULT_HALT) {
+        return;
+    }
+
     /*
      * Трекер с отключённым дисплеем: единственное действие - выход по
      * одновременному нажатию K1 и K4. Остальные кнопки (случайные нажатия в
@@ -429,6 +456,11 @@ void purrgo_app_handle_button(purrgo_btn_t button) {
      */
     if (current_state == APP_STATE_TRACKER_SCREEN_OFF) {
         if (button == PURRGO_BTN_COMBO_K1_K4) {
+            /* Дисплей неисправен: на карту вернуться некуда, K1 + K4 выключает прибор. */
+            if (purrgo_hw_dead(PURRGO_HWF_DISPLAY)) {
+                purrgo_system_power_off();
+                return;
+            }
             current_state = APP_STATE_MAP;
             tracker_mode_left();
             ui_input_done(prev_state, true);
@@ -568,6 +600,154 @@ static void sun_service(uint32_t now_ms) {
     last_sun_update_ms = now_ms;
 }
 
+/*
+ * ---------------------------------------------------------------------------
+ * Отказ узлов (purrgo/hw_health.h, docs/fault-handling.md)
+ * ---------------------------------------------------------------------------
+ */
+
+static void fault_frame_request(void) {
+    s_fault_frame_pending = true;
+    render_gate_active = false;
+    purrgo_ui_dirty_defer_cancel();
+    purrgo_ui_dirty_mark(UI_DIRTY_SCREEN);
+}
+
+/*
+ * Узел признан неисправным (или проба его возврата не удалась): закрыть то, что с ним связано, и отключить.
+ * Закрытие трека - best effort: если карта не отвечает, файл только закрывается без футера GPX, его дочинит
+ * gpx_repair при следующем запуске.
+ */
+static void node_down(purrgo_hw_t hw) {
+    switch (hw) {
+        case PURRGO_HWF_SD:
+            purrgo_logger_stop();
+            purrgo_map_shutdown();
+            break;
+        case PURRGO_HWF_GNSS:
+            purrgo_logger_stop();
+            purrgo_gnss_feed_invalidate(&gnss_feed);
+            prev_fix = gnss_feed.solution;
+            break;
+        default:
+            break;
+    }
+    purrgo_platform_node_disable(hw);
+}
+
+/* Всё, что ещё питается, отключается: ни один режим не работает. Безвредно вызывать повторно. */
+static void halt_power_down(void) {
+    purrgo_logger_stop();
+    purrgo_gnss_power_off();
+    purrgo_map_shutdown();
+    purrgo_platform_storage_unmount();
+}
+
+static void enter_halt(void) {
+    if (current_state != APP_STATE_FAULT_HALT) {
+        PURRGO_LOGE("HALT: no working mode left (dead nodes mask 0x%02X)\r\n", (unsigned)purrgo_hw_dead_mask());
+#if PURRGO_GNSS_TRACKER_ACTIVE
+        if (current_state == APP_STATE_TRACKER_SCREEN_OFF) {
+            purrgo_gnss_tracker_stop();
+        }
+#endif
+        current_state = APP_STATE_FAULT_HALT;
+        purrgo_gnss_feed_invalidate(&gnss_feed);
+        prev_fix = gnss_feed.solution;
+        fault_frame_request();
+    }
+    halt_power_down();
+}
+
+/* Режим снова возможен: исправные узлы, отключённые при останове, включаются, прибор возвращается на карту. */
+static void leave_halt(void) {
+    const uint32_t now = purrgo_system_time_ms();
+
+    PURRGO_LOGI("HALT: a working mode is available again\r\n");
+    if (!purrgo_hw_dead(PURRGO_HWF_SD)) {
+        (void)purrgo_platform_node_probe(PURRGO_HWF_SD);
+    }
+    if (!purrgo_hw_dead(PURRGO_HWF_GNSS)) {
+        (void)purrgo_platform_node_probe(PURRGO_HWF_GNSS);
+        purrgo_gnss_feed_restart(&gnss_feed, now);
+        last_gnss_update_ms = now;
+    }
+    current_state = APP_STATE_MAP;
+    s_fault_frame_pending = false;
+    purrgo_ui_dirty_defer_cancel();
+    purrgo_ui_dirty_mark(UI_DIRTY_SCREEN);
+    purrgo_ui_dirty_mark(UI_DIRTY_MAP);
+}
+
+/*
+ * Выбрать режим по набору исправных узлов: дисплей мёртв - трекер без дисплея, трекеру или читалке не
+ * хватает SD или GNSS - карта, ничего не работает - останов.
+ */
+static void degrade_reevaluate(void) {
+    if (!purrgo_hw_any_mode_available()) {
+        enter_halt();
+        return;
+    }
+    if (current_state == APP_STATE_FAULT_HALT) {
+        leave_halt();
+    }
+
+    if (purrgo_hw_dead(PURRGO_HWF_DISPLAY)) {
+        /* Режим доступен только один: трекер (GNSS и SD исправны). Экран получит один кадр с причиной. */
+        if (current_state != APP_STATE_TRACKER_SCREEN_OFF) {
+            current_state = APP_STATE_TRACKER_SCREEN_OFF;
+            tracker_mode_entered();
+        }
+        fault_frame_request();
+        return;
+    }
+
+    if (current_state == APP_STATE_TRACKER_SCREEN_OFF && !purrgo_hw_mode_available(PURRGO_MODE_TRACKER)) {
+        current_state = APP_STATE_MAP;
+        tracker_mode_left();
+        purrgo_ui_dirty_mark(UI_DIRTY_SCREEN);
+    } else if (is_book_state(current_state) && purrgo_hw_dead(PURRGO_HWF_SD)) {
+        current_state = APP_STATE_MAP;
+        book_mode_left();
+        purrgo_ui_dirty_mark(UI_DIRTY_SCREEN);
+    }
+}
+
+static void health_service(uint32_t now_ms) {
+    purrgo_hw_health_events_t ev;
+
+    purrgo_hw_health_service(now_ms, purrgo_supply_storage_blocked(), &ev);
+    if ((ev.died | ev.probe_started | ev.probe_failed | ev.recovered) == 0U) {
+        return;
+    }
+
+    for (unsigned i = 0U; i < PURRGO_HEALTH_NODES; i++) {
+        const purrgo_hw_t hw = (purrgo_hw_t)i;
+        const uint8_t bit = (uint8_t)(1U << i);
+
+        if ((ev.died & bit) != 0U) {
+            purrgo_sound_play(PURRGO_SOUND_ERROR);   /* при SOUND = OFF молчит */
+            node_down(hw);
+        }
+        if ((ev.probe_failed & bit) != 0U) {
+            node_down(hw);
+        }
+        if ((ev.probe_started & bit) != 0U) {
+            if (hw == PURRGO_HWF_GNSS) {
+                purrgo_gnss_feed_restart(&gnss_feed, now_ms);   /* молчание отсчитывается заново */
+                last_gnss_update_ms = now_ms;
+            }
+            if (!purrgo_platform_node_probe(hw)) {
+                purrgo_hw_fault(hw, "probe: the node cannot be switched on");
+            }
+        }
+        if ((ev.recovered & bit) != 0U) {
+            purrgo_sound_play(PURRGO_SOUND_INFO);
+        }
+    }
+    degrade_reevaluate();
+}
+
 void purrgo_app_tick(uint32_t current_time_ms) {
     /* Сигнал о сбое железа (SD, GNSS, E-Ink, АЦП...), заказанный purrgo_hw_fault(), в том числе из прерывания. */
     purrgo_hw_fault_service();
@@ -585,6 +765,9 @@ void purrgo_app_tick(uint32_t current_time_ms) {
         purrgo_ui_dirty_mark(UI_DIRTY_STATUS);
         purrgo_ui_dirty_now(current_time_ms);
     }
+
+    /* Отказ узлов: решение "узел неисправен", отключение, пробы раз в 10 минут, смена режима. */
+    health_service(current_time_ms);
 
     /*
      * Поиск объектов: один проход индекса за такт, между проходами обрабатываются кнопки (BACK
@@ -683,6 +866,10 @@ static void log_logger_wait_reason(const purrgo_gnss_solution_t* fix, uint32_t n
  * Вызывается раз в секунду из purrgo_app_update() на всех экранах, кроме читалки.
  */
 static void track_logger_service(const purrgo_gnss_solution_t* current_fix) {
+    /* SD признана неисправной (hw_health.h): трек не пишется до пробы, раз в 10 минут. */
+    if (purrgo_hw_dead(PURRGO_HWF_SD)) {
+        return;
+    }
     /*
      * Низкое напряжение питания: запись на карту остановлена (supply.c), новые
      * сессии не стартуем и повторных попыток не планируем.
@@ -802,7 +989,7 @@ void purrgo_app_update(const purrgo_gnss_solution_t* current_fix) {
      * В режиме чтения GNSS выключен, трек не пишется, а экран не зависит от
      * времени и позиции: любая перерисовка здесь только тратит заряд.
      */
-    if (is_book_state(current_state)) {
+    if (is_book_state(current_state) || current_state == APP_STATE_FAULT_HALT) {
         return;
     }
 
@@ -868,6 +1055,7 @@ void purrgo_app_update(const purrgo_gnss_solution_t* current_fix) {
         case APP_STATE_BOOK_READ:
         case APP_STATE_BOOK_SEARCH_INPUT:
         case APP_STATE_TRACKER_SCREEN_OFF:
+        case APP_STATE_FAULT_HALT:
             break;  // обработано выше (ранний выход)
     }
 }

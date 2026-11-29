@@ -10,12 +10,13 @@
  * набираются в HAL_GetTick() по факту переполнения (см. PURRGO_TIMEBASE_MAX_GAP_MS).
  *
  * Функции HAL (HAL_InitTick, HAL_GetTick, HAL_SuspendTick, HAL_ResumeTick) в
- * stm32u5xx_hal.c объявлены __weak, здесь они переопределены. HAL_Delay() остаётся
- * штатной: она ждёт по HAL_GetTick().
+ * stm32u5xx_hal.c объявлены __weak, здесь они переопределены. HAL_Delay() переопределена только для того, чтобы сбрасывать
+ * IWDG (watchdog.h) на время ожидания: блокирующие ожидания дисплея и SD не должны его кормить иначе.
  */
 #include "timebase.h"
 
 #include "main.h"
+#include "watchdog.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -264,4 +265,18 @@ void purrgo_timebase_wake_disarm(void)
 void LPTIM1_IRQHandler(void)
 {
     LPTIM1->ICR = LPTIM_ICR_CC1CF;
+}
+
+/* Штатная HAL_Delay() плюс сброс сторожевого таймера: ожидание конечно, значит и зависания тут нет. */
+void HAL_Delay(uint32_t Delay)
+{
+    const uint32_t start = HAL_GetTick();
+    uint32_t wait = Delay;
+
+    if (wait < HAL_MAX_DELAY) {
+        wait++;   /* как в штатной HAL_Delay(): гарантия минимального ожидания */
+    }
+    while ((uint32_t)(HAL_GetTick() - start) < wait) {
+        purrgo_wdg_kick();
+    }
 }

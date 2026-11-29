@@ -120,4 +120,13 @@ void display_eink_wait(void);
  */
 void display_eink_sleep(void);
 
+/*
+ * Дисплей неисправен (hw_health.h). display_eink_disable_on_fault() заказывает отключение: панель получает
+ * последнюю попытку показать причину (кадр, заказанный сразу после вызова), затем прерывается, HAT уходит в сон,
+ * новые обновления игнорируются до перезапуска прибора. Отключение происходит из display_eink_poll(): после
+ * прошедшего кадра и сна HAT, после неудачной попытки или через 45 с.
+ */
+void display_eink_disable_on_fault(void);
+bool display_eink_is_disabled(void);
+
 #endif /* DISPLAY_EINK_H */

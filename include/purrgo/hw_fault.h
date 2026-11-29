@@ -25,6 +25,7 @@
  */
 
 #include <stdbool.h>
+#include <stdint.h>
 #include "purrgo/purrgo_format.h"
 
 typedef enum {
@@ -47,6 +48,15 @@ void purrgo_hw_fault_clear(purrgo_hw_t hw);
 
 /* Идёт ли эпизод сбоя узла (сообщение было, purrgo_hw_fault_clear() после него не вызывали). */
 bool purrgo_hw_fault_active(purrgo_hw_t hw);
+
+/*
+ * Монотонные счётчики для purrgo_hw_health (hw_health.h): сколько сообщений о сбое узла пришло и сколько раз
+ * узел сообщил, что исправен (purrgo_hw_fault_clear(), в том числе без эпизода). Переполнение безвредно:
+ * потребитель сравнивает значения на неравенство. Не сбрасываются purrgo_hw_fault_reset()-ом отдельно от
+ * тестов: сброс обнуляет и их.
+ */
+uint32_t purrgo_hw_fault_count(purrgo_hw_t hw);
+uint32_t purrgo_hw_ok_count(purrgo_hw_t hw);
 
 /* Главный цикл: сыграть накопленный сигнал (один на все новые эпизоды). */
 void purrgo_hw_fault_service(void);

@@ -5,6 +5,7 @@
  * Stop 2, поэтому после сна HAL_GetTick() уже верный, добирать время не нужно.
  */
 #include "stop_mode.h"
+#include "watchdog.h"
 
 #include "main.h"
 #include "buttons.h"
@@ -278,6 +279,56 @@ bool purrgo_stop2_enter(uint32_t max_ms, bool wake_on_busy)
     return true;
 }
 
+/*
+ * Сторожевой таймер (watchdog.h) считает и в Stop 2. Обычный сон ограничен PURRGO_STOP2_MAX_MS (5 с), а в
+ * выключенном состоянии и при останове будить некому, поэтому цикл просыпается раз в это время, сбрасывает
+ * IWDG и засыпает снова. Должно быть заметно меньше PURRGO_WDG_TIMEOUT_MS. Расход: пробуждение раз в 10 с
+ * на десятки микросекунд, на фоне тока выключенного прибора незаметно.
+ */
+#ifndef PURRGO_WDG_STOP_KICK_MS
+#define PURRGO_WDG_STOP_KICK_MS 10000U
+#endif
+
+/* Будильник на период сброса IWDG; без IWDG не нужен. */
+static void wdg_wake_arm(void)
+{
+#if PURRGO_WATCHDOG
+    (void)purrgo_timebase_wake_arm(PURRGO_WDG_STOP_KICK_MS);
+#endif
+}
+
+static void wdg_wake_done(void)
+{
+#if PURRGO_WATCHDOG
+    purrgo_timebase_wake_disarm();
+#endif
+    purrgo_wdg_kick();
+}
+
+void purrgo_stop2_halt(void)
+{
+    PURRGO_LOG("Stop2: HALT, no wake sources (switch the batteries off and on)\r\n");
+
+    __disable_irq();
+    SCB->ICSR = SCB_ICSR_PENDSTCLR_Msk | SCB_ICSR_PENDSVCLR_Msk;
+    for (uint32_t i = 0U; i < (sizeof(NVIC->ICER) / sizeof(NVIC->ICER[0])); i++)
+    {
+        NVIC->ICER[i] = 0xFFFFFFFFU;
+        NVIC->ICPR[i] = 0xFFFFFFFFU;
+    }
+
+    for (;;)
+    {
+        purrgo_wdg_kick();
+        wdg_wake_arm();
+        __DSB();
+        HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
+        __ISB();
+        wdg_wake_done();
+        /* Любое пробуждение - снова спать: выйти отсюда можно только выключателем батарей. */
+    }
+}
+
 void purrgo_stop2_power_off(void)
 {
     PURRGO_LOG("Stop2: power off, wake by K1 only (then reset)\r\n");
@@ -311,12 +362,15 @@ void purrgo_stop2_power_off(void)
             for (volatile uint32_t d = 0U; d < 200000U; d++)
             {
             }
+            purrgo_wdg_kick();
             continue;
         }
 
+        wdg_wake_arm();
         __DSB();
         HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
         __ISB();
+        wdg_wake_done();
 
         /* Разбудил именно спад на K1 - перезапуск (как при включении питания). */
         if (__HAL_GPIO_EXTI_GET_FALLING_IT(K1_Pin) != 0U)

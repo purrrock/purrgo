@@ -1,5 +1,6 @@
 #include "menu_internal.h"
 #include "purrgo/config.h"
+#include "purrgo/hw_health.h"
 #include "purrgo/purrgo_format.h"
 #include "purrgo/power.h"
 #include "purrgo/book_reader.h"
@@ -32,6 +33,10 @@
  */
 static void books_select(purrgo_state_t* next)
 {
+    /* Без SD читать нечего, а читалка выключила бы GNSS и трек зря (hw_health.h). */
+    if (purrgo_hw_dead(PURRGO_HWF_SD)) {
+        return;
+    }
     *next = purrgo_book_reader_enter();
 }
 
@@ -51,6 +56,10 @@ static void power_off_select(purrgo_state_t* next)
  */
 static void tracker_select(purrgo_state_t* next)
 {
+    /* Трекеру нужны GNSS и SD (hw_health.h). */
+    if (!purrgo_hw_mode_available(PURRGO_MODE_TRACKER)) {
+        return;
+    }
     *next = APP_STATE_TRACKER_SCREEN_OFF;
 }
 

@@ -1,3 +1,4 @@
+#include "gnss_disable.h"
 #include "purrgo/gnss_io.h"
 #include "purrgo/gnss_ring.h"
 #include "purrgo/gnss_receiver.h"
@@ -161,6 +162,18 @@ static volatile uint16_t gnss_last_head = 0U;
  * ничего не отдаёт.
  */
 static volatile bool gnss_powered = true;
+/* Модуль признан неисправным: не включать (gnss_disable.h). */
+static volatile bool gnss_disabled = false;
+
+void purrgo_gnss_set_disabled(bool disabled)
+{
+    gnss_disabled = disabled;
+}
+
+bool purrgo_gnss_is_disabled(void)
+{
+    return gnss_disabled;
+}
 
 /*
  * "Сырой" режим (gnss_raw.h, аппаратный тест GNSS_BBR): приём через тот же DMA-буфер, но без gnss_link,
@@ -438,7 +451,7 @@ void purrgo_gnss_power_off(void)
  */
 static void gnss_power_on_profile(purrgo_gnss_profile_t profile)
 {
-    if (gnss_powered)
+    if (gnss_powered || gnss_disabled)
     {
         return;
     }
