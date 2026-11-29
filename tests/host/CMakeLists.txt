@@ -32,7 +32,7 @@ foreach(test_src IN LISTS PURRGO_HOST_TESTS)
         TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
     purrgo_target_warnings(${test_name})
     purrgo_target_map(${test_name})
-    target_link_libraries(${test_name} PRIVATE purrgo_core minmea m)
+    target_link_libraries(${test_name} PRIVATE purrgo_core m)
     add_test(NAME ${test_name} COMMAND ${test_name}
              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 endforeach()

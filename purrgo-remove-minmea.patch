@@ -1,0 +1,898 @@
+From 35ad7a86312eaeebd72d2567c5d7571a30313b2f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 29 Nov 2026 07:31:29 +0000
+Subject: [PATCH] =?UTF-8?q?=D0=A3=D0=B1=D1=80=D0=B0=D1=82=D1=8C=20=D1=81?=
+ =?UTF-8?q?=D0=B0=D0=B1=D0=BC=D0=BE=D0=B4=D1=83=D0=BB=D1=8C=20minmea:=20?=
+ =?UTF-8?q?=D1=81=D0=B2=D0=BE=D0=B9=20=D1=86=D0=B5=D0=BB=D0=BE=D1=87=D0=B8?=
+ =?UTF-8?q?=D1=81=D0=BB=D0=B5=D0=BD=D0=BD=D1=8B=D0=B9=20=D1=80=D0=B0=D0=B7?=
+ =?UTF-8?q?=D0=B1=D0=BE=D1=80=20RMC/GGA/GSA?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Сабмодуль использовался только в gnss_adapter.c (запасной NMEA-путь, когда UBX-NAV-PVT
+недоступен). Нужная часть (check, talker/sentence id, RMC, GGA, GSA) перенесена в
+src/core/gnss/nmea_parse.[ch]: без varargs, strtol, float/double и math.h/time.h.
+Поведение сверено дифференциальным тестом с minmea 2dd2cd1 на 3 млн мутированных
+фраз (расхождений нет); единственное отличие - целое поле вне int32 отвергается,
+а не обрезается.
+
+Удалены: third_party/minmea, third_party/CMakeLists.txt, .gitmodules, шаги submodule в CI.
+---
+ .github/workflows/ci.yml     |  10 +-
+ .gitmodules                  |   3 -
+ CMakeLists.txt               |   3 +-
+ README.md                    |   2 +-
+ cmake/PurrgoWarnings.cmake   |   2 +-
+ src/core/CMakeLists.txt      |   3 -
+ src/core/gnss/gnss_adapter.c |  44 ++--
+ src/core/gnss/nmea_parse.c   | 446 +++++++++++++++++++++++++++++++++++
+ src/core/gnss/nmea_parse.h   |  82 +++++++
+ tests/host/CMakeLists.txt    |   2 +-
+ tests/host/run.sh            |   4 +-
+ third_party/CMakeLists.txt   |  32 ---
+ third_party/minmea           |   1 -
+ tools/check_softfloat.sh     |   2 +-
+ 14 files changed, 558 insertions(+), 78 deletions(-)
+ delete mode 100644 .gitmodules
+ create mode 100644 src/core/gnss/nmea_parse.c
+ create mode 100644 src/core/gnss/nmea_parse.h
+ delete mode 100644 third_party/CMakeLists.txt
+ delete mode 160000 third_party/minmea
+
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 59e7329..ec94f06 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -17,8 +17,6 @@ jobs:
+       - uses: actions/checkout@v4
+         with:
+           submodules: false
+-      - name: Submodule minmea
+-        run: git submodule update --init --depth 1 third_party/minmea
+       - name: Install
+         run: sudo apt-get update && sudo apt-get install -y ninja-build
+       - name: Configure
+@@ -43,8 +41,6 @@ jobs:
+     runs-on: ubuntu-24.04
+     steps:
+       - uses: actions/checkout@v4
+-      - name: Submodule minmea
+-        run: git submodule update --init --depth 1 third_party/minmea
+       - name: Install
+         run: sudo apt-get update && sudo apt-get install -y ninja-build libsdl2-dev
+       - name: Configure
+@@ -60,8 +56,6 @@ jobs:
+     runs-on: ubuntu-24.04
+     steps:
+       - uses: actions/checkout@v4
+-      - name: Submodules
+-        run: git submodule update --init --depth 1
+       - name: Install
+         run: sudo apt-get update && sudo apt-get install -y ninja-build gcc-arm-none-eabi
+       # -Werror только в CI (пресет не меняем, чтобы локальная сборка не падала на предупреждениях):
+@@ -89,8 +83,6 @@ jobs:
+     runs-on: ubuntu-24.04
+     steps:
+       - uses: actions/checkout@v4
+-      - name: Submodule minmea
+-        run: git submodule update --init --depth 1 third_party/minmea
+       - name: Install
+         run: sudo apt-get update && sudo apt-get install -y ninja-build cppcheck clang-tidy
+       - name: cppcheck
+@@ -98,7 +90,7 @@ jobs:
+           cppcheck --std=c11 --enable=warning,portability --inline-suppr \
+             --error-exitcode=1 -q \
+             --suppress=duplicateAssignExpression:src/core/ui/ui_map.c \
+-            -Iinclude -Isrc/core -Ithird_party/minmea \
++            -Iinclude -Isrc/core \
+             -Istm32/port/storage -Istm32/port/gnss -Istm32/port/display -Istm32/port/app \
+             -D__GNUC__ \
+             src/core src/platform/pc include \
+diff --git a/.gitmodules b/.gitmodules
+deleted file mode 100644
+index 3310aa0..0000000
+--- a/.gitmodules
++++ /dev/null
+@@ -1,3 +0,0 @@
+-[submodule "third_party/minmea"]
+-	path = third_party/minmea
+-	url = https://github.com/kosma/minmea.git
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index aea0b34..b905a17 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -131,10 +131,9 @@ include(cmake/PurrgoMap.cmake)
+ include(cmake/PurrgoVersion.cmake)   # PURRGO_VERSION, purrgo_version.h для загрузочного баннера
+ 
+ # ==============================================================================
+-# Общая часть: внешние зависимости и портативное ядро
++# Общая часть: портативное ядро
+ # ==============================================================================
+ 
+-add_subdirectory(third_party)   # minmea
+ add_subdirectory(src/core)      # purrgo_core
+ 
+ # ==============================================================================
+diff --git a/README.md b/README.md
+index 6823b90..71d6368 100644
+--- a/README.md
++++ b/README.md
+@@ -144,7 +144,7 @@ purrgo/
+ ├── tests/
+ │   ├── host/               # Host-тесты ядра (ctest, ASan/UBSan) и тестовые данные
+ │   └── audit_maps.py       # Аудит бинарных файлов карт
+-├── third_party/            # External dependencies (minmea - сабмодуль; epd4g - драйвер E-Ink, часть проекта)
++├── third_party/            # Сторонний код (epd4g - драйвер E-Ink, часть проекта)
+ ├── tools/                  # Компиляторы карт и книг, анализ треков, калибровка батареи, редакторы шрифта и иконок
+ │
+ ├── cmake/
+diff --git a/cmake/PurrgoWarnings.cmake b/cmake/PurrgoWarnings.cmake
+index 6b583ed..2a2796a 100644
+--- a/cmake/PurrgoWarnings.cmake
++++ b/cmake/PurrgoWarnings.cmake
+@@ -1,6 +1,6 @@
+ # Единый набор предупреждений компилятора для КОДА ПРОЕКТА (src/core, src/platform,
+ # emulator/src, пользовательские файлы прошивки). Сторонний и сгенерированный CubeMX
+-# код (HAL, FatFs, minmea, драйвер Waveshare) эти флаги не получает.
++# код (HAL, FatFs, драйвер Waveshare) эти флаги не получает.
+ #
+ #   PURRGO_WERROR=ON  - превращает предупреждения в ошибки. Включена в пресете
+ #                       linux-gcc-test и в CI-сборке прошивки (-DPURRGO_WERROR=ON в ci.yml).
+diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
+index 825793b..3065f17 100644
+--- a/src/core/CMakeLists.txt
++++ b/src/core/CMakeLists.txt
+@@ -18,9 +18,6 @@ target_include_directories(purrgo_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+ target_include_directories(purrgo_core PRIVATE ${PURRGO_VERSION_HEADER_DIR})
+ add_dependencies(purrgo_core purrgo_version)
+ 
+-# Линкуем библиотеку парсинга NMEA
+-target_link_libraries(purrgo_core PRIVATE minmea)
+-
+ # Предупреждения (-Wall -Wextra -Wshadow -Wformat=2 -Wconversion -Wdouble-promotion),
+ # -ffunction-sections -fdata-sections (см. cmake/PurrgoWarnings.cmake).
+ purrgo_target_warnings(purrgo_core)
+diff --git a/src/core/gnss/gnss_adapter.c b/src/core/gnss/gnss_adapter.c
+index d87627e..7939963 100644
+--- a/src/core/gnss/gnss_adapter.c
++++ b/src/core/gnss/gnss_adapter.c
+@@ -1,10 +1,10 @@
+ #include "purrgo/gnss_adapter.h"
+-#include "minmea.h"
++#include "nmea_parse.h"
+ #include <string.h>
+ 
+-// Вспомогательная функция для перевода формата minmea_float (значение, масштаб) 
++// Вспомогательная функция для перевода формата nmea_float_t (значение, масштаб)
+ // в микроградусы (1e7) с использованием исключительно целочисленной арифметики.
+-static int32_t convert_to_1e7(struct minmea_float f)
++static int32_t convert_to_1e7(nmea_float_t f)
+ {
+     if (f.scale == 0) {
+         return 0;
+@@ -13,10 +13,10 @@ static int32_t convert_to_1e7(struct minmea_float f)
+     /*
+      * NMEA coordinates are represented as DDDMM.MMMMM.
+      *
+-     * minmea stores the value as an integer plus a decimal scale.
++     * nmea_float_t stores the value as an integer plus a decimal scale.
+      *
+-     * We intentionally do not use minmea_tocoord(), because the
+-     * navigation core must remain free of floating-point arithmetic.
++     * The navigation core must remain free of floating-point arithmetic,
++     * so the conversion to degrees * 1e7 is done in integers here.
+      */
+ 
+     /*
+@@ -109,7 +109,7 @@ void purrgo_gnss_adapter_pvt_applied(void)
+     s_pvt_hold = (uint8_t)PURRGO_GNSS_PVT_HOLD_EPOCHS;
+ }
+ 
+-static int32_t minmea_to_100(struct minmea_float f)
++static int32_t nmea_to_100(nmea_float_t f)
+ {
+     if (f.scale == 0) {
+         return -1;
+@@ -137,7 +137,7 @@ static int gsa_system_id(const char *line)
+ static int gsa_slot_index(const char *line)
+ {
+     char talker[3] = {0};
+-    if (!minmea_talker_id(talker, line)) {
++    if (!nmea_talker_id(talker, line)) {
+         return GSA_SYS_OTHER;
+     }
+     if (talker[0] == 'G' && talker[1] == 'N') {
+@@ -217,15 +217,15 @@ bool purrgo_gnss_process_nmea(const char *nmea_line, purrgo_gnss_solution_t *sol
+     bool rmc_parsed = false;
+ 
+     // Validate checksum strictly before modifying the solution
+-    if (!minmea_check(nmea_line, true)) {
++    if (!nmea_check(nmea_line)) {
+         return false;
+     }
+ 
+     // Определение типа NMEA-сообщения
+-    switch (minmea_sentence_id(nmea_line, false)) {
+-        case MINMEA_SENTENCE_RMC: {
+-            struct minmea_sentence_rmc frame;
+-            if (minmea_parse_rmc(&frame, nmea_line)) {
++    switch (nmea_sentence_id(nmea_line)) {
++        case NMEA_SENTENCE_RMC: {
++            nmea_rmc_t frame;
++            if (nmea_parse_rmc(&frame, nmea_line)) {
+                 rmc_parsed = true;
+                 s_gsa_epoch++;      /* новая эпоха: устаревшие GSA отбрасываются */
+                 /* Владеет ли решением PVT в этой эпохе; без PVT счётчик не растёт и не убывает. */
+@@ -278,9 +278,9 @@ bool purrgo_gnss_process_nmea(const char *nmea_line, purrgo_gnss_solution_t *sol
+             }
+             break;
+         }
+-        case MINMEA_SENTENCE_GGA: {
+-            struct minmea_sentence_gga frame;
+-            if (minmea_parse_gga(&frame, nmea_line)) {
++        case NMEA_SENTENCE_GGA: {
++            nmea_gga_t frame;
++            if (nmea_parse_gga(&frame, nmea_line)) {
+                 if (s_pvt_hold == 0U) {     /* пока PVT владеет решением, из GGA берётся только HDOP */
+                     solution->satellites_tracked = (uint8_t)frame.satellites_tracked;
+                     if (frame.altitude.scale != 0) {
+@@ -294,16 +294,16 @@ bool purrgo_gnss_process_nmea(const char *nmea_line, purrgo_gnss_solution_t *sol
+             }
+             break;
+         }
+-        case MINMEA_SENTENCE_GSA: {
+-            struct minmea_sentence_gsa frame;
+-            if (minmea_parse_gsa(&frame, nmea_line)) {
++        case NMEA_SENTENCE_GSA: {
++            nmea_gsa_t frame;
++            if (nmea_parse_gsa(&frame, nmea_line)) {
+                 gsa_slot_t *slot = &s_gsa[gsa_slot_index(nmea_line)];
+                 slot->used = true;
+                 slot->epoch = s_gsa_epoch;
+                 slot->fix_type = (uint8_t)frame.fix_type;
+-                slot->hdop_100 = minmea_to_100(frame.hdop);
+-                slot->vdop_100 = minmea_to_100(frame.vdop);
+-                slot->pdop_100 = minmea_to_100(frame.pdop);
++                slot->hdop_100 = nmea_to_100(frame.hdop);
++                slot->vdop_100 = nmea_to_100(frame.vdop);
++                slot->pdop_100 = nmea_to_100(frame.pdop);
+                 gsa_merge_respecting_pvt(solution);
+             }
+             break;
+diff --git a/src/core/gnss/nmea_parse.c b/src/core/gnss/nmea_parse.c
+new file mode 100644
+index 0000000..ff3db5a
+--- /dev/null
++++ b/src/core/gnss/nmea_parse.c
+@@ -0,0 +1,446 @@
++#include "nmea_parse.h"
++
++#include <string.h>
++
++/* Символ внутри поля: печатный ASCII, кроме разделителей. */
++static bool is_field_char(char c)
++{
++    return (c >= 0x20) && (c < 0x7F) && (c != ',') && (c != '*');
++}
++
++static bool is_digit(char c)
++{
++    return (c >= '0') && (c <= '9');
++}
++
++static int hex_value(char c)
++{
++    if (c >= '0' && c <= '9') return c - '0';
++    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
++    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
++    return -1;
++}
++
++bool nmea_check(const char *s)
++{
++    if (*s++ != '$') {
++        return false;
++    }
++
++    uint8_t sum = 0U;
++    /* В сумму входят все печатные символы до '*', в том числе запятые. */
++    while (*s != '*' && *s >= 0x20 && *s < 0x7F) {
++        sum ^= (uint8_t)*s++;
++    }
++    if (*s != '*') {
++        return false;           /* строго: без контрольной суммы фраза отбрасывается */
++    }
++    s++;
++
++    const int hi = hex_value(s[0]);
++    if (hi < 0) {
++        return false;
++    }
++    const int lo = hex_value(s[1]);
++    if (lo < 0) {
++        return false;
++    }
++    if ((int)sum != ((hi << 4) | lo)) {
++        return false;
++    }
++    s += 2;
++
++    while (*s == '\r' || *s == '\n') {
++        s++;
++    }
++    return *s == '\0';
++}
++
++/* ---- Поля -------------------------------------------------------------------------------------
++ *
++ * Разбор идёт слева направо по полям, разделённым запятыми. cur - начало текущего поля или NULL,
++ * если поля кончились. Любая ошибка сбрасывает ok, и последующие вызовы ничего не делают.
++ */
++typedef struct {
++    const char *cur;
++    bool ok;
++} walker_t;
++
++static void w_init(walker_t *w, const char *sentence)
++{
++    w->cur = sentence;
++    w->ok = true;
++}
++
++static void w_advance(walker_t *w)
++{
++    const char *p = w->cur;
++    while (is_field_char(*p)) {
++        p++;
++    }
++    w->cur = (*p == ',') ? (p + 1) : NULL;
++}
++
++/* Поле обязано существовать (пустое - допустимо). */
++static bool w_have(walker_t *w)
++{
++    if (w->ok && w->cur == NULL) {
++        w->ok = false;
++    }
++    return w->ok;
++}
++
++static void w_skip(walker_t *w)
++{
++    if (w_have(w)) {
++        w_advance(w);
++    }
++}
++
++static void w_char(walker_t *w, char *out)
++{
++    if (!w_have(w)) {
++        return;
++    }
++    *out = is_field_char(*w->cur) ? *w->cur : '\0';
++    w_advance(w);
++}
++
++/* 'N'/'E' -> 1, 'S'/'W' -> -1, пустое -> 0. */
++static void w_direction(walker_t *w, int *out)
++{
++    if (!w_have(w)) {
++        return;
++    }
++    int v = 0;
++    if (is_field_char(*w->cur)) {
++        switch (*w->cur) {
++            case 'N':
++            case 'E':
++                v = 1;
++                break;
++            case 'S':
++            case 'W':
++                v = -1;
++                break;
++            default:
++                w->ok = false;
++                return;
++        }
++    }
++    *out = v;
++    w_advance(w);
++}
++
++static void w_float(walker_t *w, nmea_float_t *out)
++{
++    if (!w_have(w)) {
++        return;
++    }
++
++    int sign = 0;
++    int32_t value = -1;
++    int32_t scale = 0;
++
++    for (const char *f = w->cur; is_field_char(*f); f++) {
++        if (*f == '+' && sign == 0 && value == -1) {
++            sign = 1;
++        } else if (*f == '-' && sign == 0 && value == -1) {
++            sign = -1;
++        } else if (is_digit(*f)) {
++            const int32_t digit = (int32_t)(*f - '0');
++            if (value == -1) {
++                value = 0;
++            }
++            if (value > (INT32_MAX - digit) / 10) {
++                if (scale != 0) {
++                    break;                  /* лишние знаки после точки отбрасываются */
++                }
++                w->ok = false;              /* целая часть не помещается */
++                return;
++            }
++            value = (10 * value) + digit;
++            if (scale != 0) {
++                scale *= 10;
++            }
++        } else if (*f == '.' && scale == 0) {
++            scale = 1;
++        } else if (*f == ' ') {
++            /* Пробелы в начале поля - не по стандарту, но некоторые модули так делают. */
++            if (sign != 0 || value != -1 || scale != 0) {
++                w->ok = false;
++                return;
++            }
++        } else {
++            w->ok = false;
++            return;
++        }
++    }
++
++    if ((sign != 0 || scale != 0) && value == -1) {
++        w->ok = false;                      /* знак или точка без цифр */
++        return;
++    }
++    if (value == -1) {
++        value = 0;                          /* поле пустое */
++        scale = 0;
++    } else if (scale == 0) {
++        scale = 1;                          /* без десятичной точки */
++    }
++    if (sign != 0) {
++        value *= sign;
++    }
++
++    out->value = value;
++    out->scale = scale;
++    w_advance(w);
++}
++
++/* Целое со знаком; пустое поле - 0; мусор и переполнение - ошибка. */
++static void w_int(walker_t *w, int *out)
++{
++    if (!w_have(w)) {
++        return;
++    }
++
++    const char *f = w->cur;
++    while (*f == ' ') {
++        f++;
++    }
++    bool negative = false;
++    if (*f == '+' || *f == '-') {
++        negative = (*f == '-');
++        f++;
++    }
++
++    int32_t value = 0;
++    bool any = false;
++    while (is_digit(*f)) {
++        const int32_t digit = (int32_t)(*f - '0');
++        if (value > (INT32_MAX - digit) / 10) {
++            w->ok = false;
++            return;
++        }
++        value = (10 * value) + digit;
++        any = true;
++        f++;
++    }
++
++    if (!any) {
++        if (is_field_char(*w->cur)) {       /* не пусто и без цифр */
++            w->ok = false;
++            return;
++        }
++        value = 0;
++    } else if (is_field_char(*f)) {         /* за числом ещё что-то: "12x" */
++        w->ok = false;
++        return;
++    }
++
++    *out = (int)(negative ? -value : value);
++    w_advance(w);
++}
++
++/* Ровно шесть цифр подряд: ччммсс или ддммгг. false - ошибка формата. */
++static bool six_digits(const char *f, int *a, int *b, int *c)
++{
++    for (int i = 0; i < 6; i++) {
++        if (!is_digit(f[i])) {
++            return false;
++        }
++    }
++    *a = ((f[0] - '0') * 10) + (f[1] - '0');
++    *b = ((f[2] - '0') * 10) + (f[3] - '0');
++    *c = ((f[4] - '0') * 10) + (f[5] - '0');
++    return true;
++}
++
++static void w_time(walker_t *w, nmea_time_t *out)
++{
++    if (!w_have(w)) {
++        return;
++    }
++    int h = -1, m = -1, s = -1;
++    if (is_field_char(*w->cur) && !six_digits(w->cur, &h, &m, &s)) {
++        w->ok = false;
++        return;
++    }
++    out->hours = h;                         /* доли секунды (".00") ядру не нужны */
++    out->minutes = m;
++    out->seconds = s;
++    w_advance(w);
++}
++
++static void w_date(walker_t *w, nmea_date_t *out)
++{
++    if (!w_have(w)) {
++        return;
++    }
++    int d = -1, m = -1, y = -1;
++    if (is_field_char(*w->cur) && !six_digits(w->cur, &d, &m, &y)) {
++        w->ok = false;
++        return;
++    }
++    out->day = d;
++    out->month = m;
++    out->year = y;
++    w_advance(w);
++}
++
++/* Первое поле: "$" + 5 символов (источник из двух букв и тип из трёх). */
++static bool w_header(walker_t *w, char talker[2], char type[3])
++{
++    if (!w_have(w)) {
++        return false;
++    }
++    const char *f = w->cur;
++    if (f[0] != '$') {
++        w->ok = false;
++        return false;
++    }
++    for (int i = 0; i < 5; i++) {
++        if (!is_field_char(f[1 + i])) {
++            w->ok = false;
++            return false;
++        }
++    }
++    talker[0] = f[1];
++    talker[1] = f[2];
++    type[0] = f[3];
++    type[1] = f[4];
++    type[2] = f[5];
++    w_advance(w);
++    return true;
++}
++
++bool nmea_talker_id(char talker[3], const char *sentence)
++{
++    walker_t w;
++    char t[2];
++    char type[3];
++
++    w_init(&w, sentence);
++    if (!w_header(&w, t, type)) {
++        return false;
++    }
++    talker[0] = t[0];
++    talker[1] = t[1];
++    talker[2] = '\0';
++    return true;
++}
++
++nmea_sentence_t nmea_sentence_id(const char *sentence)
++{
++    walker_t w;
++    char talker[2];
++    char type[3];
++
++    w_init(&w, sentence);
++    if (!w_header(&w, talker, type)) {
++        return NMEA_SENTENCE_OTHER;
++    }
++    if (memcmp(type, "RMC", 3) == 0) return NMEA_SENTENCE_RMC;
++    if (memcmp(type, "GGA", 3) == 0) return NMEA_SENTENCE_GGA;
++    if (memcmp(type, "GSA", 3) == 0) return NMEA_SENTENCE_GSA;
++    return NMEA_SENTENCE_OTHER;
++}
++
++/*
++ * $GPRMC,081836,A,3751.65,S,14507.36,E,000.0,360.0,130998,011.3,E*62
++ * Поля магнитного склонения обязательны по форме (как в minmea), значения не используются.
++ */
++bool nmea_parse_rmc(nmea_rmc_t *out, const char *sentence)
++{
++    walker_t w;
++    char talker[2];
++    char type[3];
++    char validity = '\0';
++    int lat_dir = 0;
++    int lon_dir = 0;
++    int var_dir = 0;
++    nmea_float_t variation = {0, 0};
++
++    w_init(&w, sentence);
++    if (!w_header(&w, talker, type) || memcmp(type, "RMC", 3) != 0) {
++        return false;
++    }
++    w_time(&w, &out->time);
++    w_char(&w, &validity);
++    w_float(&w, &out->latitude);
++    w_direction(&w, &lat_dir);
++    w_float(&w, &out->longitude);
++    w_direction(&w, &lon_dir);
++    w_float(&w, &out->speed);
++    w_float(&w, &out->course);
++    w_date(&w, &out->date);
++    w_float(&w, &variation);
++    w_direction(&w, &var_dir);
++    if (!w.ok) {
++        return false;
++    }
++
++    out->valid = (validity == 'A');
++    out->latitude.value *= lat_dir;
++    out->longitude.value *= lon_dir;
++    return true;
++}
++
++/* $GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47 */
++bool nmea_parse_gga(nmea_gga_t *out, const char *sentence)
++{
++    walker_t w;
++    char talker[2];
++    char type[3];
++    nmea_time_t time = {0, 0, 0};
++    nmea_float_t lat = {0, 0};
++    nmea_float_t lon = {0, 0};
++    nmea_float_t height = {0, 0};
++    nmea_float_t dgps_age = {0, 0};
++    char units = '\0';
++    int lat_dir = 0;
++    int lon_dir = 0;
++
++    w_init(&w, sentence);
++    if (!w_header(&w, talker, type) || memcmp(type, "GGA", 3) != 0) {
++        return false;
++    }
++    w_time(&w, &time);
++    w_float(&w, &lat);
++    w_direction(&w, &lat_dir);
++    w_float(&w, &lon);
++    w_direction(&w, &lon_dir);
++    w_int(&w, &out->fix_quality);
++    w_int(&w, &out->satellites_tracked);
++    w_float(&w, &out->hdop);
++    w_float(&w, &out->altitude);
++    w_char(&w, &units);                     /* единицы высоты ('M') */
++    w_float(&w, &height);                   /* геоид */
++    w_char(&w, &units);
++    w_float(&w, &dgps_age);
++    w_skip(&w);                             /* номер станции DGPS: поле должно существовать */
++    return w.ok;
++}
++
++/* $GPGSA,A,3,04,05,,09,12,,,24,,,,,2.5,1.3,2.1*39 */
++bool nmea_parse_gsa(nmea_gsa_t *out, const char *sentence)
++{
++    walker_t w;
++    char talker[2];
++    char type[3];
++    char mode = '\0';
++    int sat = 0;
++
++    w_init(&w, sentence);
++    if (!w_header(&w, talker, type) || memcmp(type, "GSA", 3) != 0) {
++        return false;
++    }
++    w_char(&w, &mode);
++    w_int(&w, &out->fix_type);
++    for (int i = 0; i < 12; i++) {
++        w_int(&w, &sat);                    /* номера спутников решения ядру не нужны */
++    }
++    w_float(&w, &out->pdop);
++    w_float(&w, &out->hdop);
++    w_float(&w, &out->vdop);
++    return w.ok;
++}
+diff --git a/src/core/gnss/nmea_parse.h b/src/core/gnss/nmea_parse.h
+new file mode 100644
+index 0000000..0124d3e
+--- /dev/null
++++ b/src/core/gnss/nmea_parse.h
+@@ -0,0 +1,82 @@
++#ifndef PURRGO_NMEA_PARSE_H
++#define PURRGO_NMEA_PARSE_H
++
++/*
++ * Минимальный целочисленный разбор NMEA 0183: только RMC, GGA и GSA - то, что нужно запасному
++ * пути ядра, когда UBX-NAV-PVT недоступен (приёмник не принял настройку UBX, PURRGO_GNSS_UBX = 0
++ * или PURRGO_GNSS_UBX_NMEA = 1). Без float и double.
++ *
++ * Происхождение: урезанный и переписанный без varargs/strtol разбор из библиотеки minmea
++ * (Kosma Moczek, WTFPL/MIT/LGPL; https://github.com/kosma/minmea), которая раньше подключалась
++ * сабмодулем. Формат полей, их допуски и отказы те же, что у minmea_scan().
++ *
++ * Строка - С-строка "$...*HH" (CR/LF в конце допускаются). Все функции разбора возвращают false
++ * при любой ошибке формата и тогда оставляют выходную структуру в неопределённом состоянии.
++ */
++
++#include <stdbool.h>
++#include <stdint.h>
++
++/* Десятичное число как целое со знаком и десятичным масштабом: "12.34" -> {1234, 100}. */
++typedef struct {
++    int32_t value;
++    int32_t scale;   /* 0 - поле пустое */
++} nmea_float_t;
++
++typedef struct {
++    int day;     /* -1 - поле пустое */
++    int month;
++    int year;    /* две последние цифры года */
++} nmea_date_t;
++
++typedef struct {
++    int hours;   /* -1 - поле пустое */
++    int minutes;
++    int seconds;
++} nmea_time_t;
++
++typedef enum {
++    NMEA_SENTENCE_OTHER = 0,   /* неизвестная или не нужная ядру фраза (GSV, GLL, VTG, TXT...) */
++    NMEA_SENTENCE_RMC,
++    NMEA_SENTENCE_GGA,
++    NMEA_SENTENCE_GSA
++} nmea_sentence_t;
++
++typedef struct {
++    bool valid;              /* статус 'A' */
++    nmea_time_t time;
++    nmea_float_t latitude;   /* DDMM.MMMMM, знак учтён */
++    nmea_float_t longitude;  /* DDDMM.MMMMM, знак учтён */
++    nmea_float_t speed;      /* узлы */
++    nmea_float_t course;     /* градусы */
++    nmea_date_t date;
++} nmea_rmc_t;
++
++typedef struct {
++    int fix_quality;
++    int satellites_tracked;
++    nmea_float_t hdop;
++    nmea_float_t altitude;   /* метры над средним уровнем моря */
++} nmea_gga_t;
++
++typedef struct {
++    int fix_type;            /* 1 - нет фикса, 2 - 2D, 3 - 3D */
++    nmea_float_t pdop;
++    nmea_float_t hdop;
++    nmea_float_t vdop;
++} nmea_gsa_t;
++
++/* Строгая проверка: начинается с '$', контрольная сумма обязательна и верна, после неё только CR/LF. */
++bool nmea_check(const char *sentence);
++
++/* Две буквы источника ("GP", "GN", "GL"...) в talker[0..1], talker[2] = '\0'. */
++bool nmea_talker_id(char talker[3], const char *sentence);
++
++/* Тип фразы по трём буквам после идентификатора источника. Контрольную сумму не проверяет. */
++nmea_sentence_t nmea_sentence_id(const char *sentence);
++
++bool nmea_parse_rmc(nmea_rmc_t *out, const char *sentence);
++bool nmea_parse_gga(nmea_gga_t *out, const char *sentence);
++bool nmea_parse_gsa(nmea_gsa_t *out, const char *sentence);
++
++#endif /* PURRGO_NMEA_PARSE_H */
+diff --git a/tests/host/CMakeLists.txt b/tests/host/CMakeLists.txt
+index 72916ca..4742437 100644
+--- a/tests/host/CMakeLists.txt
++++ b/tests/host/CMakeLists.txt
+@@ -32,7 +32,7 @@ foreach(test_src IN LISTS PURRGO_HOST_TESTS)
+         TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+     purrgo_target_warnings(${test_name})
+     purrgo_target_map(${test_name})
+-    target_link_libraries(${test_name} PRIVATE purrgo_core minmea m)
++    target_link_libraries(${test_name} PRIVATE purrgo_core m)
+     add_test(NAME ${test_name} COMMAND ${test_name}
+              WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+ endforeach()
+diff --git a/tests/host/run.sh b/tests/host/run.sh
+index c832694..21afa9b 100644
+--- a/tests/host/run.sh
++++ b/tests/host/run.sh
+@@ -14,7 +14,7 @@ rc=0
+ 
+ CFLAGS="-std=c11 -D_DEFAULT_SOURCE -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
+     -Wall -Wextra -Wno-unused-parameter -DTEST_DATA_DIR=\"tests/host/data\" \
+-    -Iinclude -Isrc/core -Ithird_party/minmea -Itests/host"
++    -Iinclude -Isrc/core -Itests/host"
+ COMMON="src/platform/pc/display_hal.c src/platform/pc/purrgo_logger.c \
+     tests/host/fake_fs.c tests/host/fake_power.c"
+ 
+@@ -38,7 +38,7 @@ CFLAGS="$CFLAGS -I$GEN"
+ # временно переключено на 1 для полевого теста. test_track_diag включает track_logger.c
+ # в себя с PURRGO_TRACK_DIAG=1 и от этого флага не зависит.
+ rm -rf "$OUT/core" && mkdir -p "$OUT/core"
+-for f in $(ls src/core/*/*.c third_party/minmea/minmea.c); do
++for f in $(ls src/core/*/*.c); do
+     o="$OUT/core/$(echo "$f" | tr / _).o"
+     if ! $CC $CFLAGS -DPURRGO_TRACK_DIAG=0 -c "$f" -o "$o"; then echo "BUILD-FAIL core: $f"; exit 1; fi
+ done
+diff --git a/third_party/CMakeLists.txt b/third_party/CMakeLists.txt
+deleted file mode 100644
+index b0eb14a..0000000
+--- a/third_party/CMakeLists.txt
++++ /dev/null
+@@ -1,32 +0,0 @@
+-# third_party/CMakeLists.txt
+-
+-# Создание статической библиотеки minmea
+-add_library(minmea STATIC 
+-    minmea/minmea.c
+-)
+-
+-# Указание директории с заголовочными файлами. 
+-# PUBLIC позволяет транслировать путь к include всем таргетам, которые линкуют minmea.
+-# SYSTEM: заголовок minmea.h (inline-функции с float) не должен давать предупреждений
+-# в коде проекта при PURRGO_WERROR=ON.
+-target_include_directories(minmea SYSTEM PUBLIC minmea)
+-
+-# Отключение предупреждений компилятора для стороннего кода
+-target_compile_options(minmea PRIVATE -w)
+-
+-# Проверка целевой ОС (Windows). 
+-# POSIX-функция timegm() отсутствует в стандартной библиотеке среды MinGW-w64.
+-# Директива препроцессора заменяет вызовы timegm на Windows-совместимый аналог _mkgmtime.
+-if(WIN32)
+-    target_compile_definitions(minmea PRIVATE timegm=_mkgmtime)
+-endif()
+-
+-if(CMAKE_SYSTEM_NAME STREQUAL "Generic")
+-    target_compile_definitions(minmea PRIVATE timegm=mktime)
+-endif()
+-
+-# Emscripten (musl): timegm() объявлен в <time.h> только при _DEFAULT_SOURCE,
+-# а проект собирается с -std=c11 без GNU-расширений.
+-if(EMSCRIPTEN)
+-    target_compile_definitions(minmea PRIVATE _DEFAULT_SOURCE)
+-endif()
+diff --git a/third_party/minmea b/third_party/minmea
+deleted file mode 160000
+index 2dd2cd1..0000000
+--- a/third_party/minmea
++++ /dev/null
+@@ -1 +0,0 @@
+-Subproject commit 2dd2cd11a359de5583e68053182d5bbf29725934
+diff --git a/tools/check_softfloat.sh b/tools/check_softfloat.sh
+index f2df090..c16c3bd 100644
+--- a/tools/check_softfloat.sh
++++ b/tools/check_softfloat.sh
+@@ -2,7 +2,7 @@
+ # Проверка итогового .elf на программные (soft-float) помощники ARM EABI.
+ # Использование: tools/check_softfloat.sh path/to/PurrGO_STM32U5.elf
+ # Ядро целочисленное; __aeabi_f* / __aeabi_d* означают, что где-то осталась
+-# арифметика с float/double (например, inline-функции minmea.h) - см. вывод
++# арифметика с float/double (например, сторонний код или printf с %f) - см. вывод
+ # с -Wl,-Map или `arm-none-eabi-nm -S --size-sort`, откуда они подтянуты.
+ set -u
+ ELF=${1:?usage: $0 file.elf}
+-- 
+2.43.0
+

@@ -17,8 +17,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: false
-      - name: Submodule minmea
-        run: git submodule update --init --depth 1 third_party/minmea
       - name: Install
         run: sudo apt-get update && sudo apt-get install -y ninja-build
       - name: Configure
@@ -43,8 +41,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Submodule minmea
-        run: git submodule update --init --depth 1 third_party/minmea
       - name: Install
         run: sudo apt-get update && sudo apt-get install -y ninja-build libsdl2-dev
       - name: Configure
@@ -60,8 +56,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Submodules
-        run: git submodule update --init --depth 1
       - name: Install
         run: sudo apt-get update && sudo apt-get install -y ninja-build gcc-arm-none-eabi
       # -Werror только в CI (пресет не меняем, чтобы локальная сборка не падала на предупреждениях):
@@ -89,8 +83,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Submodule minmea
-        run: git submodule update --init --depth 1 third_party/minmea
       - name: Install
         run: sudo apt-get update && sudo apt-get install -y ninja-build cppcheck clang-tidy
       - name: cppcheck
@@ -98,7 +90,7 @@ jobs:
           cppcheck --std=c11 --enable=warning,portability --inline-suppr \
             --error-exitcode=1 -q \
             --suppress=duplicateAssignExpression:src/core/ui/ui_map.c \
-            -Iinclude -Isrc/core -Ithird_party/minmea \
+            -Iinclude -Isrc/core \
             -Istm32/port/storage -Istm32/port/gnss -Istm32/port/display -Istm32/port/app \
             -D__GNUC__ \
             src/core src/platform/pc include \

@@ -1,10 +1,10 @@
 #include "purrgo/gnss_adapter.h"
-#include "minmea.h"
+#include "nmea_parse.h"
 #include <string.h>
 
-// Вспомогательная функция для перевода формата minmea_float (значение, масштаб) 
+// Вспомогательная функция для перевода формата nmea_float_t (значение, масштаб)
 // в микроградусы (1e7) с использованием исключительно целочисленной арифметики.
-static int32_t convert_to_1e7(struct minmea_float f)
+static int32_t convert_to_1e7(nmea_float_t f)
 {
     if (f.scale == 0) {
         return 0;
@@ -13,10 +13,10 @@ static int32_t convert_to_1e7(struct minmea_float f)
     /*
      * NMEA coordinates are represented as DDDMM.MMMMM.
      *
-     * minmea stores the value as an integer plus a decimal scale.
+     * nmea_float_t stores the value as an integer plus a decimal scale.
      *
-     * We intentionally do not use minmea_tocoord(), because the
-     * navigation core must remain free of floating-point arithmetic.
+     * The navigation core must remain free of floating-point arithmetic,
+     * so the conversion to degrees * 1e7 is done in integers here.
      */
 
     /*
@@ -109,7 +109,7 @@ void purrgo_gnss_adapter_pvt_applied(void)
     s_pvt_hold = (uint8_t)PURRGO_GNSS_PVT_HOLD_EPOCHS;
 }
 
-static int32_t minmea_to_100(struct minmea_float f)
+static int32_t nmea_to_100(nmea_float_t f)
 {
     if (f.scale == 0) {
         return -1;
@@ -137,7 +137,7 @@ static int gsa_system_id(const char *line)
 static int gsa_slot_index(const char *line)
 {
     char talker[3] = {0};
-    if (!minmea_talker_id(talker, line)) {
+    if (!nmea_talker_id(talker, line)) {
         return GSA_SYS_OTHER;
     }
     if (talker[0] == 'G' && talker[1] == 'N') {
@@ -217,15 +217,15 @@ bool purrgo_gnss_process_nmea(const char *nmea_line, purrgo_gnss_solution_t *sol
     bool rmc_parsed = false;
 
     // Validate checksum strictly before modifying the solution
-    if (!minmea_check(nmea_line, true)) {
+    if (!nmea_check(nmea_line)) {
         return false;
     }
 
     // Определение типа NMEA-сообщения
-    switch (minmea_sentence_id(nmea_line, false)) {
-        case MINMEA_SENTENCE_RMC: {
-            struct minmea_sentence_rmc frame;
-            if (minmea_parse_rmc(&frame, nmea_line)) {
+    switch (nmea_sentence_id(nmea_line)) {
+        case NMEA_SENTENCE_RMC: {
+            nmea_rmc_t frame;
+            if (nmea_parse_rmc(&frame, nmea_line)) {
                 rmc_parsed = true;
                 s_gsa_epoch++;      /* новая эпоха: устаревшие GSA отбрасываются */
                 /* Владеет ли решением PVT в этой эпохе; без PVT счётчик не растёт и не убывает. */
@@ -278,9 +278,9 @@ bool purrgo_gnss_process_nmea(const char *nmea_line, purrgo_gnss_solution_t *sol
             }
             break;
         }
-        case MINMEA_SENTENCE_GGA: {
-            struct minmea_sentence_gga frame;
-            if (minmea_parse_gga(&frame, nmea_line)) {
+        case NMEA_SENTENCE_GGA: {
+            nmea_gga_t frame;
+            if (nmea_parse_gga(&frame, nmea_line)) {
                 if (s_pvt_hold == 0U) {     /* пока PVT владеет решением, из GGA берётся только HDOP */
                     solution->satellites_tracked = (uint8_t)frame.satellites_tracked;
                     if (frame.altitude.scale != 0) {
@@ -294,16 +294,16 @@ bool purrgo_gnss_process_nmea(const char *nmea_line, purrgo_gnss_solution_t *sol
             }
             break;
         }
-        case MINMEA_SENTENCE_GSA: {
-            struct minmea_sentence_gsa frame;
-            if (minmea_parse_gsa(&frame, nmea_line)) {
+        case NMEA_SENTENCE_GSA: {
+            nmea_gsa_t frame;
+            if (nmea_parse_gsa(&frame, nmea_line)) {
                 gsa_slot_t *slot = &s_gsa[gsa_slot_index(nmea_line)];
                 slot->used = true;
                 slot->epoch = s_gsa_epoch;
                 slot->fix_type = (uint8_t)frame.fix_type;
-                slot->hdop_100 = minmea_to_100(frame.hdop);
-                slot->vdop_100 = minmea_to_100(frame.vdop);
-                slot->pdop_100 = minmea_to_100(frame.pdop);
+                slot->hdop_100 = nmea_to_100(frame.hdop);
+                slot->vdop_100 = nmea_to_100(frame.vdop);
+                slot->pdop_100 = nmea_to_100(frame.pdop);
                 gsa_merge_respecting_pvt(solution);
             }
             break;

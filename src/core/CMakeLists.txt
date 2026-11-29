@@ -18,9 +18,6 @@ target_include_directories(purrgo_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(purrgo_core PRIVATE ${PURRGO_VERSION_HEADER_DIR})
 add_dependencies(purrgo_core purrgo_version)
 
-# Линкуем библиотеку парсинга NMEA
-target_link_libraries(purrgo_core PRIVATE minmea)
-
 # Предупреждения (-Wall -Wextra -Wshadow -Wformat=2 -Wconversion -Wdouble-promotion),
 # -ffunction-sections -fdata-sections (см. cmake/PurrgoWarnings.cmake).
 purrgo_target_warnings(purrgo_core)
