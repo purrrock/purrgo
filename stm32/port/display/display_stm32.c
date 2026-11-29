@@ -60,6 +60,11 @@ void display_stm32_poll(void)
     display_eink_poll();
 }
 
+void display_stm32_set_next_update_hint(uint32_t ms)
+{
+    display_eink_set_next_update_hint(ms);
+}
+
 bool display_stm32_ready_for_render(void)
 {
     return !display_eink_data_busy();

@@ -561,6 +561,17 @@ void purrgo_stm32_process(void)
         purrgo_app_get_sun_info()
     );
     display_stm32_poll();   /* сразу запустить поставленное обновление */
+
+    /*
+     * Карта и путевой компьютер обновляются по данным не раньше остатка интервала перерисовки: пока он
+     * короче порога окупаемости, дисплей не усыпляет HAT. На остальных экранах паузу определяет только
+     * пользователь, подсказки нет (дисплей считает паузу неизвестной и усыпляет HAT).
+     */
+    const purrgo_state_t shown_state = purrgo_app_get_state();
+    if ((shown_state == APP_STATE_MAP) || (shown_state == APP_STATE_TRIP_COMPUTER))
+    {
+      display_stm32_set_next_update_hint(purrgo_ui_dirty_data_wait_ms(current_time_ms));
+    }
   }
   /*
    * -----------------------------------------------------------------------

@@ -46,6 +46,12 @@ void display_init(void);
 void display_stm32_poll(void);
 
 /*
+ * Пауза до следующего обновления, если приложение её знает (display_eink_set_next_update_hint()): вызывать
+ * после render, который поставил обновление в очередь. DISPLAY_EINK_PAUSE_UNKNOWN - неизвестна.
+ */
+void display_stm32_set_next_update_hint(uint32_t ms);
+
+/*
  * false, пока драйвер читает framebuffer (идёт передача данных на панель):
  * рисовать в framebuffer в это время нельзя. Сама волна обновления панели
  * (секунды) на это не влияет.

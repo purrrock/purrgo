@@ -241,9 +241,10 @@ int main(void)
     }
 
     /*
-     * 9b. Сон HAT в 1 bit и подсказка о паузе. Пауза < 1500 мс: HAT не засыпает; от 1500 мс: засыпает, следующее
-     * частичное обновление идёт через restore (сброс, init и картинка в RAM без вспышки: без лишней активации)
-     * и остаётся частичным; после запроса подсказка забывается, и HAT снова засыпает.
+     * 9b. Сон HAT в 1 bit и подсказка о паузе (срок, не длительность): если к моменту решения о сне до срока
+     * меньше 1500 мс, HAT не засыпает и дисплей будит МК к сроку; после срока без запроса пауза неизвестна, и HAT
+     * засыпает. Следующее частичное обновление идёт через restore (сброс, init и картинка в RAM без вспышки: без
+     * лишней активации) и остаётся частичным; подсказка запросом забывается. Длинная пауза сну не мешает.
      */
     {
         bool ob9 = false;
@@ -256,15 +257,14 @@ int main(void)
         settle(20000);
         const uint8_t pc9 = display_eink_partial_count();
 
-        display_eink_set_next_update_hint(1000U);
+        display_eink_set_next_update_hint(2000U);
         int hs = fake_hat_sleeps();
-        idle_for(4000);
+        idle_for(1500);                                /* до срока ~500 мс: короткая пауза */
         CHECK(fake_hat_sleeps() == hs);
         CHECK(!purrgo_hat_asleep());
-        CHECK(display_eink_wait_ms(&ob9) == DISPLAY_EINK_WAIT_FOREVER);
+        CHECK(display_eink_wait_ms(&ob9) != DISPLAY_EINK_WAIT_FOREVER);   /* проснуться к сроку */
 
-        display_eink_set_next_update_hint(1500U);
-        idle_for(4000);
+        idle_for(4000);                                /* срок прошёл, запроса нет: пауза неизвестна */
         CHECK(fake_hat_sleeps() == hs + 1);
         CHECK(purrgo_hat_asleep());
         CHECK(display_eink_wait_ms(&ob9) == DISPLAY_EINK_WAIT_FOREVER);
@@ -282,7 +282,8 @@ int main(void)
         CHECK(display_eink_partial_count() == (uint8_t)(pc9 + 1));
 
         hs = fake_hat_sleeps();
-        idle_for(4000);                                /* подсказка сброшена запросом: пауза неизвестна */
+        display_eink_set_next_update_hint(5000U);      /* длинная пауза: сон окупается */
+        idle_for(2500);
         CHECK(fake_hat_sleeps() == hs + 1);
         display_eink_request_full();                   /* разбудить для следующего сценария */
         settle(40000);

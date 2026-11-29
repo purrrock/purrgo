@@ -97,7 +97,8 @@ static int16_t s_rx0, s_ry0, s_rx1, s_ry1;
 /* Панель. */
 static eink_hw_t s_hw = HW_OFF;                /* в каком режиме инициализирована */
 static bool      s_ram_lost;                   /* HAT спал: RAM контроллера потеряна, нужен init (4 gray) или restore (1 bit) */
-static uint32_t  s_pause_hint_ms = DISPLAY_EINK_PAUSE_UNKNOWN;   /* пауза после последнего запроса, если приложение её знает */
+static bool      s_pause_known;                /* приложение сообщило, когда ждать следующее обновление */
+static uint32_t  s_pause_until;                /* не раньше этого момента (HAL_GetTick()) */
 static bool      s_img_valid;                  /* на панели известная картинка режима s_img_mode */
 static display_mode_t s_img_mode;
 
@@ -278,10 +279,22 @@ static void start_next(uint32_t now)
 }
 
 /* Пора усыплять HAT: панель инициализирована и не спит, запросов нет, простой достаточный, пауза не короткая. */
+/*
+ * Короткая пауза: сообщено, что следующее обновление не раньше чем через время, меньшее порога окупаемости сна.
+ * Сравнение в момент решения о сне, а не в момент подсказки: часть паузы уходит на само обновление и простой.
+ * Когда срок прошёл, а запроса нет, обновление не пришло (данные не изменились): пауза снова неизвестна.
+ */
+static bool pause_is_short(uint32_t now)
+{
+    if (!s_pause_known || time_reached(now, s_pause_until)) {
+        return false;
+    }
+    return (uint32_t)(s_pause_until - now) < PURRGO_EINK_HAT_SLEEP_MIN_MS;
+}
+
 static bool hat_sleep_due(uint32_t now)
 {
-    return !request_pending() && (s_hw != HW_OFF) && !s_ram_lost &&
-           (s_pause_hint_ms >= PURRGO_EINK_HAT_SLEEP_MIN_MS) &&
+    return !request_pending() && (s_hw != HW_OFF) && !s_ram_lost && !pause_is_short(now) &&
            time_reached(now, s_idle_since + PURRGO_EINK_SLEEP_AFTER_MS);
 }
 
@@ -333,7 +346,7 @@ void display_eink_init(const uint8_t *framebuffer)
     s_req_region = false;
     s_op = OP_NONE;
     s_have_retry = false;
-    s_pause_hint_ms = DISPLAY_EINK_PAUSE_UNKNOWN;
+    s_pause_known = false;
     s_idle_since = HAL_GetTick();
     invalidate_panel();
 }
@@ -348,13 +361,14 @@ void display_eink_set_mode(display_mode_t mode)
 
 void display_eink_set_next_update_hint(uint32_t ms)
 {
-    s_pause_hint_ms = ms;
+    s_pause_known = (ms != DISPLAY_EINK_PAUSE_UNKNOWN);
+    s_pause_until = HAL_GetTick() + ms;
 }
 
 void display_eink_request_full(void)
 {
     s_req_full = true;
-    s_pause_hint_ms = DISPLAY_EINK_PAUSE_UNKNOWN;
+    s_pause_known = false;
 }
 
 void display_eink_request_region(int16_t x, int16_t y, int16_t w, int16_t h)
@@ -362,7 +376,7 @@ void display_eink_request_region(int16_t x, int16_t y, int16_t w, int16_t h)
     if (w <= 0 || h <= 0) {
         return;
     }
-    s_pause_hint_ms = DISPLAY_EINK_PAUSE_UNKNOWN;
+    s_pause_known = false;
     const int16_t x1 = (int16_t)(x + w - 1);
     const int16_t y1 = (int16_t)(y + h - 1);
     if (!s_req_region) {
@@ -428,9 +442,18 @@ uint32_t display_eink_wait_ms(bool *on_busy)
         return 0U;                      /* start_next() запустит операцию в ближайшем poll */
     }
 
-    /* Простой: сон HAT через PURRGO_EINK_SLEEP_AFTER_MS (спящий HAT и короткая пауза ждать не заставляют). */
-    if ((s_hw != HW_OFF) && !s_ram_lost && (s_pause_hint_ms >= PURRGO_EINK_HAT_SLEEP_MIN_MS)) {
-        const uint32_t l = left_ms(now, s_idle_since + PURRGO_EINK_SLEEP_AFTER_MS);
+    /*
+     * Простой: сон HAT через PURRGO_EINK_SLEEP_AFTER_MS. Короткая пауза сон откладывает: проснуться надо к
+     * концу срока, чтобы пересмотреть решение (пауза после срока неизвестна, а запроса может и не быть).
+     */
+    if ((s_hw != HW_OFF) && !s_ram_lost) {
+        uint32_t l = left_ms(now, s_idle_since + PURRGO_EINK_SLEEP_AFTER_MS);
+        if (pause_is_short(now)) {
+            const uint32_t lp = left_ms(now, s_pause_until);
+            if (lp > l) {
+                l = lp;
+            }
+        }
         if (l < ms) {
             ms = l;
         }

@@ -30,7 +30,7 @@
 /*
  * Политика перерисовки по данным (GNSS, заряд батареи) - purrgo/ui/ui_dirty.h:
  * нажатия кнопок и смена валидности фикса перерисовывают экран сразу, остальные
- * изменения копятся и выводятся не чаще PURRGO_UI_MIN_DATA_REDRAW_MS. Пороги, при
+ * изменения копятся и выводятся не чаще PURRGO_UI_MIN_DATA_REDRAW_MS (на карте PURRGO_UI_MIN_MAP_REDRAW_MS). Пороги, при
  * которых изменение данных считается заметным, и показанные на экране значения -
  * в ui/app_data_change.h.
  */
@@ -629,7 +629,9 @@ void purrgo_app_tick(uint32_t current_time_ms) {
 #endif
     purrgo_gnss_feed_check_timeout(&gnss_feed, current_time_ms, gnss_fix_timeout_ms());
 
-    // Накопленные изменения данных выводим не чаще минимального интервала.
+    // Накопленные изменения данных выводим не чаще минимального интервала (на карте он больше).
+    purrgo_ui_dirty_set_interval((current_state == APP_STATE_MAP) ? PURRGO_UI_MIN_MAP_REDRAW_MS
+                                                                  : PURRGO_UI_MIN_DATA_REDRAW_MS);
     purrgo_ui_dirty_tick(current_time_ms);
 
     if (current_time_ms - last_gnss_update_ms >= 1000U) {
