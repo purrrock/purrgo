@@ -141,6 +141,9 @@ typedef struct {
     bool pvt_fix_ok;
     bool pvt_time_valid;         /* validTime: время известно (позиции ещё может не быть) */
     uint32_t pvt_t_acc_ns;       /* tAcc последнего PVT, нс (оценка точности времени) */
+    uint8_t pvt_valid_flags;     /* поле valid последнего PVT: 0x01 validDate, 0x02 validTime, 0x04 fullyResolved */
+    uint16_t pvt_year;           /* дата и время UTC из последнего PVT как есть (диагностика, до проверки tAcc) */
+    uint8_t pvt_month, pvt_day, pvt_hour, pvt_min, pvt_sec;
     uint8_t pvt_num_sv;
     uint32_t pvt_ms;             /* время приёма (purrgo_system_time_ms) */
     uint32_t pvt_count;

@@ -660,6 +660,13 @@ bool purrgo_gnss_ubx_process_frame(uint8_t msg_class, uint8_t msg_id, const uint
             s_st.pvt_fix_ok = solution->valid;
             s_st.pvt_time_valid = ((payload[11] >> 1) & 1U) != 0U;
             s_st.pvt_t_acc_ns = rd_u32(&payload[12]);
+            s_st.pvt_valid_flags = payload[11];
+            s_st.pvt_year = rd_u16(&payload[4]);
+            s_st.pvt_month = payload[6];
+            s_st.pvt_day = payload[7];
+            s_st.pvt_hour = payload[8];
+            s_st.pvt_min = payload[9];
+            s_st.pvt_sec = payload[10];
             s_st.pvt_num_sv = payload[23];
             s_st.pvt_ms = now_ms;
             s_st.pvt_count++;

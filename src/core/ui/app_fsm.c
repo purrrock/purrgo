@@ -652,6 +652,16 @@ static bool s_wait_logged;
 static uint32_t s_wait_logged_ms;
 static uint8_t s_wait_logged_code;
 
+/* Строка диагностики: состояние решения и время UTC из PVT как есть (до проверки tAcc). */
+static void log_pvt_time(const char* what, const purrgo_gnss_solution_t* fix) {
+    const purrgo_gnss_ubx_status_t* st = purrgo_gnss_ubx_status();
+    PURRGO_LOGI("Track: %s, fix=%u time=%u (PVT fixType=%u valid=0x%02X tAcc=%lu ns sv=%u utc=%04u-%02u-%02u %02u:%02u:%02u)\r\n",
+                what, (unsigned)fix->valid, (unsigned)fix->time_valid, (unsigned)st->pvt_fix_type,
+                (unsigned)st->pvt_valid_flags, (unsigned long)st->pvt_t_acc_ns, (unsigned)st->pvt_num_sv,
+                (unsigned)st->pvt_year, (unsigned)st->pvt_month, (unsigned)st->pvt_day,
+                (unsigned)st->pvt_hour, (unsigned)st->pvt_min, (unsigned)st->pvt_sec);
+}
+
 static void log_logger_wait_reason(const purrgo_gnss_solution_t* fix, uint32_t now_ms,
                                    track_logger_mode_t mode, track_logger_state_t state) {
     if (mode == LOGGER_MODE_OFF || state == LOGGER_STATE_RECORDING) {
@@ -665,10 +675,7 @@ static void log_logger_wait_reason(const purrgo_gnss_solution_t* fix, uint32_t n
     s_wait_logged = true;
     s_wait_logged_code = code;
     s_wait_logged_ms = now_ms;
-    const purrgo_gnss_ubx_status_t* st = purrgo_gnss_ubx_status();
-    PURRGO_LOGI("Track: waiting, fix=%u time=%u (PVT fixType=%u validTime=%u tAcc=%lu ns sv=%u)\r\n",
-                (unsigned)fix->valid, (unsigned)fix->time_valid, (unsigned)st->pvt_fix_type,
-                (unsigned)st->pvt_time_valid, (unsigned long)st->pvt_t_acc_ns, (unsigned)st->pvt_num_sv);
+    log_pvt_time("waiting", fix);
 }
 
 /*
@@ -702,7 +709,12 @@ static void track_logger_service(const purrgo_gnss_solution_t* current_fix) {
         log_logger_wait_reason(current_fix, now, logger_mode, logger_state);
         return;
     }
-    s_wait_logged = false;
+    if (s_wait_logged) {
+        s_wait_logged = false;
+        if (logger_mode != LOGGER_MODE_OFF && logger_state != LOGGER_STATE_RECORDING) {
+            log_pvt_time("ready", current_fix);
+        }
+    }
 
     if (logger_mode != LOGGER_MODE_OFF &&
         (logger_state == LOGGER_STATE_IDLE || logger_state == LOGGER_STATE_ERROR) &&
