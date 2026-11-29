@@ -19,7 +19,7 @@
 #define POI_CODE_LAST  191u
 
 /* ---------------------------------------------------------------------------
- * Категории (docs/design/poi-search.md, таблица "Категории")
+ * Категории (docs/design/poi-search.md, раздел "Категории")
  * ------------------------------------------------------------------------- */
 
 #define BIT(code) (1ULL << ((code) - POI_CODE_FIRST))
@@ -29,34 +29,9 @@ typedef struct {
     uint64_t mask;
 } poi_category_t;
 
-static const poi_category_t k_categories[] = {
-    { "Жильё / Lodging",
-      BIT(134) | BIT(135) | BIT(159) | BIT(165) | BIT(166) | BIT(167) },
-    { "Еда и напитки / Food",
-      BIT(133) | BIT(149) },
-    { "Магазины / Shops",
-      BIT(131) | BIT(136) | BIT(137) | BIT(138) | BIT(139) | BIT(140) | BIT(160) | BIT(161) },
-    { "Здоровье / Health",
-      BIT(132) },
-    { "Вода / Water",
-      BIT(143) },
-    { "Туалеты, душ / Toilets",
-      BIT(142) | BIT(150) },
-    { "АЗС / Fuel",
-      BIT(145) },
-    { "Транспорт / Transport",
-      BIT(146) | BIT(147) },
-    { "Банки и банкоматы / Money",
-      BIT(151) },
-    { "Экстренные / Emergency",
-      BIT(130) | BIT(156) },
-    { "Интересное / Sights",
-      BIT(141) | BIT(153) | BIT(154) | BIT(157) | BIT(162) | BIT(163) | BIT(164) },
-    { "Перевалы, броды / Passes",
-      BIT(144) | BIT(155) },
-    { "Населённые пункты / Towns",
-      BIT(128) | BIT(129) },
-};
+/* k_categories[]: порядок и названия - poi_categories.csv, маски кодов - features.csv (SearchCategory);
+ * таблицу генерирует tools/map-compiler/gen_poi_categories.py, руками она не пишется. */
+#include "poi_categories_gen.h"
 
 #define CATEGORY_COUNT (sizeof(k_categories) / sizeof(k_categories[0]))
 

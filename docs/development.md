@@ -164,7 +164,7 @@ ctest --preset linux-gcc-test
 | Хранилище и ошибки | `test_sd_spi`, `test_refact_critical`, `test_ram_arena`, `test_fs_cache_stm32` (кэш секторов и read-ahead STM32) |
 
 Python-проверки в CI: `tests/check_pgo_text_table.py` (таблица PurrGO-256 в прошивке и компиляторе совпадает) и
-`python3 -m unittest tests/test_book_compiler.py` (конвертер книг). `tests/audit_maps.py` (аудит бинарных файлов карты, версии V3 и V4 определяются по magic)
+`python3 -m unittest tests/test_book_compiler.py` (конвертер книг), `tests/test_poi_categories.py` (таблица категорий простого поиска `src/core/map/poi_categories_gen.h` собрана из `features.csv` и `poi_categories.csv`; после правки любого из них запустить `python3 tools/map-compiler/gen_poi_categories.py`). `tests/audit_maps.py` (аудит бинарных файлов карты, версии V3 и V4 определяются по magic)
 запускается вручную и рекурсивно проверяет все карты в каталоге: `python3 tests/audit_maps.py <каталог с картами>`.
 
 Тесты на железе (SD, дисплей, ток, время кадра) в этот набор не входят.

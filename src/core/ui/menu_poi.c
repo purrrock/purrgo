@@ -1,4 +1,5 @@
 #include "menu_internal.h"
+#include "search_common.h"
 #include "purrgo/config.h"
 #include "purrgo/map_controller.h"
 #include "purrgo/pgo_text.h"
@@ -31,26 +32,6 @@ static int cat_count(void)
     return (int)purrgo_poi_category_count();
 }
 
-/*
- * Начало отсчёта: фикс GNSS, иначе последняя известная позиция, иначе центр вида карты.
- */
-static purrgo_poi_origin_t pick_origin(int32_t* lat, int32_t* lon)
-{
-    const purrgo_gnss_solution_t* fix = purrgo_app_get_gnss_solution();
-
-    if (fix != NULL && fix->valid) {
-        *lat = fix->lat_1e7;
-        *lon = fix->lon_1e7;
-        return PURRGO_POI_ORIGIN_GNSS;
-    }
-    if (purrgo_app_get_last_position(lat, lon)) {
-        return PURRGO_POI_ORIGIN_LAST;
-    }
-    *lat = map_app_get_map_center_lat();
-    *lon = map_app_get_map_center_lon();
-    return PURRGO_POI_ORIGIN_MAP;
-}
-
 static void cat_on_enter(void)
 {
     cat_cursor = 0;
@@ -70,7 +51,7 @@ static bool cat_on_button(purrgo_action_t button, purrgo_state_t* next)
         case PURRGO_ACTION_OK: {
             int32_t lat = 0;
             int32_t lon = 0;
-            const purrgo_poi_origin_t origin = pick_origin(&lat, &lon);
+            const purrgo_poi_origin_t origin = purrgo_search_pick_origin(&lat, &lon);
 
             /* Ошибка запуска (нет каталога карты) видна на экране результатов. */
             (void)purrgo_poi_search_start(app_config.map_dir, (size_t)cat_cursor, origin, lat, lon);

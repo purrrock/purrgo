@@ -9,16 +9,13 @@
 #include "purrgo/purrgo_format.h"
 #include "purrgo/purrgo_poi_icons.h"
 #include "purrgo/waypoint.h"
+#include "search_common.h"
 #include "ui_rows.h"
 #include <string.h>
 
 #define LIST_X0    10
 #define LIST_Y0    25
-#define ROW_H      12
-#define ICON_CX    7                 /* центр иконки 11x11 по X */
-#define NAME_X     14
-#define NAME_CHARS 17                /* название: не больше 17 символов, длиннее - 15 и ".." */
-#define RIGHT_MARGIN 3
+#define ROW_H      UI_SEARCH_ROW_H
 
 /* Состояние, нарисованное в прошлый проход: смена (поиск -> список) обновляет экран целиком. */
 #define STATE_NONE (-1)
@@ -32,68 +29,20 @@ void ui_poi_results_reset(void)
     s_last_state = STATE_NONE;
 }
 
-static const char* origin_text(purrgo_poi_origin_t origin)
-{
-    switch (origin) {
-        case PURRGO_POI_ORIGIN_GNSS: return "GNSS";
-        case PURRGO_POI_ORIGIN_LAST: return "LAST FIX";
-        default:                     return "MAP CENTER";
-    }
-}
-
-/* Название не длиннее NAME_CHARS символов. Пустое имя - "(no name)". */
-static void fit_name(const char* name, char* out, size_t size)
-{
-    const size_t len = strlen(name);
-
-    if (len == 0u) {
-        purrgo_snprintf(out, size, "(no name)");
-    }
-    else if (len <= NAME_CHARS) {
-        purrgo_snprintf(out, size, "%s", name);
-    }
-    else {
-        purrgo_snprintf(out, size, "%.*s..", NAME_CHARS - 2, name);
-    }
-}
-
 static void draw_row(gfx_context_t* gfx, int shown, int index, bool selected)
 {
-    char name[NAME_CHARS + 8];
-    char dist[16];
-    char right[24];
-    const int16_t y = (int16_t)(LIST_Y0 + shown * ROW_H);
+    const size_t i = (size_t)index;
+    ui_search_row_t row = {
+        /* Название уже в PurrGO-256 (так оно хранится в pois.db): перекодировать нельзя. */
+        .name        = purrgo_poi_search_name(i),
+        .dist_m      = purrgo_poi_search_distance_m(i),
+        .azimuth_deg = purrgo_poi_search_azimuth_deg(i),
+        .layer       = 0,
+        .type        = purrgo_poi_search_type(i),
+        .glyph       = '\0',
+    };
 
-    /* Название уже в PurrGO-256 (так оно хранится в pois.db): перекодировать нельзя. */
-    fit_name(purrgo_poi_search_name((size_t)index), name, sizeof name);
-    purrgo_wpt_format_distance(dist, sizeof dist, purrgo_poi_search_distance_m((size_t)index));
-    purrgo_snprintf(right, sizeof right, "%s %s", dist,
-                    purrgo_wpt_cardinal(purrgo_poi_search_azimuth_deg((size_t)index)));
-
-    gfx_set_color(gfx, selected ? WHITE : BLACK, selected ? BLACK : WHITE);
-    gfx_fill_rect(gfx, 0, y, PURRGO_HW_DISPLAY_WIDTH_PX, ROW_H);
-
-    /* Иконки цветные: на выделенной (чёрной) строке под ней светлая подложка. */
-    if (selected) {
-        gfx_set_color(gfx, BLACK, WHITE);
-        gfx_fill_rect(gfx, 1, y, 13, ROW_H);
-    }
-    gfx_draw_icon_11x11(gfx, ICON_CX, (int16_t)(y + 6),
-                        purrgo_poi_icons[purrgo_poi_search_type((size_t)index)]);
-
-    gfx_set_color(gfx, selected ? WHITE : BLACK, selected ? BLACK : WHITE);
-    gfx_draw_string(gfx, NAME_X, (int16_t)(y + 2), name);
-
-    const int16_t rx = (int16_t)(PURRGO_HW_DISPLAY_WIDTH_PX - RIGHT_MARGIN - 6 * (int16_t)strlen(right));
-
-    gfx_draw_string(gfx, rx, (int16_t)(y + 2), right);
-
-    /* Подпись строки для частичного обновления: всё, что видно в строке, плюс выделение. */
-    char sig[NAME_CHARS + 8 + 24 + 4];
-
-    purrgo_snprintf(sig, sizeof sig, "%u|%s|%s", (unsigned)purrgo_poi_search_type((size_t)index),
-                    name, right);
-    ui_rows_update(&s_rows, shown, selected, sig);
+    ui_search_draw_row(gfx, &s_rows, LIST_Y0, shown, selected, &row);
 }
 
 void ui_render_poi_results(gfx_context_t* gfx)
@@ -128,7 +77,7 @@ void ui_render_poi_results(gfx_context_t* gfx)
 
         gfx_set_color(gfx, BLACK, WHITE);
         purrgo_snprintf(info, sizeof info, "%d/%d %s r=%u km", cursor + 1, count,
-                        origin_text(purrgo_poi_search_origin()),
+                        purrgo_search_origin_text(purrgo_poi_search_origin()),
                         (unsigned)purrgo_poi_search_radius_km());
         gfx_draw_string(gfx, LIST_X0, (int16_t)(LIST_Y0 + shown * ROW_H + 6), info);
     }
@@ -155,7 +104,7 @@ void ui_render_poi_results(gfx_context_t* gfx)
         if (state == PURRGO_POI_SEARCH_RUNNING || state == PURRGO_POI_SEARCH_DONE) {
             char from[32];
 
-            purrgo_snprintf(from, sizeof from, "From: %s", origin_text(purrgo_poi_search_origin()));
+            purrgo_snprintf(from, sizeof from, "From: %s", purrgo_search_origin_text(purrgo_poi_search_origin()));
             gfx_draw_string(gfx, LIST_X0, (int16_t)(LIST_Y0 + 2 * ROW_H), from);
         }
     }

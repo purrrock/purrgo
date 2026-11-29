@@ -98,7 +98,9 @@ V4 differences in the compiler:
 - `search.idx` indexes POI and the named objects of the other layers (streets and roads, waterways, water, landuse); objects of one layer with the same name whose anchor points fall into the same 0.05 degree cell are merged into one entry (section 21.5). The `.db` files are not changed by this.
 - `search_categories.csv` (`Group;Subtype;Keywords_RU;Keywords_EN;OSM_Tags`) assigns search subtypes to POIs and to named line and polygon objects and defines the category keywords; a keyword is one word of at most 16 bytes. A row with empty `Subtype` and `OSM_Tags` is a group row.
 
-Tests: `python3 -m unittest tests/test_map_compiler_v4.py`.
+- the `SearchCategory` column of `features.csv` and `poi_categories.csv` define the categories of the firmware menu SEARCH (not read by the map compiler); after editing either file run `python3 tools/map-compiler/gen_poi_categories.py` to regenerate `src/core/map/poi_categories_gen.h` (`--check` only verifies it).
+
+Tests: `python3 -m unittest tests/test_map_compiler_v4.py tests/test_poi_categories.py`.
 
 ---
 

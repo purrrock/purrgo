@@ -10,18 +10,15 @@
 #include "purrgo/purrgo_poi_icons.h"
 #include "purrgo/search_screen.h"
 #include "purrgo/waypoint.h"
+#include "search_common.h"
 #include "ui_keyboard.h"
 #include "ui_rows.h"
 
 #include <string.h>
 
 #define STATUS_Y    UI_KEYBOARD_FREE_TOP_PX              /* 34 */
-#define ROW_H       12
+#define ROW_H       UI_SEARCH_ROW_H
 #define LIST_Y0     (STATUS_Y + ROW_H)                   /* 46 */
-#define ICON_CX     7
-#define NAME_X      14
-#define NAME_CHARS  17
-#define RIGHT_MARGIN 3
 #define HINT_Y1     244
 #define HINT_Y2     254
 #define HINT_H      18
@@ -39,76 +36,29 @@ void ui_search_reset(void)
     ui_keyboard_reset();
 }
 
-/* Название не длиннее NAME_CHARS символов; пустое - "(no name)". */
-static void fit_name(const char *name, char *out, size_t size)
+/* Знак слоя в колонке иконки; у POI знака нет - рисуется иконка по коду Type. */
+static char layer_glyph(purrgo_ms_layer_t layer)
 {
-    const size_t len = strlen(name);
+    static const char k_glyph[PURRGO_MS_LAYER_COUNT] = { '\0', '=', '~', 'o', '#' };
 
-    if (len == 0u) {
-        purrgo_snprintf(out, size, "(no name)");
-    } else if (len <= NAME_CHARS) {
-        purrgo_snprintf(out, size, "%s", name);
-    } else {
-        purrgo_snprintf(out, size, "%.*s..", NAME_CHARS - 2, name);
-    }
-}
-
-/* Значок слоя в колонке иконки: у POI - иконка по коду Type, у остальных слоёв - знак. */
-static void draw_mark(gfx_context_t *gfx, int16_t y, size_t index, bool selected)
-{
-    static const char k_glyph[PURRGO_MS_LAYER_COUNT] = { ' ', '=', '~', 'o', '#' };
-    const purrgo_ms_layer_t layer = purrgo_map_search_layer(index);
-
-    if (layer == PURRGO_MS_LAYER_POI) {
-        /* Иконки цветные: на выделенной (чёрной) строке под ней светлая подложка. */
-        if (selected) {
-            gfx_set_color(gfx, BLACK, WHITE);
-            gfx_fill_rect(gfx, 1, y, 13, ROW_H);
-        }
-        gfx_draw_icon_11x11(gfx, ICON_CX, (int16_t)(y + 6), purrgo_poi_icons[purrgo_map_search_type(index)]);
-    } else {
-        char g[2] = { k_glyph[layer], '\0' };
-
-        gfx_set_color(gfx, selected ? WHITE : BLACK, selected ? BLACK : WHITE);
-        gfx_draw_string(gfx, 4, (int16_t)(y + 2), g);
-    }
+    return k_glyph[layer];
 }
 
 static void draw_row(gfx_context_t *gfx, int shown, int index, bool selected)
 {
-    char name[NAME_CHARS + 8];
-    char dist[16];
-    char right[24];
-    char sig[NAME_CHARS + 8 + 24 + 8];
-    const int16_t y = (int16_t)(LIST_Y0 + shown * ROW_H);
     const size_t i = (size_t)index;
+    const purrgo_ms_layer_t layer = purrgo_map_search_layer(i);
+    ui_search_row_t row = {
+        /* Название уже в PurrGO-256 (так оно хранится в базах .db): перекодировать нельзя. */
+        .name        = purrgo_map_search_name(i),
+        .dist_m      = purrgo_map_search_distance_m(i),
+        .azimuth_deg = purrgo_map_search_azimuth_deg(i),
+        .layer       = (uint8_t)layer,
+        .type        = purrgo_map_search_type(i),
+        .glyph       = layer_glyph(layer),
+    };
 
-    /* Название уже в PurrGO-256 (так оно хранится в базах .db): перекодировать нельзя. */
-    fit_name(purrgo_map_search_name(i), name, sizeof name);
-    purrgo_wpt_format_distance(dist, sizeof dist, purrgo_map_search_distance_m(i));
-    purrgo_snprintf(right, sizeof right, "%s %s", dist, purrgo_wpt_cardinal(purrgo_map_search_azimuth_deg(i)));
-
-    gfx_set_color(gfx, selected ? WHITE : BLACK, selected ? BLACK : WHITE);
-    gfx_fill_rect(gfx, 0, y, PURRGO_HW_DISPLAY_WIDTH_PX, ROW_H);
-    draw_mark(gfx, y, i, selected);
-
-    gfx_set_color(gfx, selected ? WHITE : BLACK, selected ? BLACK : WHITE);
-    gfx_draw_string(gfx, NAME_X, (int16_t)(y + 2), name);
-    gfx_draw_string(gfx, (int16_t)(PURRGO_HW_DISPLAY_WIDTH_PX - RIGHT_MARGIN - 6 * (int16_t)strlen(right)),
-                    (int16_t)(y + 2), right);
-
-    purrgo_snprintf(sig, sizeof sig, "%u|%u|%s|%s", (unsigned)purrgo_map_search_layer(i),
-                    (unsigned)purrgo_map_search_type(i), name, right);
-    ui_rows_update(&s_rows, shown, selected, sig);
-}
-
-static const char *origin_text(purrgo_poi_origin_t origin)
-{
-    switch (origin) {
-        case PURRGO_POI_ORIGIN_GNSS: return "GNSS";
-        case PURRGO_POI_ORIGIN_LAST: return "LAST FIX";
-        default:                     return "MAP";
-    }
+    ui_search_draw_row(gfx, &s_rows, LIST_Y0, shown, selected, &row);
 }
 
 static void draw_status(gfx_context_t *gfx, int cursor, bool list_focus)
@@ -124,10 +74,10 @@ static void draw_status(gfx_context_t *gfx, int cursor, bool list_focus)
     } else if (count > 0u) {
         if (list_focus) {
             purrgo_snprintf(text, sizeof text, "%d/%u %s", cursor + 1, (unsigned)count,
-                            origin_text(purrgo_map_search_origin()));
+                            purrgo_search_origin_text(purrgo_map_search_origin()));
         } else {
             purrgo_snprintf(text, sizeof text, "%u found, from %s", (unsigned)count,
-                            origin_text(purrgo_map_search_origin()));
+                            purrgo_search_origin_text(purrgo_map_search_origin()));
         }
     } else {
         switch (purrgo_map_search_kind()) {

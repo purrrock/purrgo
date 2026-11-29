@@ -12,6 +12,7 @@
 #include "purrgo/system_time.h"
 #include "purrgo/ui/ui_dirty.h"
 #include "purrgo/waypoint.h"
+#include "search_common.h"
 
 #include <string.h>
 
@@ -24,27 +25,6 @@ static int      s_top;
 static bool     s_pending;          /* текст изменился, запрос ещё не отправлен в поиск */
 static uint32_t s_deadline_ms;
 static bool     s_last_running;
-
-/*
- * Начало отсчёта: фикс GNSS, иначе последняя известная позиция, иначе центр вида карты
- * (так же, как у простого поиска по категориям).
- */
-static purrgo_poi_origin_t pick_origin(int32_t *lat, int32_t *lon)
-{
-    const purrgo_gnss_solution_t *fix = purrgo_app_get_gnss_solution();
-
-    if (fix != NULL && fix->valid) {
-        *lat = fix->lat_1e7;
-        *lon = fix->lon_1e7;
-        return PURRGO_POI_ORIGIN_GNSS;
-    }
-    if (purrgo_app_get_last_position(lat, lon)) {
-        return PURRGO_POI_ORIGIN_LAST;
-    }
-    *lat = map_app_get_map_center_lat();
-    *lon = map_app_get_map_center_lon();
-    return PURRGO_POI_ORIGIN_MAP;
-}
 
 bool purrgo_search_screen_enter(void)
 {
@@ -63,7 +43,7 @@ bool purrgo_search_screen_enter(void)
     if (!purrgo_map_search_open(app_config.map_dir)) {
         return false;
     }
-    purrgo_map_search_set_origin(pick_origin(&lat, &lon), lat, lon);
+    purrgo_map_search_set_origin(purrgo_search_pick_origin(&lat, &lon), lat, lon);
 
     purrgo_kbd_open(&s_kb, "SEARCH", "", PURRGO_KBD_LAYOUT_RU);
     s_list_focus = false;

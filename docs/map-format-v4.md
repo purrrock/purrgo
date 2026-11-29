@@ -688,7 +688,7 @@ v2 = 0
 Формат:
 
 ```text
-Code;PG_class;STYLE;LOD;Layer;OSM_Tags;Description;Enabled;Icon
+Code;PG_class;STYLE;LOD;Layer;OSM_Tags;Description;Enabled;Icon;SearchCategory
 ```
 
 ## 9.1. Поля
@@ -704,18 +704,19 @@ Code;PG_class;STYLE;LOD;Layer;OSM_Tags;Description;Enabled;Icon
 | `Description` | текст         | Описание для человека                               |
 | `Enabled`     | `0/1`         | Активно ли правило                                  |
 | `Icon`        | идентификатор | Идентификатор значка POI                            |
+| `SearchCategory` | идентификатор | Только у POI (`Layer = pois`): категория простого поиска из `poi_categories.csv` или `-`, если код в простой поиск не входит. Компилятор карт и формат карты колонку не используют: из неё `tools/map-compiler/gen_poi_categories.py` собирает таблицу категорий прошивки. Все строки одного `Code` должны иметь одну категорию |
 
 Пример:
 
 ```text
-Code;PG_class;STYLE;LOD;Layer;OSM_Tags;Description;Enabled;Icon
+Code;PG_class;STYLE;LOD;Layer;OSM_Tags;Description;Enabled;Icon;SearchCategory
 
-1;ROAD_MAJOR;DARK_GRAY_THICK_LINE;2;roads;highway=motorway;Автомагистраль;1;
-2;ROAD_NORMAL;DARK_GRAY_SEMITHICK_LINE;1;roads;highway=primary;Главная дорога;1;
-3;ROAD_MINOR;DARK_GRAY_LINE;0;roads;highway=residential;Жилая улица;1;
-64;WATER;WATER_FILL;1;water;natural=water;Водоем;1;
-32;WATERWAY_MAJOR;WATER_THICK_LINE;2;waterways;waterway=river;Река;1;
-129;POI_SMALL;DARK_GRAY_CIRCLE;0;pois;amenity=pharmacy;Аптека;1;cross
+1;ROAD_MAJOR;DARK_GRAY_THICK_LINE;2;roads;highway=motorway;Автомагистраль;1;;
+2;ROAD_NORMAL;DARK_GRAY_SEMITHICK_LINE;1;roads;highway=primary;Главная дорога;1;;
+3;ROAD_MINOR;DARK_GRAY_LINE;0;roads;highway=residential;Жилая улица;1;;
+64;WATER;WATER_FILL;1;water;natural=water;Водоем;1;;
+32;WATERWAY_MAJOR;WATER_THICK_LINE;2;waterways;waterway=river;Река;1;;
+129;POI_SMALL;DARK_GRAY_CIRCLE;0;pois;amenity=pharmacy;Аптека;1;cross;health
 ```
 
 Точный набор классов объектов и стилей определяется текущим `features.csv`.
