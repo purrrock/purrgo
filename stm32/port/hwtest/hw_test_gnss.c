@@ -24,12 +24,22 @@
  *      значения читаются из слоёв RAM, BBR и Flash: что пережило сброс и загружается ли Flash в RAM при старте.
  *      После аппаратного сброса снимается состояние навигационных данных. Аппаратный сброс может обнулить
  *      эфемериды (следующий фикс холодный: до минуты). Ключи удаляются в cleanup_receiver().
- *   4. Откат. Из BBR удаляются все ключи теста, в RAM возвращается полный режим.
+ *   4. COLD (маска 8). Принудительный холодный старт без ожидания: UBX-CFG-RST с navBbrMask = 0xFFFF (стираются время RTC,
+ *      эфемериды, альманах, позиция; контролируемый программный сброс), затем опрос UBX-NAV-PVT раз в секунду. Для каждого
+ *      цикла печатаются моменты (от отправки сброса): первое время validDate+validTime (и его tAcc), первое время с
+ *      tAcc <= 1 с (старое правило прошивки), первый фикс, и с какого момента трек стартовал бы по старому и по
+ *      новому правилу (время без проверки tAcc). Конфигурация (BBR-ключи) сбросом не затрагивается.
+ *   5. Откат. Из BBR удаляются все ключи теста, в RAM возвращается полный режим.
  *
  * Настройки (-D при сборке, значения по умолчанию ниже):
- *   PURRGO_HWTEST_GNSS_PHASES            битовая маска: 1 EN, 4 FLASH (по умолчанию 1; 4 - только Flash, без ожидания
- *                                        фикса; 5 - обе, FLASH последней; 0 - только связь и откат: чистит BBR модуля
- *                                        от следов прошлых прошивок, в том числе от настройки PSMOO)
+ *   PURRGO_HWTEST_GNSS_PHASES            битовая маска: 1 EN, 4 FLASH, 8 COLD (по умолчанию 1; 4 - только Flash, без
+ *                                        ожидания фикса; 8 - только холодный старт; 5, 9, 13 - сочетания, FLASH последней;
+ *                                        0 - только связь и откат: чистит BBR модуля от следов прошлых прошивок,
+ *                                        в том числе от настройки PSMOO)
+ *   PURRGO_HWTEST_GNSS_COLD_CYCLES       2      сколько раз повторить холодный старт (фаза COLD)
+ *   PURRGO_HWTEST_GNSS_COLD_TIMEOUT_S    300    сколько ждать фикс и точное время после каждого сброса
+ *   PURRGO_HWTEST_GNSS_COLD_MEASURE      1      0 - только послать холодный сброс и закончить (без измерений): затем
+ *                                        прошить обычную прошивку и проверить навигатор на холодном модуле
  *   PURRGO_HWTEST_GNSS_ACQ_TIMEOUT_S     300
  *   PURRGO_HWTEST_GNSS_ACQ_HOLD_S        20     выдержка после первого фикса
  *   PURRGO_HWTEST_GNSS_EN_CYCLES         3
@@ -86,9 +96,18 @@
 #ifndef PURRGO_HWTEST_GNSS_HOT_MS
 #define PURRGO_HWTEST_GNSS_HOT_MS 15000U
 #endif
+#ifndef PURRGO_HWTEST_GNSS_COLD_CYCLES
+#define PURRGO_HWTEST_GNSS_COLD_CYCLES 2U
+#endif
+#ifndef PURRGO_HWTEST_GNSS_COLD_TIMEOUT_S
+#define PURRGO_HWTEST_GNSS_COLD_TIMEOUT_S 300U
+#endif
+#ifndef PURRGO_HWTEST_GNSS_COLD_MEASURE
+#define PURRGO_HWTEST_GNSS_COLD_MEASURE 1
+#endif
 /* Бит 2 (фаза PSMOO) удалён вместе с режимом: PSMOO в проекте не используется. */
 #if (PURRGO_HWTEST_GNSS_PHASES) & 2
-#error "PURRGO_HWTEST_GNSS_PHASES: bit 2 (PSMOO phase) was removed; use 1 (EN), 4 (FLASH) or 0 (only cleanup)"
+#error "PURRGO_HWTEST_GNSS_PHASES: bit 2 (PSMOO phase) was removed; use 1 (EN), 4 (FLASH), 8 (COLD) or 0 (only cleanup)"
 #endif
 
 #define HT(...) purrgo_logger_write(__VA_ARGS__)
@@ -152,6 +171,9 @@ static uint32_t s_nmea_dollars;     /* сколько раз принят '$' (�
 static uint32_t s_bytes;            /* принято байт с последнего сброса */
 static uint32_t s_t_first_byte;     /* HAL_GetTick() первого принятого байта (0 - не было) */
 static uint32_t s_t_first_fix;      /* HAL_GetTick() первого PVT с фиксом (0 - не было) */
+static uint32_t s_t_first_vtime;    /* HAL_GetTick() первого PVT с validDate + validTime (0 - не было); фаза COLD */
+static uint32_t s_t_first_tacc;     /* HAL_GetTick() первого такого PVT с tAcc <= 1 с (0 - не было); фаза COLD */
+static uint32_t s_tacc_at_vtime;    /* tAcc, нс, в PVT из s_t_first_vtime */
 
 static struct {
     uint32_t msss, ttff;
@@ -164,6 +186,7 @@ static struct {
     uint16_t year;
     uint8_t  mon, day, hour, min, sec;
     uint32_t hacc_mm;
+    uint32_t t_acc_ns;
 } s_pvt;
 
 static struct {
@@ -222,6 +245,19 @@ static void on_frame(void)
         s_pvt.psm = (uint8_t)((p[21] >> 2) & 0x07U);
         s_pvt.num_sv = p[23];
         s_pvt.hacc_mm = rd32(&p[40]);
+        s_pvt.t_acc_ns = rd32(&p[12]);
+        if ((s_pvt.valid & 0x03U) == 0x03U)
+        {
+            if (s_t_first_vtime == 0U)
+            {
+                s_t_first_vtime = HAL_GetTick();
+                s_tacc_at_vtime = s_pvt.t_acc_ns;
+            }
+            if ((s_t_first_tacc == 0U) && (s_pvt.t_acc_ns <= 1000000000UL))
+            {
+                s_t_first_tacc = HAL_GetTick();
+            }
+        }
         if (s_pvt.fix_ok && (s_pvt.fix_type >= 2U) && (s_t_first_fix == 0U))
         {
             s_t_first_fix = HAL_GetTick();
@@ -1229,6 +1265,141 @@ static void run_flash_phase(void)
 }
 #endif /* PURRGO_HWTEST_GNSS_PHASES & 4 */
 
+#if (PURRGO_HWTEST_GNSS_PHASES & 8)
+/* ------------------------------------------------------------------------- */
+/* Фаза COLD: принудительный холодный старт                                    */
+/* ------------------------------------------------------------------------- */
+
+/*
+ * UBX-CFG-RST: navBbrMask = 0xFFFF (холодный старт: время RTC, эфемериды, альманах, позиция стираются),
+ * resetMode = 1 (контролируемый программный сброс). Ответа нет. После сброса RAM-настройка модуля заводская
+ * (38400 бод, NMEA включён): скорость МК возвращается, NMEA выключается. true - связь восстановлена.
+ */
+static bool cold_reset_and_relink(uint32_t *link_ms)
+{
+    static const uint8_t pl[4] = { 0xFFU, 0xFFU, 0x01U, 0x00U };
+    static const purrgo_ubx_cfg_item_t nmea_off = { KEY_NMEA_UART1, 0U };
+
+    (void)tx_msg(CLS_CFG, 0x04U, pl, sizeof pl);
+    delay_ms(1000U);
+    s_baud = BAUD_FACTORY;
+    (void)purrgo_gnss_raw_set_baud(BAUD_FACTORY);
+    purrgo_ubx_parser_init(&s_parser);
+
+    const bool up = link_up(HAL_GetTick(), 15000U, link_ms);
+
+    if (up)
+    {
+        (void)valset(LAYER_RAM, &nmea_off, 1U);
+    }
+    return up;
+}
+
+static unsigned long __attribute__((unused)) ms_since(uint32_t t, uint32_t t0)
+{
+    return (t >= t0) ? (unsigned long)(t - t0) : 0UL;
+}
+
+static void run_cold_phase(void)
+{
+    HT("HWTEST GNSS_BBR === phase COLD: forced cold start (UBX-CFG-RST navBbrMask 0xFFFF), %u cycle(s), up to %u s each ===\r\n",
+       (unsigned)PURRGO_HWTEST_GNSS_COLD_CYCLES, (unsigned)PURRGO_HWTEST_GNSS_COLD_TIMEOUT_S);
+    head_set(0, "GNSS_BBR  phase COLD");
+
+    if (!link_up(HAL_GetTick(), 15000U, NULL))
+    {
+        HT("HWTEST GNSS_BBR COLD: module does not answer, phase skipped\r\n");
+        res_add("COLD: no module reply");
+        return;
+    }
+    cleanup_receiver("cold-pre");   /* известное состояние, 38400 бод */
+    {
+        static const purrgo_ubx_cfg_item_t nmea_off = { KEY_NMEA_UART1, 0U };
+
+        (void)valset(LAYER_RAM, &nmea_off, 1U);
+    }
+
+#if !(PURRGO_HWTEST_GNSS_COLD_MEASURE)
+    {
+        uint32_t link_ms = 0U;
+        const bool up = cold_reset_and_relink(&link_ms);
+
+        HT("HWTEST GNSS_BBR COLD: cold reset sent, link %s; no measurements (COLD_MEASURE=0). The module now searches from scratch:\r\n"
+           "HWTEST GNSS_BBR COLD: flash the normal firmware and check how the navigator behaves\r\n", up ? "UP" : "NOT RESTORED");
+        res_add("COLD reset sent, link %s", up ? "UP" : "LOST");
+        res_add("now flash normal firmware");
+        scr_refresh(true);
+        return;
+    }
+#else
+    for (unsigned cycle = 1U; cycle <= PURRGO_HWTEST_GNSS_COLD_CYCLES; cycle++)
+    {
+        uint32_t link_ms = 0U;
+        uint32_t last_log = 0U;
+
+        s_t_first_fix = 0U;
+        s_t_first_vtime = 0U;
+        s_t_first_tacc = 0U;
+        s_tacc_at_vtime = 0U;
+        head_set(1, "cycle %u/%u: reset", cycle, (unsigned)PURRGO_HWTEST_GNSS_COLD_CYCLES);
+
+        const uint32_t t_rst = HAL_GetTick();
+        const bool up = cold_reset_and_relink(&link_ms);
+
+        HT("HWTEST GNSS_BBR COLD %u: reset sent, link %s (first sign of life %lu ms after the 1 s pause)\r\n", cycle,
+           up ? "UP" : "NOT RESTORED", (unsigned long)link_ms);
+        if (!up)
+        {
+            res_add("COLD %u: link LOST", cycle);
+            return;
+        }
+
+        bool done = false;
+
+        while (!done && ((uint32_t)(HAL_GetTick() - t_rst) < (PURRGO_HWTEST_GNSS_COLD_TIMEOUT_S * 1000U)))
+        {
+            const uint32_t t_poll = HAL_GetTick();
+
+            (void)poll_msg(PURRGO_UBX_CLASS_NAV, PURRGO_UBX_ID_NAV_PVT, &s_seq_pvt, 1200U);
+            const uint32_t el = (uint32_t)(HAL_GetTick() - t_rst) / 1000U;
+
+            if ((el >= last_log + 5U) || (last_log == 0U))
+            {
+                last_log = el;
+                HT("HWTEST GNSS_BBR COLD %u: t=%lu s fix=%u ok=%u sv=%u valid=0x%02X tAcc=%lu ns utc=%04u-%02u-%02u %02u:%02u:%02u\r\n",
+                   cycle, (unsigned long)el, (unsigned)s_pvt.fix_type, (unsigned)s_pvt.fix_ok, (unsigned)s_pvt.num_sv,
+                   (unsigned)s_pvt.valid, (unsigned long)s_pvt.t_acc_ns, (unsigned)s_pvt.year, (unsigned)s_pvt.mon,
+                   (unsigned)s_pvt.day, (unsigned)s_pvt.hour, (unsigned)s_pvt.min, (unsigned)s_pvt.sec);
+                head_set(2, "t=%lu s fix=%u sv=%u", (unsigned long)el, (unsigned)s_pvt.fix_type, (unsigned)s_pvt.num_sv);
+                head_set(3, "tAcc %lu ns", (unsigned long)s_pvt.t_acc_ns);
+            }
+            done = (s_t_first_fix != 0U) && (s_t_first_tacc != 0U);
+            while (!done && ((uint32_t)(HAL_GetTick() - t_poll) < 1000U))
+            {
+                idle_step();
+            }
+        }
+
+        /* Итог цикла: моменты в мс от отправки сброса. 0 - не наступило за время ожидания. */
+        const unsigned long vt = (s_t_first_vtime != 0U) ? ms_since(s_t_first_vtime, t_rst) : 0UL;
+        const unsigned long ta = (s_t_first_tacc != 0U) ? ms_since(s_t_first_tacc, t_rst) : 0UL;
+        const unsigned long fx = (s_t_first_fix != 0U) ? ms_since(s_t_first_fix, t_rst) : 0UL;
+        /* Трек стартует, когда есть и фикс, и время; время принимается по старому правилу (tAcc <= 1 с) или по новому (без tAcc). */
+        const unsigned long trk_old = ((fx != 0UL) && (ta != 0UL)) ? ((fx > ta) ? fx : ta) : 0UL;
+        const unsigned long trk_new = ((fx != 0UL) && (vt != 0UL)) ? ((fx > vt) ? fx : vt) : 0UL;
+
+        HT("HWTEST GNSS_BBR COLD %u RESULT: validDate+validTime at %lu ms (tAcc then %lu ns), tAcc<=1s at %lu ms, first fix at %lu ms;"
+           " track start: old rule %lu ms, new rule %lu ms (0 = did not happen in %u s)\r\n",
+           cycle, vt, (unsigned long)s_tacc_at_vtime, ta, fx, trk_old, trk_new, (unsigned)PURRGO_HWTEST_GNSS_COLD_TIMEOUT_S);
+        res_add("C%u vt%lu ta%lu fx%lu s", cycle, vt / 1000UL, ta / 1000UL, fx / 1000UL);
+        res_add("  old %lu new %lu s", trk_old / 1000UL, trk_new / 1000UL);
+        scr_refresh(true);
+        delay_ms(2000U);
+    }
+#endif
+}
+#endif /* PURRGO_HWTEST_GNSS_PHASES & 8 */
+
 /* ------------------------------------------------------------------------- */
 /* Точка входа                                                                */
 /* ------------------------------------------------------------------------- */
@@ -1311,6 +1482,9 @@ void purrgo_hw_test_gnss_bbr(void)
     /* 2. Основные фазы. */
 #if (PURRGO_HWTEST_GNSS_PHASES & 1)
     run_en_phase();
+#endif
+#if (PURRGO_HWTEST_GNSS_PHASES & 8)
+    run_cold_phase();
 #endif
 #if (PURRGO_HWTEST_GNSS_PHASES & 4)
     run_flash_phase();   /* последней: аппаратный сброс стирает BBR и навигационные данные */
