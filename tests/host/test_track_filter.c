@@ -302,6 +302,47 @@ static char *finish_and_read(void)
     return t;
 }
 
+/* 2D-фикс: трек пишется (3 спутника достаточно), но без <ele>; с 3D высота появляется. */
+static void test_2d_fix_is_recorded_without_elevation(void)
+{
+    purrgo_logger_reset();
+    fake_fs_reset();
+    app_config.tz_offset_minutes = 0;
+    purrgo_logger_set_mode(LOGGER_MODE_STANDARD);
+
+    purrgo_gnss_solution_t f = mk(0, 0, 0);
+    f.fix_type = 2; f.satellites_tracked = 3; f.hdop_100 = 300;
+    CHECK(purrgo_logger_start(&f));
+    CHECK(purrgo_logger_add_point(&f));                          /* 2D, 3 спутника: пишется */
+
+    f = mk(1, 10, 0); f.fix_type = 2; f.satellites_tracked = 2; f.hdop_100 = 300;
+    CHECK(!purrgo_logger_add_point(&f));                         /* 2D, 2 спутника: мало */
+
+    f = mk(2, 20, 0); f.fix_type = 3; f.satellites_tracked = 3; f.hdop_100 = 300;
+    CHECK(!purrgo_logger_add_point(&f));                         /* 3D требует 4 спутника */
+
+    f = mk(3, 30, 0); f.fix_type = 1; f.satellites_tracked = 8; f.hdop_100 = 100;
+    CHECK(!purrgo_logger_add_point(&f));                         /* фикса нет */
+
+    f = mk(4, 40, 0); f.fix_type = 3; f.satellites_tracked = 4; f.hdop_100 = 300; f.alt_m = 187;
+    CHECK(purrgo_logger_add_point(&f));                          /* 3D: пишется, с высотой */
+
+    char *t = finish_and_read();
+    CHECK(t != NULL);
+    if (t) {
+        const char *p1 = strstr(t, "<trkpt");
+        const char *p2 = p1 ? strstr(p1 + 6, "<trkpt") : NULL;
+        CHECK(p1 && p2);
+        if (p1 && p2) {
+            const char *e1 = strstr(p1, "<ele>");
+            CHECK(e1 == NULL || e1 > p2);                        /* у 2D-точки <ele> нет */
+            CHECK(strstr(p1, "<fix>2d</fix>") != NULL && strstr(p1, "<fix>2d</fix>") < p2);
+            CHECK(strstr(p2, "<ele>187</ele>") != NULL);         /* у 3D-точки есть */
+        }
+        free(t);
+    }
+}
+
 static void test_gpx_quality_tags(void)
 {
     /* Порядок по схеме GPX 1.1: ele, time, fix, sat, hdop, extensions. */
@@ -554,6 +595,7 @@ int main(void)
     test_course_direction();
     test_course_all_quadrants();
     test_gpx_quality_tags();
+    test_2d_fix_is_recorded_without_elevation();
     test_straight_line_is_thinned();
     test_speed_change_is_not_a_change();
     test_corner_is_recorded();

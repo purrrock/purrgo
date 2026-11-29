@@ -277,10 +277,11 @@ static bool finalize_active_file(void) {
  * Фильтры качества и шума. Параметр, равный 0 (приёмник его не присылает: нет
  * GSA/GGA), считается неизвестным и точку не отклоняет.
  */
-#define LOGGER_MIN_FIX_TYPE        3U      /* только 3D-фикс (GSA) */
+#define LOGGER_MIN_FIX_TYPE        2U      /* 2D-фикс достаточно: точки пишутся без высоты, пока не придёт 3D (GSA/PVT) */
 #define LOGGER_MAX_HDOP_100        500     /* HDOP > 5.0 - точку не пишем (если нет hAcc) */
 #define LOGGER_MAX_HACC_MM         ((uint32_t)PURRGO_GNSS_TRACK_MAX_HACC_M * 1000U)  /* hAcc выше - не пишем */
-#define LOGGER_MIN_SATELLITES      4U      /* меньше 4 спутников в решении - не пишем */
+#define LOGGER_MIN_SATELLITES      4U      /* 3D: меньше 4 спутников в решении - не пишем */
+#define LOGGER_MIN_SATELLITES_2D   3U      /* 2D (высота задана приёмником): достаточно 3 спутников */
 #define LOGGER_STATIONARY_KNOTS_100 50     /* < 0.5 уз - стоим, дрейф координат - шум */
 /*
  * При известной sAcc (UBX-NAV-PVT) порог стоянки - не ниже LOGGER_STATIONARY_SACC_X10/10 * sAcc:
@@ -343,9 +344,9 @@ static const logger_filter_params_t* filter_params(void) {
 }
 
 /* Причины отбраковки точки (pg:rej в диагностическом режиме). */
-#define LOGGER_REJ_FIX_TYPE   0x01U   /* fix_type < 3 */
+#define LOGGER_REJ_FIX_TYPE   0x01U   /* fix_type < 2 (фикса нет) */
 #define LOGGER_REJ_HDOP       0x02U   /* HDOP > 5.0 */
-#define LOGGER_REJ_SATS       0x04U   /* меньше 4 спутников в решении */
+#define LOGGER_REJ_SATS       0x04U   /* спутников меньше минимума: 4 для 3D, 3 для 2D */
 #define LOGGER_REJ_STATIONARY 0x08U   /* стоим: скорость ниже порога (stationary_threshold_100) и смещение в пределах зазора (stationary_gate_m) */
 #define LOGGER_REJ_OUTLIER    0x10U   /* скачок быстрее LOGGER_MAX_SPEED_MPS */
 #define LOGGER_REJ_DECIMATED  0x20U   /* трек не изменился заметно (прореживание) */
@@ -364,7 +365,8 @@ static uint8_t quality_reject_mask(const purrgo_gnss_solution_t* fix) {
     } else if (fix->hdop_100 > LOGGER_MAX_HDOP_100) {
         mask |= LOGGER_REJ_HDOP;
     }
-    if (fix->satellites_tracked != 0 && fix->satellites_tracked < LOGGER_MIN_SATELLITES) {
+    const uint8_t min_sats = (fix->fix_type == 2U) ? LOGGER_MIN_SATELLITES_2D : LOGGER_MIN_SATELLITES;
+    if (fix->satellites_tracked != 0 && fix->satellites_tracked < min_sats) {
         mask |= LOGGER_REJ_SATS;
     }
     return mask;
@@ -779,17 +781,26 @@ static bool buffer_point(const purrgo_gnss_solution_t* fix, uint8_t rej) {
         return false;
     }
 
+    /*
+     * 2D-фикс: высота в решении задана приёмником (запомненная или принятая), а не измерена, поэтому
+     * <ele> не пишется (GPX 1.1: тег необязателен); с 3D-фиксом высота появляется в следующих точках.
+     */
+    char ele_str[24] = "";
+    if (fix->fix_type != 2U) {
+        (void)purrgo_snprintf(ele_str, sizeof(ele_str), "  <ele>%d</ele>\n", (int)fix->alt_m);
+    }
+
     char point_str[640];
     int n = purrgo_snprintf(point_str, sizeof(point_str),
              "<trkpt lat=\"%s%d.%07d\" lon=\"%s%d.%07d\">\n"
-             "  <ele>%d</ele>\n"
+             "%s"
              "  <time>20%02d-%02d-%02dT%02d:%02d:%02dZ</time>\n"
              "%s"
              "%s"
              "</trkpt>\n",
              fix->lat_1e7 < 0 ? "-" : "", (int)(lat_abs / 10000000), (int)(lat_abs % 10000000),
              fix->lon_1e7 < 0 ? "-" : "", (int)(lon_abs / 10000000), (int)(lon_abs % 10000000),
-             (int)fix->alt_m,
+             ele_str,
              fix->year, fix->month, fix->day,
              fix->hours, fix->minutes, fix->seconds,
              opt, ext);

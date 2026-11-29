@@ -521,11 +521,12 @@ static void test_logger_filters(void)
 {
     purrgo_gnss_solution_t f;
 
-    /* Качество: 2D-фикс, HDOP > 5, меньше 4 спутников - не пишем; 0 = неизвестно - пишем. */
+    /* Качество: нет фикса, HDOP > 5, меньше 4 спутников (3D) или 3 (2D) - не пишем; 0 = неизвестно - пишем. */
     logger_reset(0);
     f = fixt(26, 10, 19, 12, 0, 0);
     CHECK(purrgo_logger_start(&f));
-    f.fix_type = 2;                       CHECK(!purrgo_logger_add_point(&f));
+    f.fix_type = 2; f.satellites_tracked = 2;     CHECK(!purrgo_logger_add_point(&f));   /* 2D: нужно 3 спутника */
+    f.satellites_tracked = 0;
     f.fix_type = 1;                       CHECK(!purrgo_logger_add_point(&f));
     f.fix_type = 3; f.hdop_100 = 501;     CHECK(!purrgo_logger_add_point(&f));
     f.hdop_100 = 500; f.satellites_tracked = 3;   CHECK(!purrgo_logger_add_point(&f));

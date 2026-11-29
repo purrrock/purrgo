@@ -63,7 +63,7 @@ static void test_diag_logs_every_epoch_with_reasons(void)
 
     f = mk(1, 10);                      CHECK(purrgo_logger_add_point(&f));    /* #1: направление неизвестно - пишется */
     f = mk(2, 20);                      CHECK(!purrgo_logger_add_point(&f));   /* #2: прямая - прореживание */
-    f = mk(3, 30); f.fix_type = 2;      CHECK(!purrgo_logger_add_point(&f));   /* #3: 2D */
+    f = mk(3, 30); f.fix_type = 1;      CHECK(!purrgo_logger_add_point(&f));   /* #3: фикса нет */
     f = mk(4, 40); f.hdop_100 = 700; f.satellites_tracked = 3;
                                         CHECK(!purrgo_logger_add_point(&f));   /* #4: HDOP и спутники */
     f = mk(5, 12); f.speed_knots = 10;  CHECK(!purrgo_logger_add_point(&f));   /* #5: стоим (2 м от последней записанной: внутри зазора) */

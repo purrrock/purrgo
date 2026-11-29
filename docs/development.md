@@ -387,8 +387,8 @@ cd out/build/web-release/emulator && python3 -m http.server 8000
 пороги: [`docs/measurements/tracks/filter-tuning.md`](measurements/tracks/filter-tuning.md). Ниже процедура для
 повторных замеров (длинная велосипедная поездка, EXPEDITION, холодный старт).
 
-Цель: на реальных данных проверить пороги `track_logger.c` — качество фикса (`fix_type` ≥ 3,
-HDOP ≤ 5, ≥ 4 спутников), стоянка (< max(0,5 уз, 1,5·sAcc) в пределах зазора), выброс (> 500 м/с) и прореживание
+Цель: на реальных данных проверить пороги `track_logger.c` — качество фикса (`fix_type` ≥ 2: 2D пишется без `<ele>`;
+HDOP ≤ 5, ≥ 4 спутников для 3D и ≥ 3 для 2D), стоянка (< max(0,5 уз, 1,5·sAcc) в пределах зазора), выброс (> 500 м/с) и прореживание
 (`FILTER_STANDARD` / `FILTER_EXPEDITION`: шаг, отклонение, хорда, таймаут).
 
 Записанные до сих пор треки (`tools/battery-calibrate/`) уже прошли фильтры, поэтому отброшенные
