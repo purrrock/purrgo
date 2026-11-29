@@ -15,7 +15,7 @@
 static bool     s_asleep;
 static uint32_t s_prescaler;      /* делитель SPI1 на момент сна: MX_SPI1_Init() вернул бы значение CubeMX */
 
-static void pin_out(GPIO_TypeDef *port, uint32_t pin, GPIO_PinState level)
+static void pin_out(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState level)
 {
     GPIO_InitTypeDef gpio = {0};
 
@@ -27,7 +27,7 @@ static void pin_out(GPIO_TypeDef *port, uint32_t pin, GPIO_PinState level)
     HAL_GPIO_Init(port, &gpio);
 }
 
-static void pin_analog(GPIO_TypeDef *port, uint32_t pin)
+static void pin_analog(GPIO_TypeDef *port, uint16_t pin)
 {
     GPIO_InitTypeDef gpio = {0};
 
