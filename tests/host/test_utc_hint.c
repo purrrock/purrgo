@@ -258,18 +258,17 @@ static void test_floor_from_config(void)
     CHECK(purrgo_utc_hint_estimate_at(5000, &e) && e == ep(2026, 11, 25, 11, 0, 0));
 }
 
-static void tx_frame(int idx, const uint8_t **f, size_t *len)
+/* Кадр подсказки позиции (28 байт) со смещением off байт от начала переданного. */
+static const uint8_t *tx_at(size_t off)
 {
     size_t total = 0;
-    const uint8_t *d = fake_gnss_tx_data(&total);
-    /* кадры идут подряд: TIME_UTC (32 байта), затем POS_LLH (28 байт) */
-    if (idx == 0) { *f = d; *len = 32; } else { *f = d + 32; *len = 28; }
+    return fake_gnss_tx_data(&total) + off;
 }
 
 static void test_hint_service(void)
 {
     const uint8_t *f;
-    size_t len, total;
+    size_t total;
 
     /* --- холодное включение: время и центр карты из PURRGO.CFG, приёмник жив, но времени не знает --- */
     start();
@@ -287,17 +286,12 @@ static void test_hint_service(void)
     g_now = 3100;
     feed_pvt(false, 0, 0, 0, 0, 0, 0, false, 0, 0);
     purrgo_utc_hint_service(g_now);
-    CHECK(fake_gnss_tx_frames() == 2);
+    /* Время из PURRGO.CFG слишком грубое (tAcc 65535 с > PURRGO_UTC_HINT_MAX_TACC_S): уходит только позиция. */
+    CHECK(fake_gnss_tx_frames() == 1);
     (void)fake_gnss_tx_data(&total);
-    CHECK(total == 60);
-    tx_frame(0, &f, &len);
-    CHECK(frame_ok(f, len, 0x13, 0x40, 24) && f[6] == 0x10);
-    /* LAST_UTC 10:30:00 плюс 2 с работы устройства (отсчёт с 1000 мс) */
-    CHECK(f[10] == (2026 & 0xFF) && f[11] == (2026 >> 8) && f[12] == 11 && f[13] == 25 && f[14] == 10 &&
-          f[15] == 30 && f[16] == 2);
-    CHECK(f[22] == 0xFF && f[23] == 0xFF);               /* грубая точность: сколько прошло, неизвестно */
-    tx_frame(1, &f, &len);
-    CHECK(frame_ok(f, len, 0x13, 0x40, 20) && f[6] == 0x01);
+    CHECK(total == 28);
+    f = tx_at(0);
+    CHECK(frame_ok(f, 28, 0x13, 0x40, 20) && f[6] == 0x01);
     CHECK((int32_t)r32(&f[10]) == 537135000 && (int32_t)r32(&f[14]) == 284199000);
     CHECK(r32(&f[22]) == PURRGO_UTC_HINT_BOOT_POS_ACC_M * 100U);
 
@@ -308,13 +302,13 @@ static void test_hint_service(void)
     g_now = 20000;
     feed_pvt(false, 0, 0, 0, 0, 0, 0, false, 0, 0);
     purrgo_utc_hint_service(g_now);
-    CHECK(fake_gnss_tx_frames() == 2);
+    CHECK(fake_gnss_tx_frames() == 1);
 
     /* --- приёмник сообщил время: подсказка не нужна, период закончен --- */
     g_now = 30000;
     feed_pvt(true, 2026, 11, 25, 10, 40, 0, true, 537200000, 284300000);
     purrgo_utc_hint_service(g_now);
-    CHECK(fake_gnss_tx_frames() == 2);
+    CHECK(fake_gnss_tx_frames() == 1);
 
     /* --- приёмник перезапущен (молчал дольше 10 с), времени снова не знает: подсказка по данным сеанса --- */
     g_now = 31000;
@@ -327,12 +321,12 @@ static void test_hint_service(void)
     g_now = 50500;
     feed_pvt(false, 0, 0, 0, 0, 0, 0, false, 0, 0);
     purrgo_utc_hint_service(g_now);
-    CHECK(fake_gnss_tx_frames() == 4);
+    CHECK(fake_gnss_tx_frames() == 3);   /* прежняя позиция + время и позиция сеанса */
     (void)fake_gnss_tx_data(&total);
-    CHECK(total == 120);
+    CHECK(total == 88);
     {
         size_t t2;
-        const uint8_t *d = fake_gnss_tx_data(&t2) + 60;
+        const uint8_t *d = fake_gnss_tx_data(&t2) + 28;
         CHECK(frame_ok(d, 32, 0x13, 0x40, 24) && d[6] == 0x10);
         /* 10:40:00 в 30000 мс, сейчас 50500 мс: +20 с -> 10:40:20, точность 2 с */
         CHECK(d[12] == 11 && d[13] == 25 && d[14] == 10 && d[15] == 40 && d[16] == 20);
@@ -358,7 +352,7 @@ static void test_hint_service(void)
     g_now = 6500;
     feed_pvt(false, 0, 0, 0, 0, 0, 0, false, 0, 0);
     purrgo_utc_hint_service(g_now);
-    CHECK(fake_gnss_tx_frames() == 2);                   /* время и позиция (центр карты) - всё ушло после восстановления связи */
+    CHECK(fake_gnss_tx_frames() == 1);                   /* позиция (центр карты) ушла после восстановления связи; время из CFG слишком грубое */
 
     /* --- приёмник знает время сразу (горячий старт): подсказки нет --- */
     start();

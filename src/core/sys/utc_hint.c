@@ -49,13 +49,13 @@ static bool pick_time(uint32_t now_ms, uint32_t *epoch, uint32_t *t_acc_s, bool 
     if (purrgo_utc_hint_priv_session_time(now_ms, epoch, &since_s)) {
         *t_acc_s = SESSION_TIME_ACC_BASE_S + since_s / 100U;
         *from_session = true;
-        return true;
+        return *t_acc_s <= PURRGO_UTC_HINT_MAX_TACC_S;
     }
 #if PURRGO_UTC_HINT_BOOT_TIME
     if (purrgo_utc_hint_priv_floor_time(now_ms, epoch)) {
         *t_acc_s = PURRGO_UTC_HINT_BOOT_TACC_S;
         *from_session = false;
-        return true;
+        return *t_acc_s <= PURRGO_UTC_HINT_MAX_TACC_S;   /* по умолчанию нет: время из PURRGO.CFG слишком грубое */
     }
 #endif
     return false;
