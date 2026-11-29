@@ -81,17 +81,9 @@ cmake --build --preset stm32u5-debug
 | `PURRGO_TRACK_DIAG=ON` | CMake-опция | Диагностическая запись трека (каждая эпоха GNSS), см. раздел [«Полевой тест фильтров трека»](#полевой-тест-фильтров-трека) |
 | `PURRGO_WERROR=ON` | CMake-опция | Предупреждения кода проекта - ошибки (включена в CI: host-тесты и сборка прошивки) |
 | `PURRGO_LOG_LEVEL=0..4` | CMake-опция | Уровень логирования, см. выше |
-| `PURRGO_GNSS_TRACKER_MODE=0,1,3` | флаг компилятора | Режим приёмника в трекере: 0 не трогать, 1 PSMCT, 3 цикл по EN (по умолчанию). Значение 2 (PSMOO) удалено. Stop 2 при этом не затрагивается, см. `include/purrgo/hardware_config.h` и [`gnss-ubx.md`](gnss-ubx.md) |
 | `PURRGO_STOP2=0` | флаг компилятора | Отключить Stop 2 целиком (по умолчанию 1) |
 | `PURRGO_STOP_HSI_KERNEL_ON=1` | флаг компилятора | HSI16 не гаснет в Stop (по умолчанию 0) |
 | `PURRGO_GNSS_TIMEPULSE=0` | флаг компилятора | Заводской 1PPS модуля, светодиод мигает (по умолчанию 1 - импульс не выдаётся, 2 - вывод отпущен) |
-
-Пример: PSMCT вместо цикла по EN при включённом Stop 2:
-
-```sh
-cmake --preset stm32u5-debug -DCMAKE_C_FLAGS="-DPURRGO_GNSS_TRACKER_MODE=1"
-cmake --build --preset stm32u5-debug
-```
 
 Результат сборки: `out/build/<пресет>/`. Прошивка — `out/build/stm32u5-*/PurrGO_STM32U5.elf`,
 эмулятор — `out/build/<пресет>/emulator/purrgo_emulator`.

@@ -127,7 +127,7 @@ static void book_mode_left(void) {
  * по выходу логгеру возвращается выбранный пользователем режим. Экран один раз
  * перерисовывается в предупреждение (purrgo_app_ui_render), дальше не меняется.
  */
-#if PURRGO_GNSS_TRACKER_EN_ACTIVE
+#if PURRGO_GNSS_TRACKER_ACTIVE
 /* Что политика цикла по EN (purrgo/gnss_duty.h) знает о текущем решении приёмника. */
 static purrgo_gnss_duty_input_t tracker_duty_input(void) {
     purrgo_gnss_duty_input_t in;
@@ -143,10 +143,8 @@ static purrgo_gnss_duty_input_t tracker_duty_input(void) {
 #endif
 
 /* Что трекер делает с приёмником, для строки лога. */
-#if PURRGO_GNSS_TRACKER_EN_ACTIVE
+#if PURRGO_GNSS_TRACKER_ACTIVE
 #define TRACKER_LOG_GNSS "EN cycle"
-#elif PURRGO_GNSS_TRACKER_PSMCT_ACTIVE
-#define TRACKER_LOG_GNSS "PSMCT"
 #else
 #define TRACKER_LOG_GNSS "receiver untouched"
 #endif
@@ -165,21 +163,18 @@ static void tracker_mode_entered(void) {
     tracker_logged_seq = gnss_feed.fix_seq - 1U;   /* действующий фикс уходит логгеру один раз сразу */
 
     /*
-     * Экрану и трекеру не нужен фикс каждую секунду. Цикл по EN (PURRGO_GNSS_TRACKER_MODE_EN): прошивка сама
-     * включает приёмник раз в период, ждёт фикс и выключает (purrgo_gnss_tracker_*). Иначе приёмник - в PSMCT
-     * (работает с редкими решениями).
+     * Экрану и трекеру не нужен фикс каждую секунду. Цикл по EN: прошивка сама включает приёмник раз в период,
+     * ждёт фикс и выключает (purrgo_gnss_tracker_*).
      * Таймаут фикса длиннее на всё время режима (gnss_fix_timeout_ms); отсчёт молчания начинается
      * заново, чтобы последняя секунда до входа не считалась.
      */
-#if PURRGO_GNSS_TRACKER_EN_ACTIVE
+#if PURRGO_GNSS_TRACKER_ACTIVE
     {
         const purrgo_gnss_duty_input_t in = tracker_duty_input();
 
         /* Решение, действовавшее при входе, делает первый старт горячим (эфемериды у приёмника есть). */
         purrgo_gnss_tracker_start(purrgo_system_time_ms(), &in, gnss_feed.solution.valid);
     }
-#else
-    purrgo_gnss_set_profile(PURRGO_GNSS_PROFILE_TRACKER);
 #endif
     purrgo_gnss_feed_restart_silence(&gnss_feed, purrgo_system_time_ms());
 #if PURRGO_GNSS_UBX
@@ -199,13 +194,11 @@ static void tracker_mode_left(void) {
     purrgo_logger_set_release_between_writes(false);
 
     /*
-     * Приёмник возвращается к данным каждую секунду. Цикл по EN: он перезапускается с профилем навигации (115200 бод,
-     * полный набор сообщений); иначе ему отправляется настройка навигации (см. gnss_io.h).
+     * Приёмник возвращается к данным каждую секунду: он перезапускается с профилем навигации (115200 бод,
+     * полный набор сообщений).
      */
-#if PURRGO_GNSS_TRACKER_EN_ACTIVE
+#if PURRGO_GNSS_TRACKER_ACTIVE
     purrgo_gnss_tracker_stop();
-#else
-    purrgo_gnss_set_profile(PURRGO_GNSS_PROFILE_NAV);
 #endif
 #if PURRGO_GNSS_UBX
     purrgo_gnss_ubx_set_log_interval_ms(0U);
@@ -521,17 +514,13 @@ void purrgo_app_feed_gnss_byte(uint8_t byte) {
 }
 
 /*
- * Срок, после которого молчание приёмника считается потерей фикса. В трекере решения идут реже (период
- * PURRGO_GNSS_TRACKER_PERIOD_S, в цикле по EN приёмник ещё и выключен между точками), поэтому там срок длиннее.
+ * Срок, после которого молчание приёмника считается потерей фикса. В трекере приёмник включается раз в
+ * PURRGO_GNSS_TRACKER_PERIOD_S и выключен между точками, поэтому срок там длиннее и задаётся политикой цикла по EN.
  */
 static uint32_t gnss_fix_timeout_ms(void) {
-#if PURRGO_GNSS_TRACKER_EN_ACTIVE
+#if PURRGO_GNSS_TRACKER_ACTIVE
     if (current_state == APP_STATE_TRACKER_SCREEN_OFF) {
         return purrgo_gnss_tracker_fix_timeout_ms();   /* растёт вместе с паузами при промахах */
-    }
-#elif PURRGO_GNSS_TRACKER_ACTIVE
-    if (current_state == APP_STATE_TRACKER_SCREEN_OFF) {
-        return PURRGO_GNSS_TRACKER_FIX_TIMEOUT_MS;
     }
 #endif
     return PURRGO_GNSS_FIX_TIMEOUT_MS;
@@ -631,7 +620,7 @@ void purrgo_app_tick(uint32_t current_time_ms) {
         purrgo_ui_dirty_defer();
     }
 
-#if PURRGO_GNSS_TRACKER_EN_ACTIVE
+#if PURRGO_GNSS_TRACKER_ACTIVE
     if (current_state == APP_STATE_TRACKER_SCREEN_OFF) {
         const purrgo_gnss_duty_input_t duty_in = tracker_duty_input();
 

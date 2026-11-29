@@ -873,70 +873,14 @@ static void test_valdel_builder(void) {}
 #endif
 
 /*
- * Профиль трекера в режиме PSMCT (PURRGO_GNSS_TRACKER_MODE_CT): те же кадры, что в навигации, но период решений
- * PURRGO_GNSS_TRACKER_PERIOD_S; настройка только в RAM (приёмник не уходит в "off"), без скорости UART и очистки BBR.
- */
-#if PURRGO_GNSS_UBX && PURRGO_GNSS_TRACKER_PSMCT_ACTIVE
-static void test_tracker_profile_ct(void)
-{
-    uint32_t v = 99;
-    const int common = 7 + PURRGO_GNSS_SIGNAL_FRAME + PURRGO_GNSS_SEC_SIG + PURRGO_GNSS_DIAG_FRAMES +
-                       PURRGO_GNSS_NMEA_OFF_FRAMES + PURRGO_GNSS_TIMEPULSE_FRAMES;
-
-    g_cfg_count = 0;
-    purrgo_gnss_receiver_configure_profile(cfg_tx, PURRGO_GNSS_PROFILE_TRACKER);
-    const int valsets = common + PURRGO_GNSS_TRACKER_PM_FRAMES;
-    CHECK(g_cfg_count == valsets + PURRGO_GNSS_VERSION_FRAMES);
-
-    /* Все VALSET - только в основной слой (RAM), без BBR. */
-    for (int i = 0; i < valsets; i++) {
-        CHECK(g_cfg[i][2] == 0x06 && g_cfg[i][3] == 0x8A);
-        CHECK(g_cfg[i][7] == (uint8_t)PURRGO_GNSS_UBX_LAYERS);
-        CHECK((g_cfg[i][7] & 0x02U) == 0U);
-    }
-
-    /* Период решений трекера - в базовом кадре (CFG-RATE-MEAS, мс). */
-    CHECK(valset_value_n(0, 0x30210001U, &v) && v == (uint32_t)PURRGO_GNSS_TRACKER_PERIOD_S * 1000U);
-
-    /* Нет скорости UART, параметров PSMOO и VALDEL (PSMOO в прошивке нет). */
-    CHECK(frame_with_key(0x40520001U) == -1);
-    CHECK(frame_with_key(0x40D00002U) == -1 && frame_with_key(0x40D00003U) == -1 && frame_with_key(0x30D00005U) == -1);
-    for (int i = 0; i < g_cfg_count; i++) {
-        CHECK(!(g_cfg[i][2] == 0x06 && g_cfg[i][3] == 0x8C));
-    }
-
-    /* PSMCT: DONOTENTEROFF = 1, затем OPERATEMODE = 2 последним VALSET. */
-    const int no_off = frame_with_key(0x10D00008U);
-    const int mode = frame_with_key(0x20D00001U);
-    CHECK(no_off > 0 && mode == no_off + 1 && mode == valsets - 1);
-    CHECK(valset_value_n(no_off, 0x10D00008U, &v) && v == 1);
-    CHECK(valset_value_n(mode, 0x20D00001U, &v) && v == 2);
-    CHECK(strcmp(purrgo_gnss_ubx_cfg_name((uint8_t)no_off), "PSM no-off") == 0);
-    CHECK(strcmp(purrgo_gnss_ubx_cfg_name((uint8_t)mode), "PSM mode") == 0);
-    CHECK(purrgo_gnss_ubx_cfg_name((uint8_t)valsets) == NULL);
-
-    /* BeiDou и SBAS выключены и здесь (в PSM не работают). */
-    CHECK(frame_with_key(0x10310022U) == 1 && frame_with_key(0x10310020U) == 1);
-
-    /* Навигация (в том числе после трекера): обычная частота решений, без VALDEL. */
-    g_cfg_count = 0;
-    purrgo_gnss_receiver_configure_profile(cfg_tx, PURRGO_GNSS_PROFILE_NAV);
-    CHECK(g_cfg_count == common + PURRGO_GNSS_NAV_PM_FRAMES + PURRGO_GNSS_VERSION_FRAMES);
-    CHECK(valset_value_n(0, 0x30210001U, &v) && v == (uint32_t)PURRGO_GNSS_UPDATE_PERIOD_MS);
-}
-#else
-static void test_tracker_profile_ct(void) {}
-#endif
-
-/*
- * Профили цикла по EN (PURRGO_GNSS_TRACKER_MODE_EN, по умолчанию): после каждого включения слой RAM приёмника пуст,
+ * Профили цикла по EN: после каждого включения слой RAM приёмника пуст,
  * настройка записывается в RAM и BBR (PURRGO_GNSS_TRACKER_EN_BBR): после EN = Low модуль включается уже настроенным,
  * а прошивка шлёт её только первый раз после старта МК или при потере BBR (gnss_io.c). Только в RAM остаётся режим
  * питания (OPERATEMODE). VALDEL нет, скорость UART не меняется, параметров PSMOO нет (режим удалён). _EN: те же сообщения, что в навигации, полная мощность. _CT: приёмник остаётся включённым
  * (слабое небо): PSMCT с периодом PURRGO_GNSS_TRACKER_CT_PERIOD_S. Ни в одном нет NAV-SAT (список спутников
  * трекеру не нужен).
  */
-#if PURRGO_GNSS_UBX && PURRGO_GNSS_TRACKER_EN_ACTIVE
+#if PURRGO_GNSS_UBX && PURRGO_GNSS_TRACKER_ACTIVE
 static void test_tracker_profile_en(void)
 {
     uint32_t v = 99;
@@ -1669,7 +1613,6 @@ int main(void)
     test_dop_and_pvt_summary();
     test_trip_distance();
     test_configure_frames();
-    test_tracker_profile_ct();
     test_tracker_profile_en();
     test_valdel_builder();
     test_logger_hacc_and_gpx();

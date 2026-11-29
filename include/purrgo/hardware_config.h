@@ -66,7 +66,7 @@
  * Режим PSMOO (ON/OFF, значение 1) в прошивке не используется нигде: на модуле G10A-F30 он работал
  * неприемлемо (docs/gnss-ubx.md, раздел "PSMOO: отказ от режима"), поэтому PURRGO_GNSS_PSM принимает
  * только OFF и CT. Для периодов решений дольше 10 с трекер выключает приёмник по EN
- * (PURRGO_GNSS_TRACKER_MODE_EN, блок ниже).
+ * (цикла по EN, блок ниже).
  *
  * Порядок настройки (последними, после всей остальной конфигурации; OPERATEMODE - самым
  * последним ключом, как рекомендует manual):
@@ -107,54 +107,31 @@
 #endif
 
 /*
- * Режим приёмника в "трекере с отключённым дисплеем" (TRACKER (SCREEN OFF)).
+ * Приёмник в "трекере с отключённым дисплеем" (TRACKER (SCREEN OFF)): цикл по EN.
  *
- * В этом режиме экран не обновляется, а запись трека не требует фикса каждую секунду. При входе в режим
- * приёмнику отправляется профиль трекера (purrgo_gnss_set_profile), при выходе (K1+K4) - профиль навигации.
+ * В этом режиме экран не обновляется, а запись трека не требует фикса каждую секунду. Прошивка сама включает приёмник
+ * (EN = High) раз в PURRGO_GNSS_TRACKER_PERIOD_S, ждёт фикс (не дольше таймаута), записывает точку и выключает (EN = Low).
+ * Скорость UART 38400; настройка профиля EN - в RAM и BBR (PURRGO_GNSS_TRACKER_EN_BBR), режим питания - только в RAM.
+ * Политика таймаутов и пауз - purrgo/gnss_duty.h: после промахов паузы растут, при долгом поиске (слабое небо)
+ * приёмник не выключается и работает как PSMCT (PURRGO_GNSS_TRACKER_CT_PERIOD_S). Срок действия фикса в трекере
+ * меняется с паузами и берётся у политики: purrgo_gnss_tracker_fix_timeout_ms(). При входе в режим приёмник
+ * перезапускается с профилем трекера, при выходе (K1+K4) - с профилем навигации.
  *
- *   PURRGO_GNSS_TRACKER_MODE_OFF (0) - приёмник не трогать (работает как на карте).
- *   PURRGO_GNSS_TRACKER_MODE_CT  (1) - PSMCT с редкими решениями: тот же циклический режим, что в навигации,
- *                                     но период решений PURRGO_GNSS_TRACKER_PERIOD_S (по умолчанию 10 с, предел
- *                                     PSMCT; CFG-RATE-MEAS). Настройка только в RAM, приёмник не уходит в "off".
- *   PURRGO_GNSS_TRACKER_MODE_EN  (3) - цикл по EN: прошивка сама включает приёмник (EN = High) раз в период,
- *                                     ждёт фикс (не дольше таймаута), записывает точку и выключает (EN = Low).
- *                                     Скорость UART 38400, настройка только в RAM после каждого включения (BBR не
- *                                     трогается). Политика таймаутов и пауз - purrgo/gnss_duty.h: после промахов
- *                                     паузы растут, при долгом поиске (слабое небо) приёмник не выключается и
- *                                     работает как PSMCT (PURRGO_GNSS_TRACKER_CT_PERIOD_S).
- *                                     По умолчанию.
- *   PURRGO_GNSS_TRACKER_PERIOD_S  период, с. MODE_CT: период решений, 1..10 (по умолчанию 10); MODE_EN: период между
- *                                 началами включений (по умолчанию 15). Время ядра в трекере: в режиме CT фикс
- *                                 считается устаревшим по PURRGO_GNSS_TRACKER_FIX_TIMEOUT_MS, в MODE_EN срок задаёт
- *                                 автомат (purrgo_gnss_tracker_fix_timeout_ms()).
+ * Других режимов трекера нет: PSMOO удалён (docs/gnss-ubx.md, "PSMOO: отказ от режима"), PSMCT-трекер с постоянно
+ * включённым приёмником и режим "приёмник не трогать" убраны как лишние.
  *
- * MODE_EN (результаты теста GNSS_BBR, docs/gnss-retention.md): EN = Low стирает RAM приёмника, но BBR, эфемериды
- * и время сохраняются, поэтому после включения старт горячий (rx-ttff около 1 с на хорошем небе, 7-11 с при 4-5
- * спутниках). Включённое время на точку: загрузка ~0,3 с + время до фикса.
+ * PURRGO_GNSS_TRACKER_PERIOD_S - период между началами включений (по умолчанию 15 с).
+ *
+ * Результаты теста GNSS_BBR (docs/gnss-retention.md): EN = Low стирает RAM приёмника, но BBR, эфемериды и время
+ * сохраняются, поэтому после включения старт горячий (rx-ttff около 1 с на хорошем небе, 7-11 с при 4-5 спутниках).
+ * Включённое время на точку: загрузка ~0,3 с + время до фикса.
  */
-#define PURRGO_GNSS_TRACKER_MODE_OFF 0
-#define PURRGO_GNSS_TRACKER_MODE_CT  1
-#define PURRGO_GNSS_TRACKER_MODE_EN  3
-
-#ifndef PURRGO_GNSS_TRACKER_MODE
-#define PURRGO_GNSS_TRACKER_MODE PURRGO_GNSS_TRACKER_MODE_EN // цикл по EN
-#endif
-#if (PURRGO_GNSS_TRACKER_MODE != PURRGO_GNSS_TRACKER_MODE_OFF) && \
-    (PURRGO_GNSS_TRACKER_MODE != PURRGO_GNSS_TRACKER_MODE_CT) && \
-    (PURRGO_GNSS_TRACKER_MODE != PURRGO_GNSS_TRACKER_MODE_EN)
-#error "PURRGO_GNSS_TRACKER_MODE must be PURRGO_GNSS_TRACKER_MODE_OFF (0), _CT (1) or _EN (3)"
-#endif
-
 #ifndef PURRGO_GNSS_TRACKER_PERIOD_S
-#if PURRGO_GNSS_TRACKER_MODE == PURRGO_GNSS_TRACKER_MODE_EN
 #define PURRGO_GNSS_TRACKER_PERIOD_S 15
-#else
-#define PURRGO_GNSS_TRACKER_PERIOD_S 10
-#endif
 #endif
 
 /*
- * Политика цикла по EN (PURRGO_GNSS_TRACKER_MODE_EN, purrgo/gnss_duty.h). PURRGO_GNSS_TRACKER_PERIOD_S - период
+ * Политика цикла по EN (purrgo/gnss_duty.h). PURRGO_GNSS_TRACKER_PERIOD_S - период
  * между началами включений.
  *   PURRGO_GNSS_DUTY_FIX_TIMEOUT_S   сколько ждать фикс при горячем старте (BBR жив): по логам GNSS_BBR rx-ttff
  *                                    не превышал ~11 с даже при 4-5 спутниках.
@@ -245,25 +222,10 @@
 #define PURRGO_GNSS_TRACKER_EN_PSMCT 1
 #endif
 
-#if (PURRGO_HW_GNSS_RECEIVER == PURRGO_GNSS_RECEIVER_UBX) && (PURRGO_GNSS_TRACKER_MODE != PURRGO_GNSS_TRACKER_MODE_OFF)
+#if PURRGO_HW_GNSS_RECEIVER == PURRGO_GNSS_RECEIVER_UBX
 #define PURRGO_GNSS_TRACKER_ACTIVE 1
-#if PURRGO_GNSS_TRACKER_MODE == PURRGO_GNSS_TRACKER_MODE_EN
-#define PURRGO_GNSS_TRACKER_EN_ACTIVE 1
-#define PURRGO_GNSS_TRACKER_PM_FRAMES (PURRGO_GNSS_TRACKER_EN_PSMCT ? 2 : 1)   /* профиль EN: FULL - один кадр OPERATEMODE, PSMCT - два (как непрерывный профиль CT) */
-/* Срок действия фикса в трекере меняется с паузами и берётся у политики: purrgo_gnss_tracker_fix_timeout_ms(). */
-#else
-#define PURRGO_GNSS_TRACKER_EN_ACTIVE 0
-#define PURRGO_GNSS_TRACKER_PM_FRAMES 2   /* PSMCT: DONOTENTEROFF и OPERATEMODE */
-/*
- * Фикс в трекере моложе этого срока считается действующим: два периода (пропущенный цикл) и запас
- * на поиск спутников после потери сигнала - 30 с.
- */
-#define PURRGO_GNSS_TRACKER_FIX_TIMEOUT_MS \
-    ((2U * (unsigned)PURRGO_GNSS_TRACKER_PERIOD_S + 30U) * 1000U)
-#endif
-#if PURRGO_GNSS_TRACKER_MODE == PURRGO_GNSS_TRACKER_MODE_EN
-/* Профили EN и CT выбираются во время работы (purrgo/gnss_duty.h); PSMCT "трекера" как режим не активен. */
-#define PURRGO_GNSS_TRACKER_PSMCT_ACTIVE 0
+/* Кадры PM в профиле EN: FULL - один кадр OPERATEMODE, PSMCT - два (как непрерывный профиль CT). */
+#define PURRGO_GNSS_TRACKER_PM_FRAMES (PURRGO_GNSS_TRACKER_EN_PSMCT ? 2 : 1)
 #if (PURRGO_GNSS_TRACKER_CT_PERIOD_S < 1) || (PURRGO_GNSS_TRACKER_CT_PERIOD_S > 10)
 #error "PURRGO_GNSS_TRACKER_CT_PERIOD_S must be 1..10 for PSMCT (CFG-RATE-MEAS)"
 #endif
@@ -271,19 +233,11 @@
 #error "PURRGO_GNSS_TRACKER_PERIOD_S must be >= 1"
 #endif
 #else
-#define PURRGO_GNSS_TRACKER_PSMCT_ACTIVE 1
-#if (PURRGO_GNSS_TRACKER_PERIOD_S < 1) || (PURRGO_GNSS_TRACKER_PERIOD_S > 10)
-#error "PURRGO_GNSS_TRACKER_PERIOD_S must be 1..10 for PSMCT (CFG-RATE-MEAS)"
-#endif
-#endif
-#else
 #define PURRGO_GNSS_TRACKER_ACTIVE 0
-#define PURRGO_GNSS_TRACKER_EN_ACTIVE 0
-#define PURRGO_GNSS_TRACKER_PSMCT_ACTIVE 0
 #define PURRGO_GNSS_TRACKER_PM_FRAMES 0
 #endif
 
-/* Приёмнику могут включить любой режим PSM (PSMCT в навигации и в трекере). */
+/* Приёмнику могут включить любой режим PSM (PSMCT в навигации и в профилях трекера). */
 #define PURRGO_GNSS_PSM_ANY ((PURRGO_GNSS_PSM_ACTIVE) || (PURRGO_GNSS_TRACKER_ACTIVE))
 
 /*
@@ -388,7 +342,7 @@
 #define PURRGO_GNSS_UBX_LAYERS_PERSIST ((PURRGO_GNSS_UBX_LAYERS) | 0x02)
 
 /*
- * Цикл по EN (PURRGO_GNSS_TRACKER_MODE_EN): настройка профиля EN пишется в слои RAM и BBR. RAM при EN = Low стирается,
+ * Цикл по EN: настройка профиля EN пишется в слои RAM и BBR. RAM при EN = Low стирается,
  * а BBR и навигационные данные остаются (docs/gnss-retention.md, раздел 4.2): после EN = High модуль сам начинает
  * выдавать NAV-PVT/STATUS и молчит по NMEA, поэтому настройку после каждого включения слать не нужно.
  *   PURRGO_GNSS_TRACKER_EN_BBR      1 - так (по умолчанию); 0 - как раньше: настройка только в RAM и после каждого

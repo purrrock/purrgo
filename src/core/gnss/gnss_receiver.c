@@ -419,18 +419,8 @@ static void send_group(purrgo_gnss_tx_fn tx, const cfg_group_t *g)
 
 void purrgo_gnss_receiver_configure_ubx_profile(purrgo_gnss_tx_fn tx, purrgo_gnss_profile_t profile)
 {
-    /*
-     * Профиль трекера в режиме PSMCT (PURRGO_GNSS_TRACKER_MODE_CT): те же кадры, что в навигации, но решения
-     * реже (PURRGO_GNSS_TRACKER_PERIOD_S); настройка только в RAM.
-     */
-#if PURRGO_GNSS_TRACKER_PSMCT_ACTIVE
-    const bool tracker_ct = (profile == PURRGO_GNSS_PROFILE_TRACKER);
-#else
-    const bool tracker_ct = false;
-#endif
-    (void)tracker_ct;
-    /* Цикл по EN (PURRGO_GNSS_TRACKER_MODE_EN): короткое включение (EN) или непрерывный PSMCT (CT). */
-#if PURRGO_GNSS_TRACKER_EN_ACTIVE
+    /* Цикл по EN (трекер): короткое включение (EN) или непрерывный PSMCT (CT). */
+#if PURRGO_GNSS_TRACKER_ACTIVE
     const bool prof_en = (profile == PURRGO_GNSS_PROFILE_TRACKER_EN);
     const bool prof_ct = (profile == PURRGO_GNSS_PROFILE_TRACKER_CT);
 #else
@@ -441,17 +431,12 @@ void purrgo_gnss_receiver_configure_ubx_profile(purrgo_gnss_tx_fn tx, purrgo_gns
     (void)prof_ct;
     uint32_t rate_ms = (uint32_t)PURRGO_GNSS_UPDATE_PERIOD_MS;
 
-#if PURRGO_GNSS_TRACKER_EN_ACTIVE
+#if PURRGO_GNSS_TRACKER_ACTIVE
     if (prof_ct) {
         rate_ms = (uint32_t)PURRGO_GNSS_TRACKER_CT_PERIOD_S * 1000U;
     }
 #endif
 
-#if PURRGO_GNSS_TRACKER_PSMCT_ACTIVE
-    if (tracker_ct) {
-        rate_ms = (uint32_t)PURRGO_GNSS_TRACKER_PERIOD_S * 1000U;
-    }
-#endif
     const purrgo_ubx_cfg_item_t items[] = {
         { UBX_KEY_RATE_MEAS,        rate_ms },
         { UBX_KEY_RATE_NAV,         1U },
@@ -475,7 +460,7 @@ void purrgo_gnss_receiver_configure_ubx_profile(purrgo_gnss_tx_fn tx, purrgo_gns
      * после EN = Low модуль включался уже настроенным и настройку не нужно было слать заново. PM-ключи остаются
      * только в RAM (PSMCT в BBR приёмник отклоняет, а после EN = Low RAM пуста и режим - полная мощность).
      */
-#if PURRGO_GNSS_TRACKER_EN_ACTIVE && PURRGO_GNSS_TRACKER_EN_BBR
+#if PURRGO_GNSS_TRACKER_ACTIVE && PURRGO_GNSS_TRACKER_EN_BBR
     const bool persist_en = prof_en;
 #else
     const bool persist_en = false;
@@ -618,15 +603,15 @@ void purrgo_gnss_receiver_configure_ubx_profile(purrgo_gnss_tx_fn tx, purrgo_gns
      */
     {
         /*
-         * Циклическое слежение (PSMCT): в навигации при PURRGO_GNSS_PSM, в профиле трекера - в режиме
-         * PURRGO_GNSS_TRACKER_MODE_CT. DONOTENTEROFF = 1: при потере фикса поиск продолжается, а поток данных
+         * Циклическое слежение (PSMCT): в навигации при PURRGO_GNSS_PSM, в профилях трекера EN (при
+         * PURRGO_GNSS_TRACKER_EN_PSMCT) и CT. DONOTENTEROFF = 1: при потере фикса поиск продолжается, а поток данных
          * не пропадает, приёмник не уходит в "off", настройка в слое RAM не стирается. Период решений PSMCT
          * задаёт CFG-RATE-MEAS из базового кадра.
          */
 #if PURRGO_GNSS_PSM_ACTIVE
         const bool psmct = !prof_en || PURRGO_GNSS_TRACKER_EN_PSMCT;   /* EN: на секунды; FULL или PSMCT (PURRGO_GNSS_TRACKER_EN_PSMCT) */
 #else
-        const bool psmct = tracker_ct || prof_ct || (prof_en && PURRGO_GNSS_TRACKER_EN_PSMCT);
+        const bool psmct = prof_ct || (prof_en && PURRGO_GNSS_TRACKER_EN_PSMCT);
 #endif
         if (psmct) {
             static const purrgo_ubx_cfg_item_t psm_no_off = { UBX_KEY_PM_DONOTENTEROFF, 1U };

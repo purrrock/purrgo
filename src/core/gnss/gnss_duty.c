@@ -404,7 +404,7 @@ uint32_t purrgo_gnss_duty_fix_timeout_ms(const purrgo_gnss_duty_t *d)
 /* Трекер платформы                                                                                              */
 /* ------------------------------------------------------------------------------------------------------------- */
 
-#if PURRGO_GNSS_TRACKER_EN_ACTIVE
+#if PURRGO_GNSS_TRACKER_ACTIVE
 
 static purrgo_gnss_duty_t s_tracker;
 static bool s_tracker_active;
@@ -471,7 +471,7 @@ bool purrgo_gnss_tracker_active(void)
     return s_tracker_active;
 }
 
-#else /* !PURRGO_GNSS_TRACKER_EN_ACTIVE */
+#else /* !PURRGO_GNSS_TRACKER_ACTIVE */
 
 void purrgo_gnss_tracker_start(uint32_t now_ms, const purrgo_gnss_duty_input_t *in, bool recent_fix)
 {
@@ -506,4 +506,4 @@ bool purrgo_gnss_tracker_active(void)
     return false;
 }
 
-#endif /* PURRGO_GNSS_TRACKER_EN_ACTIVE */
+#endif /* PURRGO_GNSS_TRACKER_ACTIVE */

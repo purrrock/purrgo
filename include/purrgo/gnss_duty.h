@@ -2,7 +2,7 @@
 #define PURRGO_GNSS_DUTY_H
 
 /*
- * Цикл питания GNSS-приёмника в трекере (PURRGO_GNSS_TRACKER_MODE_EN).
+ * Цикл питания GNSS-приёмника в трекере.
  *
  * Конечный автомат без привязки к железу: он решает, когда включить приёмник (EN = High), когда принять фикс и
  * выключить (EN = Low), как долго ждать и как растят паузы при отсутствии сигнала. Действия выполняют функции из
@@ -132,8 +132,8 @@ uint32_t purrgo_gnss_duty_wait_ms(const purrgo_gnss_duty_t *d, uint32_t now_ms);
 uint32_t purrgo_gnss_duty_fix_timeout_ms(const purrgo_gnss_duty_t *d);
 
 /*
- * Трекер платформы (один экземпляр, ops - purrgo_gnss_power_on/off и профили). Вне PURRGO_GNSS_TRACKER_MODE_EN
- * функции ничего не делают.
+ * Трекер платформы (один экземпляр, ops - purrgo_gnss_power_on/off и профили). Без приёмника UBX
+ * (PURRGO_GNSS_TRACKER_ACTIVE = 0) функции ничего не делают.
  */
 void purrgo_gnss_tracker_start(uint32_t now_ms, const purrgo_gnss_duty_input_t *in, bool recent_fix);
 void purrgo_gnss_tracker_stop(void);                    /* выход: приёмник перезапускается с профилем навигации */
