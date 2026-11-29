@@ -99,10 +99,8 @@
 /* Кадры настройки PSM уходят только приёмнику UBX. */
 #if (PURRGO_HW_GNSS_RECEIVER == PURRGO_GNSS_RECEIVER_UBX) && (PURRGO_GNSS_PSM != PURRGO_GNSS_PSM_OFF)
 #define PURRGO_GNSS_PSM_ACTIVE 1
-#define PURRGO_GNSS_PSM_FRAMES 2   /* DONOTENTEROFF и OPERATEMODE */
 #else
 #define PURRGO_GNSS_PSM_ACTIVE 0
-#define PURRGO_GNSS_PSM_FRAMES 0
 #endif
 
 /* PSMCT работает с периодом решений 500 мс, 1 с или 2..10 с с шагом 1 с (CFG-RATE-MEAS). */
@@ -523,8 +521,6 @@
 #define PURRGO_GNSS_NMEA_OFF 0
 #define PURRGO_GNSS_NMEA_OFF_FRAMES 0
 #endif
-/* UBX-NAV-DOP (HDOP/VDOP) включается кадром настройки вместе с остальными сообщениями UBX. */
-#define PURRGO_GNSS_DOP_FRAMES (PURRGO_GNSS_UBX)
 
 /*
  * Сигнал 1PPS (TIMEPULSE) модуля, только при PURRGO_GNSS_UBX = 1. Прошивка 1PPS не использует (вывод
@@ -863,22 +859,6 @@
 #ifndef PURRGO_HW_DISPLAY_BPP
 #define PURRGO_HW_DISPLAY_BPP 2
 #endif
-
-/*
- * --------------------------------------------------------------------------
- * Display orientation
- * --------------------------------------------------------------------------
- */
-
-#define PURRGO_DISPLAY_ORIENTATION_0    0
-#define PURRGO_DISPLAY_ORIENTATION_90   1
-#define PURRGO_DISPLAY_ORIENTATION_180  2
-#define PURRGO_DISPLAY_ORIENTATION_270  3
-
-#ifndef PURRGO_HW_DISPLAY_ORIENTATION
-#define PURRGO_HW_DISPLAY_ORIENTATION PURRGO_DISPLAY_ORIENTATION_0
-#endif
-
 
 /*
  * --------------------------------------------------------------------------

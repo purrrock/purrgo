@@ -89,8 +89,6 @@
  */
 #define PURRGO_MAP_MAX_TREE_DEPTH   8u
 
-/* Поле названия в записи .db (раздел 10): 100 байт, PurrGO-256, добито нулями. */
-#define PURRGO_MAP_NAME_FIELD_SIZE  100u
 /* Подпись на карте (раздел 10.6.1): до 22 символов, длиннее - 20 символов и "..". */
 #define PURRGO_MAP_LABEL_MAX        22u
 #define PURRGO_MAP_LABEL_CUT        20u

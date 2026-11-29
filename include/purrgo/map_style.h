@@ -18,8 +18,7 @@
 #define PURRGO_FEATURE_POI_LAST       191u
 #define PURRGO_FEATURE_UI_FIRST       192u   /* иконки интерфейса, в картах не хранятся */
 #define PURRGO_FEATURE_UI_LAST        223u
-#define PURRGO_FEATURE_RESERVED_FIRST 224u
-#define PURRGO_FEATURE_RESERVED_LAST  255u
+/* 224..255 - резерв, макросов не имеет */
 
 /*
  * PurrGO feature codes.
