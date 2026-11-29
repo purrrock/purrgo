@@ -1,6 +1,6 @@
 # UBX-расширения GNSS (u-blox M10, SPG 5.10 / 5.30)
 
-Переключатель сборки: `PURRGO_GNSS_UBX` в `include/purrgo/hardware_config.h`
+Переключатель сборки: `PURRGO_GNSS_UBX` в `include/purrgo/gnss_hw_config.h`
 (`-DPURRGO_GNSS_UBX=0` - только NMEA, `1` - с UBX; по умолчанию 1 для приёмника UBX).
 Модуль G10A-F30 - u-blox M10 (UBX-M10050-KB, L1). Установленный экземпляр сообщает
 `ROM SPG 5.10`, протокол 34.10 (документ в `docs/datasheets/GNSS_modules/U-blox M10`);
@@ -210,7 +210,7 @@ VALSET целиком или отклоняет целиком, поэтому N
 ## Диагностика в логе
 
 По умолчанию периодические строки и опрос версии выключены (`PURRGO_GNSS_LOG_PERIODIC` = 0,
-`PURRGO_GNSS_POLL_VERSION` = 0), чтобы не забивать лог; включаются через `#define` в `hardware_config.h`
+`PURRGO_GNSS_POLL_VERSION` = 0), чтобы не забивать лог; включаются через `#define` в `gnss_hw_config.h`
 или `-D`.
 
 - `GNSS: u-blox SW ... HW ...`, `FWVER`, `PROTVER` - ответ на опрос MON-VER (`PURRGO_GNSS_POLL_VERSION` = 1).

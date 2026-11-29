@@ -417,245 +417,273 @@ static void send_group(purrgo_gnss_tx_fn tx, const cfg_group_t *g)
     tx(frame, len);
 }
 
-void purrgo_gnss_receiver_configure_ubx_profile(purrgo_gnss_tx_fn tx, purrgo_gnss_profile_t profile)
-{
-    /* Цикл по EN (трекер): короткое включение (EN) или непрерывный PSMCT (CT). */
-#if PURRGO_GNSS_TRACKER_ACTIVE
-    const bool prof_en = (profile == PURRGO_GNSS_PROFILE_TRACKER_EN);
-    const bool prof_ct = (profile == PURRGO_GNSS_PROFILE_TRACKER_CT);
-#else
-    const bool prof_en = false;
-    const bool prof_ct = false;
-#endif
-    (void)prof_en;
-    (void)prof_ct;
-    uint32_t rate_ms = (uint32_t)PURRGO_GNSS_UPDATE_PERIOD_MS;
-
-#if PURRGO_GNSS_TRACKER_ACTIVE
-    if (prof_ct) {
-        rate_ms = (uint32_t)PURRGO_GNSS_TRACKER_CT_PERIOD_S * 1000U;
-    }
-#endif
-
-    const purrgo_ubx_cfg_item_t items[] = {
-        { UBX_KEY_RATE_MEAS,        rate_ms },
-        { UBX_KEY_RATE_NAV,         1U },
-        { UBX_KEY_MSGOUT_GGA_UART1, 1U },
-        { UBX_KEY_MSGOUT_RMC_UART1, 1U },
-        { UBX_KEY_MSGOUT_GSA_UART1, 1U },
-        { UBX_KEY_MSGOUT_GLL_UART1, 0U },
-        { UBX_KEY_MSGOUT_GSV_UART1, 0U },
-        { UBX_KEY_MSGOUT_VTG_UART1, 0U },
-    };
+/*
+ * План настройки: группы VALSET в порядке отправки и параметры профиля. Наборы ключей, на которые
+ * указывают группы (base, signals), лежат в самом плане, поэтому он должен жить до отправки.
+ * Выбор между вариантами сборки делается обычным if по константам из hardware_config.h (а не #if):
+ * компилятор отбрасывает мёртвые ветки, а все варианты проходят проверку типов при любой сборке.
+ */
+typedef struct {
     cfg_group_t groups[CFG_MAX_GROUPS];
-    size_t n = 0U;
+    size_t n;
+    uint8_t layers;       /* слой всех групп, кроме PM */
+    uint8_t pm_layers;    /* слой PM-ключей */
+    bool prof_en;         /* профиль EN трекера: короткое включение по EN */
+    bool prof_ct;         /* профиль CT трекера: непрерывный PSMCT */
+    purrgo_ubx_cfg_item_t base[8];      /* частота решений и набор NMEA */
+    purrgo_ubx_cfg_item_t signals[6];   /* набор систем */
+} cfg_plan_t;
 
-    if (tx == NULL) {
-        return;
-    }
+static void plan_init(cfg_plan_t *p, purrgo_gnss_profile_t profile)
+{
+    memset(p, 0, sizeof *p);
+    /* Цикл по EN (трекер): короткое включение (EN) или непрерывный PSMCT (CT). */
+    p->prof_en = PURRGO_GNSS_TRACKER_ACTIVE && (profile == PURRGO_GNSS_PROFILE_TRACKER_EN);
+    p->prof_ct = PURRGO_GNSS_TRACKER_ACTIVE && (profile == PURRGO_GNSS_PROFILE_TRACKER_CT);
 
-    (void)profile;
     /*
      * Профиль EN (PURRGO_GNSS_TRACKER_EN_BBR): набор систем, вывод сообщений, NMEA и прочее - в RAM и BBR, чтобы
      * после EN = Low модуль включался уже настроенным и настройку не нужно было слать заново. PM-ключи остаются
      * только в RAM (PSMCT в BBR приёмник отклоняет, а после EN = Low RAM пуста и режим - полная мощность).
+     * Профиль навигации и CT - слой PURRGO_GNSS_UBX_LAYERS (RAM), профиль EN - ещё и BBR.
      */
-#if PURRGO_GNSS_TRACKER_ACTIVE && PURRGO_GNSS_TRACKER_EN_BBR
-    const bool persist_en = prof_en;
-#else
-    const bool persist_en = false;
-#endif
-    (void)persist_en;
-    /* Профиль навигации и CT - слой PURRGO_GNSS_UBX_LAYERS (RAM), профиль EN - ещё и BBR. */
-    const uint8_t layers = persist_en ? (uint8_t)PURRGO_GNSS_UBX_LAYERS_PERSIST
-                                      : (uint8_t)PURRGO_GNSS_UBX_LAYERS;
-#if PURRGO_GNSS_PSM_ANY
+    const bool persist_en = p->prof_en && PURRGO_GNSS_TRACKER_EN_BBR;
+
+    p->layers = persist_en ? (uint8_t)PURRGO_GNSS_UBX_LAYERS_PERSIST : (uint8_t)PURRGO_GNSS_UBX_LAYERS;
     /*
      * PM-ключи - только основной слой (PURRGO_GNSS_UBX_LAYERS), в BBR они не пишутся ни в одном профиле. На железе
      * PSMCT в BBR приёмник отклонил (NAK на OPERATEMODE = 2), а в RAM принимает.
      */
-    const uint8_t pm_layers = (uint8_t)PURRGO_GNSS_UBX_LAYERS;
-#endif
+    p->pm_layers = (uint8_t)PURRGO_GNSS_UBX_LAYERS;
+}
 
-    /* 1. Частота решений и набор NMEA (как и без UBX-расширений). */
-    add_group(groups, &n, "NMEA/rate", items, sizeof items / sizeof items[0], layers);
+/* 1. Частота решений и набор NMEA (как и без UBX-расширений). */
+static void plan_add_base(cfg_plan_t *p)
+{
+    uint32_t rate_ms = (uint32_t)PURRGO_GNSS_UPDATE_PERIOD_MS;
+    size_t k = 0U;
 
-#if PURRGO_GNSS_SIGNAL_FRAME
-    /*
-     * Набор систем: отдельной командой, сразу за базовой. Приёмник перезапускает ГНСС
-     * после смены набора, поэтому делаем это в начале настройки. В режиме
-     * энергосбережения SBAS не принимается (manual рекомендует его выключить), а BeiDou
-     * B1C не поддержан: оба выключаются. При PURRGO_GNSS_SIG_GPS_GAL_BDS вместо GLONASS и
-     * B1C включается B1I (см. hardware_config.h).
-     */
-    static const purrgo_ubx_cfg_item_t signals[] = {
-#if PURRGO_GNSS_SIG_OFF_SBAS
-        { UBX_KEY_SIGNAL_SBAS_ENA, 0U },
-#endif
-#if PURRGO_GNSS_SIG_OFF_GLO
-        { UBX_KEY_SIGNAL_GLO_ENA, 0U },
-#endif
-#if PURRGO_GNSS_SIG_OFF_BDS
-        { UBX_KEY_SIGNAL_BDS_ENA, 0U },
-#endif
-#if PURRGO_GNSS_SIG_BDS_B1I
+    if (p->prof_ct) {
+        rate_ms = (uint32_t)PURRGO_GNSS_TRACKER_CT_PERIOD_S * 1000U;
+    }
+    p->base[k++] = (purrgo_ubx_cfg_item_t){ UBX_KEY_RATE_MEAS,        rate_ms };
+    p->base[k++] = (purrgo_ubx_cfg_item_t){ UBX_KEY_RATE_NAV,         1U };
+    p->base[k++] = (purrgo_ubx_cfg_item_t){ UBX_KEY_MSGOUT_GGA_UART1, 1U };
+    p->base[k++] = (purrgo_ubx_cfg_item_t){ UBX_KEY_MSGOUT_RMC_UART1, 1U };
+    p->base[k++] = (purrgo_ubx_cfg_item_t){ UBX_KEY_MSGOUT_GSA_UART1, 1U };
+    p->base[k++] = (purrgo_ubx_cfg_item_t){ UBX_KEY_MSGOUT_GLL_UART1, 0U };
+    p->base[k++] = (purrgo_ubx_cfg_item_t){ UBX_KEY_MSGOUT_GSV_UART1, 0U };
+    p->base[k++] = (purrgo_ubx_cfg_item_t){ UBX_KEY_MSGOUT_VTG_UART1, 0U };
+    add_group(p->groups, &p->n, "NMEA/rate", p->base, k, p->layers);
+}
+
+/*
+ * Набор систем: отдельной командой, сразу за базовой. Приёмник перезапускает ГНСС
+ * после смены набора, поэтому делаем это в начале настройки. В режиме
+ * энергосбережения SBAS не принимается (manual рекомендует его выключить), а BeiDou
+ * B1C не поддержан: оба выключаются. При PURRGO_GNSS_SIG_GPS_GAL_BDS вместо GLONASS и
+ * B1C включается B1I (см. gnss_hw_config.h).
+ */
+static void plan_add_signals(cfg_plan_t *p)
+{
+    size_t k = 0U;
+
+    if (PURRGO_GNSS_SIG_OFF_SBAS) {
+        p->signals[k++] = (purrgo_ubx_cfg_item_t){ UBX_KEY_SIGNAL_SBAS_ENA, 0U };
+    }
+    if (PURRGO_GNSS_SIG_OFF_GLO) {
+        p->signals[k++] = (purrgo_ubx_cfg_item_t){ UBX_KEY_SIGNAL_GLO_ENA, 0U };
+    }
+    if (PURRGO_GNSS_SIG_OFF_BDS) {
+        p->signals[k++] = (purrgo_ubx_cfg_item_t){ UBX_KEY_SIGNAL_BDS_ENA, 0U };
+    }
+    if (PURRGO_GNSS_SIG_BDS_B1I) {
         /* B1I несовместим с B1C и GLONASS L1OF: сначала выключения (GLONASS выше), затем включения. */
-        { UBX_KEY_SIGNAL_BDS_B1C_ENA, 0U },
-        { UBX_KEY_SIGNAL_BDS_B1_ENA,  1U },
-        { UBX_KEY_SIGNAL_BDS_ENA,     1U },
-#endif
-    };
-    add_group(groups, &n, "Signals", signals, sizeof signals / sizeof signals[0], layers);
-#endif
+        p->signals[k++] = (purrgo_ubx_cfg_item_t){ UBX_KEY_SIGNAL_BDS_B1C_ENA, 0U };
+        p->signals[k++] = (purrgo_ubx_cfg_item_t){ UBX_KEY_SIGNAL_BDS_B1_ENA,  1U };
+        p->signals[k++] = (purrgo_ubx_cfg_item_t){ UBX_KEY_SIGNAL_BDS_ENA,     1U };
+    }
+    add_group(p->groups, &p->n, "Signals", p->signals, k, p->layers);
+}
 
-#if PURRGO_GNSS_UBX
-    /*
-     * 2. Бинарные сообщения раз в эпоху (1 Гц при PURRGO_GNSS_UPDATE_PERIOD_MS = 1000).
-     * Каждое - отдельным VALSET: если прошивка не знает ключа (SEC-SIG нет в SPG 5.10),
-     * NAK получает только он, а NAV-PVT, NAV-ODO и MON-RF остаются включёнными.
-     */
-    static const purrgo_ubx_cfg_item_t msg_pvt = { UBX_KEY_MSGOUT_PVT_UART1,    1U };
-    static const purrgo_ubx_cfg_item_t msg_odo = { UBX_KEY_MSGOUT_ODO_UART1,    1U };
-    static const purrgo_ubx_cfg_item_t msg_rf  = { UBX_KEY_MSGOUT_MON_RF_UART1, 1U };
+/*
+ * 2. Бинарные сообщения раз в эпоху (1 Гц при PURRGO_GNSS_UPDATE_PERIOD_MS = 1000).
+ * Каждое - отдельным VALSET: если прошивка не знает ключа (SEC-SIG нет в SPG 5.10),
+ * NAK получает только он, а NAV-PVT, NAV-ODO и MON-RF остаются включёнными.
+ */
+static void plan_add_ubx_messages(cfg_plan_t *p)
+{
+    static const purrgo_ubx_cfg_item_t msg_pvt    = { UBX_KEY_MSGOUT_PVT_UART1,     1U };
+    static const purrgo_ubx_cfg_item_t msg_odo    = { UBX_KEY_MSGOUT_ODO_UART1,     1U };
+    static const purrgo_ubx_cfg_item_t msg_rf     = { UBX_KEY_MSGOUT_MON_RF_UART1,  1U };
     /* HDOP/VDOP/PDOP: без NMEA (GGA/GSA) их источник - UBX-NAV-DOP. */
-    static const purrgo_ubx_cfg_item_t msg_dop = { UBX_KEY_MSGOUT_DOP_UART1,    1U };
-#if PURRGO_GNSS_NAV_STATUS
-    static const purrgo_ubx_cfg_item_t msg_status = { UBX_KEY_MSGOUT_STATUS_UART1, 1U };
-#endif
-#if PURRGO_GNSS_NAV_SAT
-    static const purrgo_ubx_cfg_item_t msg_sat = { UBX_KEY_MSGOUT_SAT_UART1, 1U };
-#endif
-#if PURRGO_GNSS_ITFM
-    static const purrgo_ubx_cfg_item_t itfm = { UBX_KEY_ITFM_ENABLE, 1U };
-#endif
-    /* 3. Одометр: без USE_ODO UBX-NAV-ODO отдаёт нули. */
+    static const purrgo_ubx_cfg_item_t msg_dop    = { UBX_KEY_MSGOUT_DOP_UART1,     1U };
+    static const purrgo_ubx_cfg_item_t msg_sig    = { UBX_KEY_MSGOUT_SEC_SIG_UART1, 1U };
+    static const purrgo_ubx_cfg_item_t msg_status = { UBX_KEY_MSGOUT_STATUS_UART1,  1U };
+    static const purrgo_ubx_cfg_item_t msg_sat    = { UBX_KEY_MSGOUT_SAT_UART1,     1U };
+    static const purrgo_ubx_cfg_item_t itfm       = { UBX_KEY_ITFM_ENABLE,          1U };
+
+    add_group(p->groups, &p->n, "NAV-PVT", &msg_pvt, 1U, p->layers);
+    add_group(p->groups, &p->n, "NAV-ODO", &msg_odo, 1U, p->layers);
+    add_group(p->groups, &p->n, "MON-RF", &msg_rf, 1U, p->layers);
+    add_group(p->groups, &p->n, "NAV-DOP", &msg_dop, 1U, p->layers);
+    if (PURRGO_GNSS_SEC_SIG) {
+        add_group(p->groups, &p->n, "SEC-SIG", &msg_sig, 1U, p->layers);
+    }
+    /* Замена SEC-SIG и контроля антенны в SPG 5.10 (см. gnss_hw_config.h). */
+    if (PURRGO_GNSS_NAV_STATUS) {
+        add_group(p->groups, &p->n, "NAV-STATUS", &msg_status, 1U, p->layers);
+    }
+    /* Список спутников трекеру не нужен: меньше обмена за короткое включение. */
+    if (PURRGO_GNSS_NAV_SAT && !p->prof_en && !p->prof_ct) {
+        add_group(p->groups, &p->n, "NAV-SAT", &msg_sat, 1U, p->layers);
+    }
+    if (PURRGO_GNSS_ITFM) {
+        add_group(p->groups, &p->n, "ITFM", &itfm, 1U, p->layers);
+    }
+}
+
+/* 3. Одометр (без USE_ODO UBX-NAV-ODO отдаёт нули) и 4. модель динамики (модуль может отклонить значение). */
+static void plan_add_odo_dyn(cfg_plan_t *p)
+{
     static const purrgo_ubx_cfg_item_t odo[] = {
         { UBX_KEY_ODO_USE_ODO, 1U },
         { UBX_KEY_ODO_PROFILE, (uint32_t)PURRGO_GNSS_ODO_PROFILE },
     };
-    /* 4. Модель динамики (модуль может отклонить неподдерживаемое значение). */
     static const purrgo_ubx_cfg_item_t dyn[] = {
         { UBX_KEY_NAVSPG_DYNMODEL, (uint32_t)PURRGO_GNSS_DYNMODEL },
     };
 
-    add_group(groups, &n, "NAV-PVT", &msg_pvt, 1U, layers);
-    add_group(groups, &n, "NAV-ODO", &msg_odo, 1U, layers);
-    add_group(groups, &n, "MON-RF", &msg_rf, 1U, layers);
-    add_group(groups, &n, "NAV-DOP", &msg_dop, 1U, layers);
-#if PURRGO_GNSS_SEC_SIG
-    static const purrgo_ubx_cfg_item_t msg_sig = { UBX_KEY_MSGOUT_SEC_SIG_UART1, 1U };
-    add_group(groups, &n, "SEC-SIG", &msg_sig, 1U, layers);
-#endif
-    /* Замена SEC-SIG и контроля антенны в SPG 5.10 (см. hardware_config.h). */
-#if PURRGO_GNSS_NAV_STATUS
-    add_group(groups, &n, "NAV-STATUS", &msg_status, 1U, layers);
-#endif
-#if PURRGO_GNSS_NAV_SAT
-    if (!prof_en && !prof_ct) {   /* список спутников трекеру не нужен: меньше обмена за короткое включение */
-        add_group(groups, &n, "NAV-SAT", &msg_sat, 1U, layers);
-    }
-#endif
-#if PURRGO_GNSS_ITFM
-    add_group(groups, &n, "ITFM", &itfm, 1U, layers);
-#endif
-    add_group(groups, &n, "ODO enable/profile", odo, sizeof odo / sizeof odo[0], layers);
-    add_group(groups, &n, "DYNMODEL", dyn, sizeof dyn / sizeof dyn[0], layers);
-#if PURRGO_GNSS_TIMEPULSE == PURRGO_GNSS_TIMEPULSE_QUIET
-    /*
-     * 4a. Таймпульс (1PPS) остаётся включённым, но без импульсов (длина 0 и до, и после захвата
-     * времени): прошивка 1PPS не использует, а светодиод PPS модуля тратит ток. Выключение через
-     * TP1_ENA = 0 светодиод не гасит (вывод отпускается). Отдельный кадр: при NAK остальная
-     * настройка не страдает.
-     */
+    add_group(p->groups, &p->n, "ODO enable/profile", odo, sizeof odo / sizeof odo[0], p->layers);
+    add_group(p->groups, &p->n, "DYNMODEL", dyn, sizeof dyn / sizeof dyn[0], p->layers);
+}
+
+/*
+ * 4a. Таймпульс (1PPS). QUIET: остаётся включённым, но без импульсов (длина 0 и до, и после захвата
+ * времени): прошивка 1PPS не использует, а светодиод PPS модуля тратит ток. Выключение через
+ * TP1_ENA = 0 светодиод не гасит (вывод отпускается). Отдельный кадр: при NAK остальная
+ * настройка не страдает.
+ */
+static void plan_add_timepulse(cfg_plan_t *p)
+{
     static const purrgo_ubx_cfg_item_t tp_quiet[] = {
         { UBX_KEY_TP_TP1_ENA,      1U },
         { UBX_KEY_TP_LEN_TP1,      0U },
         { UBX_KEY_TP_LEN_LOCK_TP1, 0U },
     };
-
-    add_group(groups, &n, "TIMEPULSE quiet", tp_quiet, sizeof tp_quiet / sizeof tp_quiet[0], layers);
-#elif PURRGO_GNSS_TIMEPULSE == PURRGO_GNSS_TIMEPULSE_DISABLED
-    /* 4a. Таймпульс выключен (CFG-TP-TP1_ENA = 0). */
     static const purrgo_ubx_cfg_item_t tp_off = { UBX_KEY_TP_TP1_ENA, 0U };
 
-    add_group(groups, &n, "TIMEPULSE off", &tp_off, 1U, layers);
-#endif
-#endif
+    if (PURRGO_GNSS_TIMEPULSE == PURRGO_GNSS_TIMEPULSE_QUIET) {
+        add_group(p->groups, &p->n, "TIMEPULSE quiet", tp_quiet, sizeof tp_quiet / sizeof tp_quiet[0], p->layers);
+    } else if (PURRGO_GNSS_TIMEPULSE == PURRGO_GNSS_TIMEPULSE_DISABLED) {
+        add_group(p->groups, &p->n, "TIMEPULSE off", &tp_off, 1U, p->layers);
+    }
+}
 
-#if PURRGO_GNSS_NMEA_OFF
-    /*
-     * 5. NMEA выключается ПОСЛЕ определения скорости UART (gnss_link искал модуль по NMEA заводской
-     * настройки) и после остальной настройки, до PSM (его кадры идут самыми последними). Отдельным
-     * VALSET: ответ ACK/NAK приходит в UBX и при выключенном NMEA. При NAK останется сокращённый
-     * NMEA (GGA, RMC, GSA из базового кадра) - ядро продолжит работать по запасному пути.
-     * Повторная настройка (повтор через gnss_link) идемпотентна.
-     */
+/*
+ * 5. NMEA выключается ПОСЛЕ определения скорости UART (gnss_link искал модуль по NMEA заводской
+ * настройки) и после остальной настройки, до PSM (его кадры идут самыми последними). Отдельным
+ * VALSET: ответ ACK/NAK приходит в UBX и при выключенном NMEA. При NAK останется сокращённый
+ * NMEA (GGA, RMC, GSA из базового кадра) - ядро продолжит работать по запасному пути.
+ * Повторная настройка (повтор через gnss_link) идемпотентна.
+ */
+static void plan_add_nmea_off(cfg_plan_t *p)
+{
     static const purrgo_ubx_cfg_item_t nmea_off = { UBX_KEY_UART1OUTPROT_NMEA, 0U };
 
-    add_group(groups, &n, "NMEA off", &nmea_off, 1U, layers);
-#endif
+    add_group(p->groups, &p->n, "NMEA off", &nmea_off, 1U, p->layers);
+}
 
-#if PURRGO_GNSS_PSM_ANY
-    /*
-     * 6. Режим энергосбережения - после всей остальной настройки, чтобы смена режима не мешала ей.
-     * OPERATEMODE - последним ключом. Все кадры - отдельные VALSET: отказ оставит приёмник в
-     * прежнем режиме, остальная настройка не пострадает.
-     */
-    {
-        /*
-         * Циклическое слежение (PSMCT): в навигации при PURRGO_GNSS_PSM, в профилях трекера EN (при
-         * PURRGO_GNSS_TRACKER_EN_PSMCT) и CT. DONOTENTEROFF = 1: при потере фикса поиск продолжается, а поток данных
-         * не пропадает, приёмник не уходит в "off", настройка в слое RAM не стирается. Период решений PSMCT
-         * задаёт CFG-RATE-MEAS из базового кадра.
-         */
-#if PURRGO_GNSS_PSM_ACTIVE
-        const bool psmct = !prof_en || PURRGO_GNSS_TRACKER_EN_PSMCT;   /* EN: на секунды; FULL или PSMCT (PURRGO_GNSS_TRACKER_EN_PSMCT) */
-#else
-        const bool psmct = prof_ct || (prof_en && PURRGO_GNSS_TRACKER_EN_PSMCT);
-#endif
-        if (psmct) {
-            static const purrgo_ubx_cfg_item_t psm_no_off = { UBX_KEY_PM_DONOTENTEROFF, 1U };
-            static const purrgo_ubx_cfg_item_t psm_mode   = { UBX_KEY_PM_OPERATEMODE, UBX_PM_MODE_PSMCT };
+/*
+ * 6. Режим энергосбережения - после всей остальной настройки, чтобы смена режима не мешала ей.
+ * OPERATEMODE - последним ключом. Все кадры - отдельные VALSET: отказ оставит приёмник в
+ * прежнем режиме, остальная настройка не пострадает.
+ *
+ * Циклическое слежение (PSMCT): в навигации при PURRGO_GNSS_PSM, в профилях трекера EN (при
+ * PURRGO_GNSS_TRACKER_EN_PSMCT) и CT. DONOTENTEROFF = 1: при потере фикса поиск продолжается, а поток данных
+ * не пропадает, приёмник не уходит в "off", настройка в слое RAM не стирается. Период решений PSMCT
+ * задаёт CFG-RATE-MEAS из базового кадра.
+ */
+static void plan_add_power(cfg_plan_t *p)
+{
+    static const purrgo_ubx_cfg_item_t psm_no_off = { UBX_KEY_PM_DONOTENTEROFF, 1U };
+    static const purrgo_ubx_cfg_item_t psm_mode   = { UBX_KEY_PM_OPERATEMODE, UBX_PM_MODE_PSMCT };
+    static const purrgo_ubx_cfg_item_t psm_full   = { UBX_KEY_PM_OPERATEMODE, UBX_PM_MODE_FULL };
+    /* EN: на секунды; FULL или PSMCT (PURRGO_GNSS_TRACKER_EN_PSMCT). */
+    const bool psmct = PURRGO_GNSS_PSM_ACTIVE ? (!p->prof_en || PURRGO_GNSS_TRACKER_EN_PSMCT)
+                                              : (p->prof_ct || (p->prof_en && PURRGO_GNSS_TRACKER_EN_PSMCT));
 
-            add_group(groups, &n, "PSM no-off", &psm_no_off, 1U, pm_layers);
-            add_group(groups, &n, "PSM mode", &psm_mode, 1U, pm_layers);
-        } else {
-            /* PSMCT в навигации выключен, но в трекере режим энергосбережения возможен: возврат к полной мощности. */
-            static const purrgo_ubx_cfg_item_t psm_full = { UBX_KEY_PM_OPERATEMODE, UBX_PM_MODE_FULL };
-
-            add_group(groups, &n, "PSM mode", &psm_full, 1U, pm_layers);
-        }
+    if (psmct) {
+        add_group(p->groups, &p->n, "PSM no-off", &psm_no_off, 1U, p->pm_layers);
+        add_group(p->groups, &p->n, "PSM mode", &psm_mode, 1U, p->pm_layers);
+    } else {
+        /* PSMCT в навигации выключен, но в трекере режим энергосбережения возможен: возврат к полной мощности. */
+        add_group(p->groups, &p->n, "PSM mode", &psm_full, 1U, p->pm_layers);
     }
-#endif
+}
 
-#if PURRGO_GNSS_UBX
-    /*
-     * Имена групп в порядке отправки: ответы ACK/NAK на VALSET приходят по порядку, и
-     * gnss_ubx.c по ним пишет в лог, какая именно группа отклонена. Вызывать до первой
-     * отправки: ответ на первый кадр может прийти сразу.
-     */
+/*
+ * Имена групп в порядке отправки: ответы ACK/NAK на VALSET приходят по порядку, и
+ * gnss_ubx.c по ним пишет в лог, какая именно группа отклонена. Вызывать до первой
+ * отправки: ответ на первый кадр может прийти сразу.
+ */
+static void plan_send(const cfg_plan_t *p, purrgo_gnss_tx_fn tx)
+{
     static const char *group_names[CFG_MAX_GROUPS];
 
-    for (size_t i = 0U; i < n; i++) {
-        group_names[i] = groups[i].name;
+    if (PURRGO_GNSS_UBX) {
+        for (size_t i = 0U; i < p->n; i++) {
+            group_names[i] = p->groups[i].name;
+        }
+        purrgo_gnss_ubx_cfg_begin(group_names, (uint8_t)p->n);
     }
-    purrgo_gnss_ubx_cfg_begin(group_names, (uint8_t)n);
-#endif
-
-    for (size_t i = 0U; i < n; i++) {
-        send_group(tx, &groups[i]);
+    for (size_t i = 0U; i < p->n; i++) {
+        send_group(tx, &p->groups[i]);
     }
+}
 
-#if PURRGO_GNSS_UBX && PURRGO_GNSS_POLL_VERSION
-    /* 7. Опрос версии прошивки: ответ UBX-MON-VER разбирает gnss_ubx.c и пишет в лог. */
+/* 7. Опрос версии прошивки: ответ UBX-MON-VER разбирает gnss_ubx.c и пишет в лог. */
+static void send_version_poll(purrgo_gnss_tx_fn tx)
+{
     uint8_t ver[8];
-    const size_t ver_len = purrgo_ubx_build_frame(ver, sizeof ver, UBX_CLASS_MON, UBX_ID_MON_VER,
-                                                  NULL, 0U);
+    const size_t ver_len = purrgo_ubx_build_frame(ver, sizeof ver, UBX_CLASS_MON, UBX_ID_MON_VER, NULL, 0U);
+
     if (ver_len != 0U) {
         PURRGO_LOGI("GNSS: TX poll UBX-MON-VER (%u B)\r\n", (unsigned)ver_len);
         tx(ver, ver_len);
     }
-#endif
+}
+
+void purrgo_gnss_receiver_configure_ubx_profile(purrgo_gnss_tx_fn tx, purrgo_gnss_profile_t profile)
+{
+    cfg_plan_t plan;
+
+    if (tx == NULL) {
+        return;
+    }
+
+    plan_init(&plan, profile);
+    plan_add_base(&plan);
+    if (PURRGO_GNSS_SIGNAL_FRAME) {
+        plan_add_signals(&plan);
+    }
+    if (PURRGO_GNSS_UBX) {
+        plan_add_ubx_messages(&plan);
+        plan_add_odo_dyn(&plan);
+        plan_add_timepulse(&plan);
+    }
+    if (PURRGO_GNSS_NMEA_OFF) {
+        plan_add_nmea_off(&plan);
+    }
+    if (PURRGO_GNSS_PSM_ANY) {
+        plan_add_power(&plan);
+    }
+
+    plan_send(&plan, tx);
+
+    if (PURRGO_GNSS_UBX && PURRGO_GNSS_POLL_VERSION) {
+        send_version_poll(tx);
+    }
 }
 
 void purrgo_gnss_receiver_configure_ubx(purrgo_gnss_tx_fn tx)

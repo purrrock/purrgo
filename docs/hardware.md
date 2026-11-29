@@ -65,7 +65,7 @@ EN
 - UART: LPUART1 (PA2 - TX в сторону модуля, PA3 - RX с внутренней подтяжкой к питанию), 8N1, тактирование HSI16. Приём - LPDMA1
   Channel 0, запрос `LPDMA1_REQUEST_LPUART1_RX`, linked-list circular (`gnss_io.c`). Приём продолжается и в Stop 2 (автономный режим LPUART1, LPDMA1 и SRAM4 в `RCC_SRDAMR`, ядро LPUART1 - HSI16), пробуждение по RXNE: см. «Stop 2 вне читалки» ниже. LPDMA1 видит только SRAM4, поэтому буфер приёма и узел лежат в секции `.sram4` (линкер-скрипт `STM32U585xx_PURRGO.ld`, копия сгенерированного CubeMX файла `STM32U585xx_FLASH.ld`, который CubeMX перезаписывает).
 - Скорость: после включения модуль работает на 38400 (`PURRGO_GNSS_BAUD_DEFAULT`), прошивка переводит его и LPUART1 на 115200
-  (`PURRGO_GNSS_BAUD_TARGET`, `hardware_config.h`; в CubeMX остаётся 38400).
+  (`PURRGO_GNSS_BAUD_TARGET`, `gnss_hw_config.h`; в CubeMX остаётся 38400).
 - `GNSS_EN` (PB0): GPIO_Output, Push-Pull, без подтяжки, начальный уровень High. High или неподключённый EN - модуль работает, Low -
   GNSS выключен (сон). Внутренний pull-down в работе не используется: при High он давал бы постоянную утечку (около 80 мкА).
 - 1PPS модуля не используется: вывод 1 («P») к МК не подключается (PA8 в CubeMX - Reset_State), а у таймпульса при
@@ -412,7 +412,7 @@ Automatic Output = Disable, Break = Disable; PA6 = `TIM16_CH1`, PB6 = `TIM16_CH1
   VBUS → D4 → 5V → ME6231A33M3G → 3V3, `datasheets/STM32U585CIU6/`), он включился бы на шину 3V3 параллельно TPS63802. USB-C платы
   оставлен для прошивки/DFU, в корпус не выводится.
 - **Определение 5V (PA8, `PWR_SRC`).** ST: High - работает VI1 (батареи), Low - VI2 (5 V). `purrgo_platform_ext_power_present()`
-  (`stm32/port/power/power_source.c`) читает уровень, когда сборка идёт с `-DPURRGO_HW_ORING_PRESENT=1` (`hardware_config.h`; по умолчанию 1.
+  (`stm32/port/power/power_source.c`) читает уровень, когда сборка идёт с `-DPURRGO_HW_ORING_PRESENT=1` (`power_config.h`; по умолчанию 1.
   Без подключённого ST плавающий вход читался бы как случайный уровень, тогда собирать с `-DPURRGO_HW_ORING_PRESENT=0`). Пока 5V активно, ядро считает источник питания `5V`
   (`purrgo_battery_active_source()`): в строке статуса «5V», на Trip computer «EXT 5V», автоостановка записи по батарее не срабатывает,
   накопленное «батарея разряжена» сбрасывается сменой источника. Тип элементов в меню CONFIG и `PURRGO.CFG` не меняются; ручной выбор

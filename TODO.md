@@ -47,7 +47,7 @@
 - [X] Определить и реализовать GNSS power states (включение/выключение, режим минимального потребления).
 - [x] GNSS Power Save (CFG-PM, PSMCT включён по умолчанию, `PURRGO_GNSS_PSM`; см. `docs/datasheets/GNSS_modules/U-blox M10/`):
   - Замеры "/docs/measurements/Current"
-  - [x] PSMCT поддерживает период решений 0,5 с, 1 с и 2..10 с (CFG-RATE-MEAS), 4 Гц не поддерживается (проверка в `hardware_config.h`); для периодов дольше 10 с вместо PSMOO (удалён из прошивки) - цикл по EN.
+  - [x] PSMCT поддерживает период решений 0,5 с, 1 с и 2..10 с (CFG-RATE-MEAS), 4 Гц не поддерживается (проверка в `gnss_hw_config.h`); для периодов дольше 10 с вместо PSMOO (удалён из прошивки) - цикл по EN.
     - BeiDou B1C в PSM не поддерживается (B1I можно, но не вместе с GLONASS L1OF), SBAS в PSM не принимается (рекомендовано выключить): при PSM выключаются BeiDou и SBAS, GLONASS остаётся.
     - Без `DONOTENTEROFF` при потере фикса приёмник уходит в «Inactive for search» и стирает конфигурацию слоя RAM: включён. `UPDATEEPH` по умолчанию 1, не отправляется. `MAXACQTIME` короче ~45 с ухудшает сбор эфемерид: оставлен 0.
   - [x] SBAS и BeiDou выключаются отдельным кадром `Signals` до PSM, PSM идёт последними кадрами `PSM no-off` и `PSM mode`.
