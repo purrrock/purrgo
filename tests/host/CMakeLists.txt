@@ -105,6 +105,7 @@ if(TARGET test_display_eink)
     if(EXISTS ${EPD4G_DIR}/src/epd4g.c)
         target_sources(test_display_eink PRIVATE
             ${PROJECT_SOURCE_DIR}/stm32/port/display/display_eink.c
+            ${CMAKE_CURRENT_SOURCE_DIR}/fake_hat_power.c
             ${EPD4G_DIR}/src/epd4g.c
             ${EPD4G_DIR}/src/epd4g_fb.c)
         target_include_directories(test_display_eink PRIVATE
@@ -128,6 +129,7 @@ if(EXISTS ${EPD4G_DIR}/src/epd4g.c)
         ${PROJECT_SOURCE_DIR}/stm32/port/hwtest/eink_test.c
         ${PROJECT_SOURCE_DIR}/stm32/port/display/display_stm32.c
         ${PROJECT_SOURCE_DIR}/stm32/port/display/display_eink.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/fake_hat_power.c
         ${EPD4G_DIR}/src/epd4g.c
         ${EPD4G_DIR}/src/epd4g_fb.c
         ${PROJECT_SOURCE_DIR}/src/platform/pc/purrgo_logger.c)

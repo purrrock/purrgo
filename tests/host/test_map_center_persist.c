@@ -146,7 +146,7 @@ static void test_power_off_saves_center(void)
 
     purrgo_system_power_off();
 
-    CHECK(fake_power_standby_calls() == 1);
+    CHECK(fake_power_off_calls() == 1);
     CHECK(cfg_value("LAST_LAT_1E7", &f) == lat && f);
     CHECK(cfg_value("LAST_LON_1E7", &f) == lon && f);
 }

@@ -1,8 +1,9 @@
 /*
  * Host-тест слоя очереди E-Ink (stm32/port/display/display_eink.c) поверх
  * настоящей библиотеки epd4g и простой модели панели за портом:
- * считаются сброс (reset), активации обновления (0x20), deep sleep (0x10/0x01)
- * и объём переданных SPI-данных. Время виртуальное.
+ * считаются сброс (reset), активации обновления (0x20), deep sleep (0x10/0x01; слой PurrGO им
+ * больше не пользуется) и объём переданных SPI-данных. Сон HAT изображает заглушка fake_hat_power.c
+ * (RAM контроллера модель не теряет). Время виртуальное.
  */
 #include <stdio.h>
 #include <string.h>
@@ -10,7 +11,11 @@
 #include "display_eink.h"
 #include "epd4g.h"
 #include "epd4g_port.h"
+#include "hat_power.h"
 #include "main.h"
+
+int fake_hat_sleeps(void);   /* fake_hat_power.c */
+int fake_hat_wakes(void);
 #include "spi.h"
 
 static int g_fail;
@@ -149,17 +154,27 @@ int main(void)
     CHECK(b.act >= a.act + 2);          /* выключение питания и само обновление */
     CHECK(display_eink_partial_count() == 2);
 
-    /* 6. Простой > 1 с: deep sleep; следующее частичное будит (init), но остаётся частичным. */
+    /* 6. Простой > 1 с: сон HAT; следующее частичное будит (init), но остаётся частичным. */
     a = snap();
-    idle_for(4000);   /* 1 с простоя + power off + deep sleep (в модели ~1 с на каждое) */
+    const int hat_sleeps6 = fake_hat_sleeps(), hat_wakes6 = fake_hat_wakes();
+    idle_for(4000);   /* 1 с простоя + power off (в модели ~1 с) */
     b = snap();
-    CHECK(b.slp == a.slp + 1);
+    CHECK(fake_hat_sleeps() == hat_sleeps6 + 1);
+    CHECK(purrgo_hat_asleep());
+    CHECK(b.slp == a.slp);                         /* deep sleep панели (0x10) не используется */
+    {
+        bool ob6 = true;
+        CHECK(display_eink_wait_ms(&ob6) == DISPLAY_EINK_WAIT_FOREVER);   /* HAT спит: МК может уйти в Stop 2 */
+        CHECK(!ob6);
+    }
     a = snap();
     for (int y = 70; y < 80; y++) for (int x = 40; x < 50; x++) set_px(x, y, 1);
     display_eink_request_region(40, 70, 10, 10);
     settle(20000);
     b = snap();
     CHECK(b.rst > a.rst);                          /* разбудили: init */
+    CHECK(fake_hat_wakes() == hat_wakes6 + 1);
+    CHECK(!purrgo_hat_asleep());
     CHECK(display_eink_partial_count() == 3);      /* но обновление частичное */
 
     /* 7. Лимит частичных подряд (здесь задан 8): девятое - полное. */
@@ -225,14 +240,64 @@ int main(void)
         CHECK(display_eink_partial_count() == 0);      /* одиннадцатое - полное */
     }
 
-    /* 10. Выключение: блокирующий sleep дожидается поставленного full и усыпляет. */
+    /*
+     * 9b. Сон HAT в 1 bit и подсказка о паузе. Пауза < 1500 мс: HAT не засыпает; от 1500 мс: засыпает, следующее
+     * частичное обновление идёт через restore (сброс, init и картинка в RAM без вспышки: без лишней активации)
+     * и остаётся частичным; после запроса подсказка забывается, и HAT снова засыпает.
+     */
+    {
+        bool ob9 = false;
+
+        display_eink_set_mode(DISPLAY_MODE_MONO);
+        display_eink_request_full();
+        settle(40000);
+        set_px(20, 20, 0);
+        display_eink_request_region(20, 20, 1, 1);
+        settle(20000);
+        const uint8_t pc9 = display_eink_partial_count();
+
+        display_eink_set_next_update_hint(1000U);
+        int hs = fake_hat_sleeps();
+        idle_for(4000);
+        CHECK(fake_hat_sleeps() == hs);
+        CHECK(!purrgo_hat_asleep());
+        CHECK(display_eink_wait_ms(&ob9) == DISPLAY_EINK_WAIT_FOREVER);
+
+        display_eink_set_next_update_hint(1500U);
+        idle_for(4000);
+        CHECK(fake_hat_sleeps() == hs + 1);
+        CHECK(purrgo_hat_asleep());
+        CHECK(display_eink_wait_ms(&ob9) == DISPLAY_EINK_WAIT_FOREVER);
+
+        set_px(40, 40, 0);
+        display_eink_request_region(40, 40, 1, 1);
+        a = snap();
+        const int hw = fake_hat_wakes();
+        settle(20000);
+        b = snap();
+        CHECK(fake_hat_wakes() == hw + 1);
+        CHECK(!purrgo_hat_asleep());
+        CHECK(b.rst > a.rst);                          /* restore: аппаратный сброс */
+        CHECK(b.act == a.act + 1);                     /* одна активация: само частичное обновление */
+        CHECK(display_eink_partial_count() == (uint8_t)(pc9 + 1));
+
+        hs = fake_hat_sleeps();
+        idle_for(4000);                                /* подсказка сброшена запросом: пауза неизвестна */
+        CHECK(fake_hat_sleeps() == hs + 1);
+        display_eink_request_full();                   /* разбудить для следующего сценария */
+        settle(40000);
+    }
+
+    /* 10. Выключение: блокирующий sleep дожидается поставленного full и усыпляет HAT. */
     display_eink_request_full();
     a = snap();
+    const int hat_sleeps10 = fake_hat_sleeps();
     display_eink_sleep();
     b = snap();
     CHECK(!display_eink_is_busy());
     CHECK(b.act > a.act);
-    CHECK(b.slp >= a.slp + 1);
+    CHECK(fake_hat_sleeps() == hat_sleeps10 + 1);
+    CHECK(purrgo_hat_asleep());
 
     /*
      * 10b. Заставка (загрузочный баннер): после display_eink_forget_image() первый запрос области
@@ -261,12 +326,14 @@ int main(void)
 
     /*
      * 11. Сон по подсказке display_eink_wait_ms(): те же операции, но время идёт только скачками на
-     * срок из подсказки (или до спада BUSY). Должно дойти до deep sleep панели и затем «ждать нечего»,
+     * срок из подсказки (или до спада BUSY). Должно дойти до сна HAT и затем «ждать нечего»,
      * причём заметно меньшим числом опросов, чем при опросе раз в мс.
      */
     {
         bool ob = false;
         long polls = 0, busy_sleeps = 0, timer_sleeps = 0;
+
+        const int hat_sleeps11 = fake_hat_sleeps();
 
         display_eink_set_mode(DISPLAY_MODE_MONO);
         display_eink_request_full();
@@ -293,7 +360,7 @@ int main(void)
         CHECK(polls <= 20000);
         CHECK(!display_eink_is_busy());
         CHECK(b.act > a.act);
-        CHECK(b.slp > a.slp);                      /* deep sleep панели по таймеру простоя */
+        CHECK(fake_hat_sleeps() > hat_sleeps11);   /* сон HAT по таймеру простоя */
         CHECK(busy_sleeps >= 1);                   /* волну ждали по BUSY */
         CHECK(timer_sleeps >= 1);
         CHECK(polls < 400);                        /* опрос раз в мс потребовал бы >1000 */

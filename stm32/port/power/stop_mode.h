@@ -41,12 +41,10 @@ bool purrgo_stop2_init(void);
 bool purrgo_stop2_enter(uint32_t max_ms, bool wake_on_busy);
 
 /*
- * POWER OFF через Stop 2 вместо Standby (замеры: Standby 5,17 мА против 2,75 мА
- * в Stop 2 при той же плате). Будит только K1 (спад), после пробуждения -
- * NVIC_SystemReset(): запуск как после Standby. При успехе не возвращается.
- * false - Stop 2 недоступен (purrgo_stop2_init() не вызывался или завершился
- * ошибкой): вызывающий должен перейти в Standby.
+ * POWER OFF через Stop 2 (замеры: 2,75 мА против 5,17 мА в Standby, который в проекте не используется).
+ * Будит только K1 (спад), после пробуждения - NVIC_SystemReset(): запуск как при включении питания.
+ * Не возвращается. От purrgo_stop2_init() не зависит: нужны только PWR, GPIO и NVIC.
  */
-bool purrgo_stop2_power_off(void);
+void purrgo_stop2_power_off(void);
 
 #endif /* PURRGO_STOP_MODE_H */

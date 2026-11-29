@@ -185,14 +185,6 @@ uint32_t purrgo_fs_stm32_open_count(void);
 /** @brief true, если питание карты подано (состояние ON). */
 bool purrgo_sd_is_powered(void);
 
-/**
- * @brief Удержать ключ питания карты в состоянии «выключено» на время Standby МК.
- *
- * Вызывается перед входом в Standby (до HAL_PWREx_EnablePullUpPullDownConfig()). Без
- * ключа питания (нет вывода SD_PWR) ничего не делает.
- */
-void purrgo_sd_standby_hold(void);
-
 /** @brief Текущее состояние карты. */
 purrgo_sd_state_t purrgo_sd_state(void);
 

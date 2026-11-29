@@ -67,5 +67,5 @@ void purrgo_system_power_off(void)
     /* 8. Низкое энергопотребление (платформа). На железе не возвращается. Звук ещё раз
      * останавливаем явно: в сон нельзя уходить с запущенным ШИМ излучателя. */
     purrgo_sound_stop();
-    purrgo_platform_enter_standby();
+    purrgo_platform_enter_power_off();
 }

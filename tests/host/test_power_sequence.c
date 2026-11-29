@@ -143,8 +143,8 @@ static void test_power_off_sequence(void)
     CHECK(!purrgo_logger_sd_enabled());                          /* лог на SD дописан и закрыт при выключении */
 
     CHECK(fake_power_unmount_calls() == 1);
-    CHECK(fake_power_standby_calls() == 1);
-    CHECK(fake_power_unmount_seq() < fake_power_standby_seq());
+    CHECK(fake_power_off_calls() == 1);
+    CHECK(fake_power_unmount_seq() < fake_power_off_seq());
     CHECK(fake_power_gnss_off_calls() == 1);                      /* GNSS выключен по EN */
     CHECK(fake_power_gnss_off_seq() < fake_power_unmount_seq());  /* ... до размонтирования */
 

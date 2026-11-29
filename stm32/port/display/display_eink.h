@@ -38,6 +38,18 @@ void display_eink_init(const uint8_t *framebuffer);
 /* Режим вывода. Смена режима делает следующее обновление полным. */
 void display_eink_set_mode(display_mode_t mode);
 
+/* Значение display_eink_set_next_update_hint() по умолчанию: приложение паузу не знает. */
+#define DISPLAY_EINK_PAUSE_UNKNOWN 0xFFFFFFFFu
+
+/*
+ * Сообщить, что следующее обновление ожидается не раньше чем через @p ms миллисекунд после уже
+ * запрошенного (display_eink_request_*(): подсказка относится к паузе после него и сбрасывается новым
+ * запросом, поэтому вызывать надо после него). Если ms меньше PURRGO_EINK_HAT_SLEEP_MIN_MS (1500 мс),
+ * HAT дисплея не усыпляется: сон не окупается. DISPLAY_EINK_PAUSE_UNKNOWN (по умолчанию): пауза
+ * неизвестна, HAT засыпает.
+ */
+void display_eink_set_next_update_hint(uint32_t ms);
+
 /* Запросить полное обновление (мигает весь экран). */
 void display_eink_request_full(void);
 
@@ -68,12 +80,12 @@ bool display_eink_is_busy(void);
 
 /*
  * Сколько миллисекунд МК может спать (Sleep/Stop 2), прежде чем display_eink_poll() снова сможет
- * продвинуть дело: ожидание таймера библиотеки, BUSY панели, автоотключение питания, deep sleep после
+ * продвинуть дело: ожидание таймера библиотеки, BUSY панели, автоотключение питания, сон HAT после
  * простоя, пауза перед повторной попыткой. Вызывать сразу после display_eink_poll().
  *
  *   0                          опрос нужен сейчас (идёт отправка кадра по SPI, ожидание закончилось,
  *                              есть невыполненный запрос);
- *   DISPLAY_EINK_WAIT_FOREVER  ждать нечего: панель в deep sleep (или выключена), запросов нет;
+ *   DISPLAY_EINK_WAIT_FOREVER  ждать нечего: HAT спит (или панель выключена), запросов нет;
  *   иначе                      максимальный срок сна. Просыпаться раньше безвредно.
  *
  * *on_busy = true: задание ждёт BUSY панели, срок - таймаут BUSY, а разбудить МК раньше может
@@ -103,7 +115,7 @@ void display_eink_forget_image(void);
 void display_eink_wait(void);
 
 /*
- * Блокирующе: display_eink_wait(), затем deep sleep панели.
+ * Блокирующе: display_eink_wait(), затем выключение аналога и сон HAT (hat_power.h).
  * Изображение на E-Ink остаётся без питания.
  */
 void display_eink_sleep(void);

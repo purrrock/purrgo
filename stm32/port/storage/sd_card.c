@@ -1076,29 +1076,6 @@ bool purrgo_sd_is_powered(void)
     return (sd_power_state(&s_pwr) == SD_POWER_ON);
 }
 
-void purrgo_sd_standby_hold(void)
-{
-#if PURRGO_SD_POWER_SWITCH
-    uint32_t port;
-
-    if (SD_PWR_GPIO_Port == GPIOA)      { port = PWR_GPIO_A; }
-    else if (SD_PWR_GPIO_Port == GPIOB) { port = PWR_GPIO_B; }
-    else if (SD_PWR_GPIO_Port == GPIOC) { port = PWR_GPIO_C; }
-    else { return; }   /* других портов на UFQFPN48 с выведенным SD_PWR нет */
-
-    /*
-     * В Standby выводы МК без PWR-подтяжки уходят в Hi-Z: состояние EN ключа определяет
-     * подтяжка на модуле (какая - проверить на железе). PWR удерживает вывод в уровне
-     * «выключено», как для GNSS_EN. Вызывать до HAL_PWREx_EnablePullUpPullDownConfig().
-     */
-#if PURRGO_SD_POWER_ACTIVE_HIGH
-    (void)HAL_PWREx_EnableGPIOPullDown(port, SD_PWR_Pin);
-#else
-    (void)HAL_PWREx_EnableGPIOPullUp(port, SD_PWR_Pin);
-#endif
-#endif
-}
-
 void purrgo_sd_poll(uint32_t now_ms)
 {
     if ((uint32_t)(now_ms - s_last_poll_ms) < PURRGO_SD_POLL_PERIOD_MS)

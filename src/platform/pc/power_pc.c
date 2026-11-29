@@ -11,7 +11,7 @@ void purrgo_platform_storage_unmount(void)
     /* Файлы на хосте закрываются самим ядром, размонтировать нечего. */
 }
 
-void purrgo_platform_enter_standby(void)
+void purrgo_platform_enter_power_off(void)
 {
     exit(0);
 }

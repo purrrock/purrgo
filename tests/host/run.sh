@@ -76,7 +76,7 @@ for t in tests/host/test_*.c; do
                 -Istm32/port/gnss" ;;
         test_display_eink)
             if [ ! -f $EPD/src/epd4g.c ]; then echo "== $name"; echo "SKIP (нет third_party/epd4g)"; continue; fi
-            extra="stm32/port/display/display_eink.c $EPD/src/epd4g.c $EPD/src/epd4g_fb.c \
+            extra="stm32/port/display/display_eink.c tests/host/fake_hat_power.c $EPD/src/epd4g.c $EPD/src/epd4g_fb.c \
                 -Itests/host/stm32_shim -Istm32/port/hwtest -Istm32/port/display -I$EPD/include -DEPD4G_BW_THRESHOLD=3" ;;
     esac
     run_one "$name" $COMMON $extra "$t"
@@ -99,7 +99,7 @@ if [ -f $EPD/src/epd4g.c ]; then
         RUN_ARGS=$model
         run_one "eink_selftest_host_$model" src/platform/pc/purrgo_logger.c \
             tests/host/eink_selftest_host.c stm32/port/hwtest/eink_test.c \
-            stm32/port/display/display_stm32.c stm32/port/display/display_eink.c \
+            stm32/port/display/display_stm32.c stm32/port/display/display_eink.c tests/host/fake_hat_power.c \
             $EPD/src/epd4g.c $EPD/src/epd4g_fb.c \
             -Itests/host/stm32_shim -Istm32/port/hwtest -Istm32/port/display -I$EPD/include \
             -DEPD4G_BW_THRESHOLD=3 -DPURRGO_EINK_TEST_SCENES=0xFFU -Wl,--wrap=display_set_mode

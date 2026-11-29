@@ -504,7 +504,7 @@ static void test_power_off_stops_sound(void)
     CHECK(fake_sound_stops() == 0);
     purrgo_system_power_off();
     CHECK(fake_sound_stops() >= 2);
-    CHECK(fake_power_standby_calls() == 1);
+    CHECK(fake_power_off_calls() == 1);
 }
 
 /* Сбои железа: один сигнал ERROR за эпизод сбоя узла (hw_fault.h). */

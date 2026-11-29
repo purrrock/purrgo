@@ -278,13 +278,8 @@ bool purrgo_stop2_enter(uint32_t max_ms, bool wake_on_busy)
     return true;
 }
 
-bool purrgo_stop2_power_off(void)
+void purrgo_stop2_power_off(void)
 {
-    if (!s_ready)
-    {
-        return false;
-    }
-
     PURRGO_LOG("Stop2: power off, wake by K1 only (then reset)\r\n");
 
     GPIO_InitTypeDef gpio = {0};
@@ -323,7 +318,7 @@ bool purrgo_stop2_power_off(void)
         HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
         __ISB();
 
-        /* Разбудил именно спад на K1 - перезапуск (как выход из Standby). */
+        /* Разбудил именно спад на K1 - перезапуск (как при включении питания). */
         if (__HAL_GPIO_EXTI_GET_FALLING_IT(K1_Pin) != 0U)
         {
             NVIC_SystemReset();

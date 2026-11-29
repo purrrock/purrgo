@@ -4,7 +4,7 @@
  * Слой между display_stm32.c (framebuffer, накопление областей) и epd4g:
  * очередь запросов (одно обновление в работе, остальное сливается), выбор
  * полное/частичное обновление, смена режима панели 4 gray <-> 1 bit,
- * deep sleep панели в простое, восстановление после ошибки.
+ * сон HAT в простое (hat_power.c), восстановление после ошибки.
  *
  * Сама библиотека epd4g: считает частичные обновления подряд и заменяет очередное
  * частичное полным (EPD4G_PARTIALS_BEFORE_FULL), а также выключает питание панели
@@ -19,6 +19,7 @@
 #include "spi.h"
 #include "epd4g.h"
 #include "epd4g_bw.h"
+#include "hat_power.h"
 #include "purrgo/logger.h"
 #include "purrgo/hw_fault.h"
 
@@ -57,12 +58,21 @@
 #endif
 
 /*
- * Сколько панель простаивает до deep sleep, мс. Питание аналоговой части библиотека
- * отключает раньше сама (EPD4G_AUTO_POWEROFF_MS = 500 мс), так что к deep sleep
- * остаётся только команда 0x10.
+ * Сколько панель простаивает до сна HAT, мс. Питание аналоговой части библиотека
+ * отключает раньше сама (EPD4G_AUTO_POWEROFF_MS = 500 мс), так что ко сну HAT
+ * аналог уже выключен.
  */
 #ifndef PURRGO_EINK_SLEEP_AFTER_MS
 #define PURRGO_EINK_SLEEP_AFTER_MS 1000U
+#endif
+
+/*
+ * Наименьшая пауза до следующего обновления, при которой сон HAT окупается, мс (display_eink_set_next_update_hint()).
+ * Сон: ~0,3 мА вместо ~1,9 мА, но пробуждение стоит init (~50 мс, 4 gray) или restore (~100 мс, 1 bit).
+ * Если пауза неизвестна, HAT засыпает.
+ */
+#ifndef PURRGO_EINK_HAT_SLEEP_MIN_MS
+#define PURRGO_EINK_HAT_SLEEP_MIN_MS 1500U
 #endif
 
 /* Пауза перед повтором после ошибки и предел блокирующего ожидания, мс. */
@@ -71,11 +81,11 @@
 
 /* ------------------------------ состояние -------------------------------- */
 
-typedef enum { OP_NONE, OP_INIT, OP_FULL, OP_PARTIAL, OP_SLEEP } eink_op_t;
+typedef enum { OP_NONE, OP_INIT, OP_FULL, OP_PARTIAL, OP_POWEROFF } eink_op_t;
 typedef enum { HW_OFF, HW_GRAY, HW_MONO } eink_hw_t;
 
 static const uint8_t *s_fb;
-static uint8_t s_prev[EPD4G_FB_BYTES];   /* что сейчас на панели (только 4 gray) */
+static uint8_t s_prev[EPD4G_FB_BYTES];   /* что сейчас на панели: нужно 4 gray для diff и 1 bit для restore после сна HAT */
 
 static display_mode_t s_target_mode = DISPLAY_MODE_GRAY4;
 
@@ -86,7 +96,8 @@ static int16_t s_rx0, s_ry0, s_rx1, s_ry1;
 
 /* Панель. */
 static eink_hw_t s_hw = HW_OFF;                /* в каком режиме инициализирована */
-static bool      s_mono_asleep;                /* 1 bit: в deep sleep, partial разбудит сам */
+static bool      s_ram_lost;                   /* HAT спал: RAM контроллера потеряна, нужен init (4 gray) или restore (1 bit) */
+static uint32_t  s_pause_hint_ms = DISPLAY_EINK_PAUSE_UNKNOWN;   /* пауза после последнего запроса, если приложение её знает */
 static bool      s_img_valid;                  /* на панели известная картинка режима s_img_mode */
 static display_mode_t s_img_mode;
 
@@ -107,7 +118,7 @@ static bool time_reached(uint32_t now, uint32_t t)
 static void invalidate_panel(void)
 {
     s_hw = HW_OFF;
-    s_mono_asleep = false;
+    s_ram_lost = false;
     s_img_valid = false;
 }
 
@@ -139,14 +150,12 @@ static void op_done(int rc, uint32_t now)
     switch (op) {
         case OP_INIT:
             s_hw = (s_op_mode == DISPLAY_MODE_GRAY4) ? HW_GRAY : HW_MONO;
-            s_mono_asleep = false;
+            s_ram_lost = false;
             break;
-        case OP_SLEEP:
-            if (s_hw == HW_GRAY) {
-                s_hw = HW_OFF;           /* после sleep 4 gray нужен init, картинка остаётся */
-            } else if (s_hw == HW_MONO) {
-                s_mono_asleep = true;    /* partial разбудит сам (аппаратный reset) */
-            }
+        case OP_POWEROFF:
+            /* Аналог выключен: HAT можно усыпить, картинка на панели остаётся, RAM контроллера - нет. */
+            purrgo_hat_sleep_lines();
+            s_ram_lost = true;
             break;
         default:
             break;
@@ -165,8 +174,25 @@ static void op_started(eink_op_t op, display_mode_t mode, int rc, uint32_t now)
 
 static bool awake_for(display_mode_t mode)
 {
-    return (mode == DISPLAY_MODE_GRAY4) ? (s_hw == HW_GRAY)
-                                        : (s_hw == HW_MONO && !s_mono_asleep);
+    return !s_ram_lost && ((mode == DISPLAY_MODE_GRAY4) ? (s_hw == HW_GRAY) : (s_hw == HW_MONO));
+}
+
+/*
+ * 1 bit: в s_prev попадает то, что реально показано на стекле. Частичное обновление меняет окно r, расширенное
+ * по X до 8 пикселей (одна колонка контроллера - 8 пикселей = 2 байта кадра 2 bpp); остальное в s_prev не трогаем:
+ * в s_fb оно могло измениться без запроса обновления.
+ */
+static void mono_shown_update(const epd4g_rect_t *r)
+{
+    const int x0 = (r->x0 & ~7) / 4;                  /* первый байт строки (4 пикселя на байт) */
+    const int x1 = ((r->x1 | 7) / 4);
+    const int last = EPD4G_WIDTH / 4 - 1;
+    const int xe = (x1 > last) ? last : x1;
+
+    for (int y = r->y0; y <= r->y1; y++) {
+        const size_t o = (size_t)y * (EPD4G_WIDTH / 4) + (size_t)x0;
+        memcpy(&s_prev[o], &s_fb[o], (size_t)(xe - x0 + 1));
+    }
 }
 
 /* Взять из очереди следующий шаг и запустить его. Библиотека свободна. */
@@ -179,6 +205,9 @@ static void start_next(uint32_t now)
         return;
     }
     s_have_retry = false;
+
+    /* Линии HAT возвращаем всегда: до init/restore (они делают сброс панели) её никто не трогает. */
+    purrgo_hat_wake_lines();
 
     const display_mode_t mode = s_target_mode;
     /* Лимит частичных подряд здесь не проверяется: его контролирует epd4g. */
@@ -197,9 +226,7 @@ static void start_next(uint32_t now)
                      : epd4g_start_bw_full(s_fb, EPD4G_SRC_2BPP, PURRGO_EINK_MONO_FULL_MODE);
         if (rc == EPD4G_OK) {
             /* Кадр уже зафиксирован: данные берутся из s_fb, пока data_busy. */
-            if (mode == DISPLAY_MODE_GRAY4) {
-                memcpy(s_prev, s_fb, sizeof(s_prev));
-            }
+            memcpy(s_prev, s_fb, sizeof(s_prev));
             s_req_full = false;
             s_req_region = false;
             s_img_valid = true;
@@ -230,14 +257,32 @@ static void start_next(uint32_t now)
         }
         op_started(OP_PARTIAL, mode, rc, now);
     } else {
+        if (!awake_for(mode)) {
+            /* HAT спал: init и картинка, которая сейчас на стекле (s_prev), в обе плоскости RAM, без вспышки. */
+            op_started(OP_INIT, mode, epd4g_start_bw_restore(s_prev, EPD4G_SRC_2BPP), now);
+            return;
+        }
         const epd4g_rect_t r = { s_rx0, s_ry0, s_rx1, s_ry1 };
+        const int full_due = epd4g_full_due();   /* лимит исчерпан: библиотека обновит полным весь кадр */
         const int rc = epd4g_start_bw_partial(s_fb, EPD4G_SRC_2BPP, &r);
         if (rc == EPD4G_OK) {
             s_req_region = false;
-            s_mono_asleep = false;      /* частичное (или полное вместо него) будит панель само */
+            if (full_due != 0) {
+                memcpy(s_prev, s_fb, sizeof(s_prev));
+            } else {
+                mono_shown_update(&r);
+            }
         }
         op_started(OP_PARTIAL, mode, rc, now);
     }
+}
+
+/* Пора усыплять HAT: панель инициализирована и не спит, запросов нет, простой достаточный, пауза не короткая. */
+static bool hat_sleep_due(uint32_t now)
+{
+    return !request_pending() && (s_hw != HW_OFF) && !s_ram_lost &&
+           (s_pause_hint_ms >= PURRGO_EINK_HAT_SLEEP_MIN_MS) &&
+           time_reached(now, s_idle_since + PURRGO_EINK_SLEEP_AFTER_MS);
 }
 
 static void poll_core(bool allow_sleep)
@@ -263,10 +308,9 @@ static void poll_core(bool allow_sleep)
         return;
     }
 
-    /* Простой: deep sleep панели (питание аналоговой части уже снял epd4g). */
-    if (allow_sleep && !request_pending() && (s_hw != HW_OFF) && !s_mono_asleep &&
-        time_reached(now, s_idle_since + PURRGO_EINK_SLEEP_AFTER_MS)) {
-        op_started(OP_SLEEP, s_img_mode, epd4g_start_sleep(), now);
+    /* Простой: сон HAT (питание аналоговой части уже снял epd4g, OP_POWEROFF это проверяет). */
+    if (allow_sleep && hat_sleep_due(now)) {
+        op_started(OP_POWEROFF, s_img_mode, epd4g_start_power_off(), now);
     }
 }
 
@@ -289,6 +333,7 @@ void display_eink_init(const uint8_t *framebuffer)
     s_req_region = false;
     s_op = OP_NONE;
     s_have_retry = false;
+    s_pause_hint_ms = DISPLAY_EINK_PAUSE_UNKNOWN;
     s_idle_since = HAL_GetTick();
     invalidate_panel();
 }
@@ -301,9 +346,15 @@ void display_eink_set_mode(display_mode_t mode)
     }
 }
 
+void display_eink_set_next_update_hint(uint32_t ms)
+{
+    s_pause_hint_ms = ms;
+}
+
 void display_eink_request_full(void)
 {
     s_req_full = true;
+    s_pause_hint_ms = DISPLAY_EINK_PAUSE_UNKNOWN;
 }
 
 void display_eink_request_region(int16_t x, int16_t y, int16_t w, int16_t h)
@@ -311,6 +362,7 @@ void display_eink_request_region(int16_t x, int16_t y, int16_t w, int16_t h)
     if (w <= 0 || h <= 0) {
         return;
     }
+    s_pause_hint_ms = DISPLAY_EINK_PAUSE_UNKNOWN;
     const int16_t x1 = (int16_t)(x + w - 1);
     const int16_t y1 = (int16_t)(y + h - 1);
     if (!s_req_region) {
@@ -376,8 +428,8 @@ uint32_t display_eink_wait_ms(bool *on_busy)
         return 0U;                      /* start_next() запустит операцию в ближайшем poll */
     }
 
-    /* Простой: deep sleep панели через PURRGO_EINK_SLEEP_AFTER_MS. */
-    if ((s_hw != HW_OFF) && !s_mono_asleep) {
+    /* Простой: сон HAT через PURRGO_EINK_SLEEP_AFTER_MS (спящий HAT и короткая пауза ждать не заставляют). */
+    if ((s_hw != HW_OFF) && !s_ram_lost && (s_pause_hint_ms >= PURRGO_EINK_HAT_SLEEP_MIN_MS)) {
         const uint32_t l = left_ms(now, s_idle_since + PURRGO_EINK_SLEEP_AFTER_MS);
         if (l < ms) {
             ms = l;
@@ -425,13 +477,11 @@ void display_eink_wait(void)
 void display_eink_sleep(void)
 {
     display_eink_wait();
-    (void)epd4g_wait();        /* автоматическое выключение питания, если оно ещё идёт: иначе sleep вернёт ERR_BUSY */
-    if (s_hw != HW_OFF && !s_mono_asleep) {
-        (void)epd4g_sleep();   /* блокирующий, ошибка не критична: питание всё равно снимается */
-        if (s_hw == HW_GRAY) {
-            s_hw = HW_OFF;
-        } else {
-            s_mono_asleep = true;
+    (void)epd4g_wait();        /* автоматическое выключение питания, если оно ещё идёт: иначе power off вернёт ERR_BUSY */
+    if (s_hw != HW_OFF && !s_ram_lost) {
+        if (epd4g_power_off() == EPD4G_OK) {   /* блокирующий; при ошибке HAT не усыпляем (аналог мог остаться включённым) */
+            purrgo_hat_sleep_lines();
+            s_ram_lost = true;
         }
     }
 }

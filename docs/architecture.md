@@ -512,7 +512,7 @@ tracker the firmware cycles it through EN (`docs/gnss-ubx.md`). The e-ink panel 
 of inactivity. The SD card is parked (power switch off) after 30 s without open files and wakes on the next
 file access (`docs/hardware.md`, «Питание карты»). Shutdown (`src/core/power/power.c`) stops the logger, saves the
 configuration, unmounts the card, shows the final screen and enters Stop 2 woken by K1 (wake-up resets the MCU);
-Standby is the fallback (`-DPURRGO_POWEROFF_STOP2=0`).
+Standby is not used.
 
 ---
 
