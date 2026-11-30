@@ -471,6 +471,11 @@ bool purrgo_gnss_tracker_active(void)
     return s_tracker_active;
 }
 
+bool purrgo_gnss_tracker_fix_accepted(void)
+{
+    return s_tracker_active && s_tracker.have_fix;
+}
+
 #else /* !PURRGO_GNSS_TRACKER_ACTIVE */
 
 void purrgo_gnss_tracker_start(uint32_t now_ms, const purrgo_gnss_duty_input_t *in, bool recent_fix)
@@ -502,6 +507,11 @@ uint32_t purrgo_gnss_tracker_fix_timeout_ms(void)
 }
 
 bool purrgo_gnss_tracker_active(void)
+{
+    return false;
+}
+
+bool purrgo_gnss_tracker_fix_accepted(void)
 {
     return false;
 }

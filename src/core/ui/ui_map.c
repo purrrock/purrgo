@@ -562,7 +562,7 @@ static void ui_update_status_bar(gfx_context_t* gfx, const purrgo_gnss_solution_
     gfx_draw_string(gfx, next_x, 1, time_str);
     next_x = (int16_t)(next_x + get_string_width(time_str) + 6);
 
-    const char* fix_str = new_state.gnss_valid ? "FIX" : "NO-FIX";
+    const char* fix_str = new_state.gnss_valid ? "FIX" : (purrgo_app_gnss_napping() ? "SLEEP" : "NO-FIX");
     gfx_draw_string(gfx, next_x, 1, fix_str);
     next_x = (int16_t)(next_x + get_string_width(fix_str) + 6);
 

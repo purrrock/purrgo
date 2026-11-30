@@ -103,6 +103,17 @@ _Static_assert(PURRGO_STOP2_MAX_MS < PURRGO_TIMEBASE_MAX_GAP_MS,
                "PURRGO_STOP2_MAX_MS is too long for the 16-bit LPTIM1 timebase");
 _Static_assert(PURRGO_STOP2_NAV_MAX_MS < PURRGO_TIMEBASE_MAX_GAP_MS,
                "PURRGO_STOP2_NAV_MAX_MS is too long for the 16-bit LPTIM1 timebase");
+/*
+ * Сторожевой таймер (watchdog.h) сбрасывается в главном цикле, то есть после каждого пробуждения из Stop 2.
+ * Самый долгий сон обязан быть заметно короче тайм-аута IWDG (запас вдвое). Пауза цикла по EN в трекере
+ * (PURRGO_GNSS_DUTY_BACKOFF_MAX_S) сон не удлиняет, а только укорачивает (см. purrgo_stm32_idle()).
+ */
+#if PURRGO_WATCHDOG
+_Static_assert((2U * PURRGO_STOP2_MAX_MS) < PURRGO_WDG_TIMEOUT_MS,
+               "PURRGO_STOP2_MAX_MS is too long: IWDG would reset the MCU during Stop 2");
+_Static_assert((2U * PURRGO_STOP2_NAV_MAX_MS) < PURRGO_WDG_TIMEOUT_MS,
+               "PURRGO_STOP2_NAV_MAX_MS is too long: IWDG would reset the MCU during Stop 2");
+#endif
 _Static_assert(PURRGO_GNSS_STOP_QUIET_MS <= PURRGO_SLEEP_MAX_MS,
                "GNSS quiet window must fit into one Sleep period");
 
@@ -269,8 +280,8 @@ static void purrgo_stm32_idle(uint32_t now_ms)
       purrgo_stm32_buttons_idle() &&
       purrgo_gnss_stop_ready(now_ms))
   {
-    /* Приёмник выдаёт решение раз в секунду (кроме трекера и выключенного GNSS в читалке). */
-    uint32_t max_ms = (purrgo_gnss_is_powered() && !purrgo_app_tracker_mode_active())
+    /* Приёмник выдаёт решение раз в секунду (кроме трекера, засыпа навигации и выключенного GNSS в читалке). */
+    uint32_t max_ms = (purrgo_gnss_is_powered() && !purrgo_app_gnss_gaps_expected())
                     ? PURRGO_STOP2_NAV_MAX_MS
                     : PURRGO_STOP2_MAX_MS;
 

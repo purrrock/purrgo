@@ -14,6 +14,8 @@
  *     SD_POWER      циклы выключения/включения питания microSD и повторной инициализации;
  *     GNSS_BBR      сохраняет ли GNSS-модуль BBR, часы и эфемериды при EN = Low
  *                   (hw_test_gnss.c; вывод в UART1 и на дисплей);
+ *     STOP_FLOOR    ток POWER OFF по шагам: Stop 2 и что в нём можно выключить, Stop 3, Shutdown
+ *                   (hw_test_stop_floor.c; шаги переключает K1, номер шага - вспышки PC13);
  *     EINK_4GRAY    самотест 4-gray    (PURRGO_EINK_SELFTEST_4GRAY);
  *     EINK_PARTIAL  самотест partial   (PURRGO_EINK_SELFTEST_PARTIAL).
  *
@@ -46,6 +48,11 @@ void purrgo_hw_test_run(void) __attribute__((noreturn));
 #ifdef PURRGO_HW_TEST_GNSS_BBR
 /* Тест GNSS_BBR (hw_test_gnss.c); не возвращает управление. */
 void purrgo_hw_test_gnss_bbr(void) __attribute__((noreturn));
+#endif
+
+#ifdef PURRGO_HW_TEST_STOP_FLOOR
+/* Тест STOP_FLOOR (hw_test_stop_floor.c); не возвращает управление. */
+void purrgo_hw_test_stop_floor(void) __attribute__((noreturn));
 #endif
 
 #endif /* PURRGO_HW_TEST_ENABLED */

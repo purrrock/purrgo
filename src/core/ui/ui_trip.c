@@ -327,7 +327,7 @@ void ui_trip_render_values(gfx_context_t* gfx, const purrgo_gnss_solution_t* gns
     ui_trip_render_wpt(gfx, gnss, TRIP_ROW_Y(TRIP_ROW_WPT));
 
     // FIX & SAT
-    purrgo_snprintf(buf, sizeof(buf), "%-3s", gnss->valid ? "3D" : "NO");
+    purrgo_snprintf(buf, sizeof(buf), "%-3s", gnss->valid ? "3D" : (purrgo_app_gnss_napping() ? "SLP" : "NO"));
     gfx_draw_string(gfx, val_x, TRIP_ROW_Y(TRIP_ROW_FIX), buf);
 
     purrgo_snprintf(buf, sizeof(buf), "%-2d", gnss->satellites_tracked);

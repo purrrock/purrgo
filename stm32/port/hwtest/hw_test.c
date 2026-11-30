@@ -632,6 +632,8 @@ static void run_sd_power(void)
 
 #elif defined(PURRGO_HW_TEST_GNSS_BBR)
 /* Тест целиком в hw_test_gnss.c. */
+#elif defined(PURRGO_HW_TEST_STOP_FLOOR)
+/* Тест целиком в hw_test_stop_floor.c. */
 #else
 #error "PURRGO_HW_TEST_ENABLED is set, but no PURRGO_HW_TEST_<NAME> is defined"
 #endif
@@ -646,6 +648,8 @@ void purrgo_hw_test_run(void)
     run_sd_power();
 #elif defined(PURRGO_HW_TEST_GNSS_BBR)
     purrgo_hw_test_gnss_bbr();
+#elif defined(PURRGO_HW_TEST_STOP_FLOOR)
+    purrgo_hw_test_stop_floor();
 #endif
 
     for (;;)

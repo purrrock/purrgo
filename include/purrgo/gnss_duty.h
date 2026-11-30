@@ -141,6 +141,7 @@ void purrgo_gnss_tracker_tick(uint32_t now_ms, const purrgo_gnss_duty_input_t *i
 uint32_t purrgo_gnss_tracker_wait_ms(uint32_t now_ms);
 uint32_t purrgo_gnss_tracker_fix_timeout_ms(void);
 bool purrgo_gnss_tracker_active(void);
+bool purrgo_gnss_tracker_fix_accepted(void);           /* с purrgo_gnss_tracker_start() принят хотя бы один фикс */
 
 #ifdef __cplusplus
 }

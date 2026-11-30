@@ -289,6 +289,11 @@ bool purrgo_stop2_enter(uint32_t max_ms, bool wake_on_busy)
 #define PURRGO_WDG_STOP_KICK_MS 10000U
 #endif
 
+#if PURRGO_WATCHDOG
+_Static_assert((2U * PURRGO_WDG_STOP_KICK_MS) < PURRGO_WDG_TIMEOUT_MS,
+               "PURRGO_WDG_STOP_KICK_MS must be less than half of PURRGO_WDG_TIMEOUT_MS");
+#endif
+
 /* Будильник на период сброса IWDG; без IWDG не нужен. */
 static void wdg_wake_arm(void)
 {

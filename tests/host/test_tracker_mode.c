@@ -291,6 +291,90 @@ static void test_tracker_sparse_fixes(void)
 #endif
 }
 
+#if PURRGO_GNSS_TRACKER_ACTIVE && (PURRGO_GNSS_NAP_AFTER_S > 0)
+/*
+ * Засып приёмника в навигации: карта без фикса дольше PURRGO_GNSS_NAP_AFTER_S переводит приёмник на цикл по EN.
+ * Запись трека не мешает. Любая кнопка или принятый фикс возвращают навигацию, отсчёт начинается заново.
+ */
+static void test_nav_nap(void)
+{
+    const uint32_t nap_ms = (uint32_t)PURRGO_GNSS_NAP_AFTER_S * 1000U;
+
+    fake_fs_reset();
+    fake_power_reset();
+    purrgo_hw_fault_reset();
+    memset(&app_config, 0, sizeof app_config);
+    g_now = 3000000;
+    purrgo_logger_reset();
+    purrgo_app_ui_reset();
+    purrgo_app_init();
+    app_config.log_mode = LOGGER_MODE_STANDARD;
+    purrgo_logger_set_mode(app_config.log_mode);
+
+    run_ticks(1000);
+    feed_epoch(10, 0);
+    run_ticks(1000);
+    CHECK(purrgo_app_get_gnss_solution()->valid);
+    CHECK(purrgo_app_get_state() == APP_STATE_MAP);
+
+    /* С фиксом приёмник не засыпает, как бы долго это ни длилось. */
+    for (int i = 0; i < 30; i++) {
+        feed_epoch(10, i);
+        run_ticks(1000);
+    }
+    CHECK(!purrgo_app_gnss_napping());
+
+    /* Фикса нет: пока не прошло PURRGO_GNSS_NAP_AFTER_S, приёмник работает непрерывно. */
+    run_ticks(nap_ms - 60000U);
+    CHECK(!purrgo_app_gnss_napping() && !purrgo_gnss_tracker_active());
+    CHECK(!purrgo_app_gnss_gaps_expected());
+    const int restarts_before = fake_gnss_restart_calls();
+
+    run_ticks(70000U);
+    CHECK(purrgo_app_gnss_napping() && purrgo_gnss_tracker_active());
+    CHECK(purrgo_app_gnss_gaps_expected());
+    CHECK(!purrgo_app_tracker_mode_active());                      /* экран и режим те же: карта */
+    CHECK(purrgo_app_get_state() == APP_STATE_MAP);
+    CHECK(fake_gnss_restart_calls() == restarts_before + 1 && fake_gnss_restart_profile() == (int)PURRGO_GNSS_PROFILE_TRACKER_EN);
+    CHECK(purrgo_gnss_tracker_fix_timeout_ms() > 5000U);
+
+    /* Автомат работает как в трекере: окна и паузы, приёмник включается снова и снова. */
+    run_ticks(400000U);
+    CHECK(fake_gnss_restart_calls() > restarts_before + 1);
+    CHECK(fake_power_gnss_off_calls() >= 1);
+    CHECK(purrgo_app_gnss_napping());
+
+    /* Кнопка будит приёмник: профиль навигации, засыпания нет, пока снова не пройдёт PURRGO_GNSS_NAP_AFTER_S. */
+    purrgo_app_handle_button(PURRGO_BTN_KEY1_SHORT);
+    CHECK(!purrgo_app_gnss_napping() && !purrgo_gnss_tracker_active());
+    CHECK(fake_gnss_restart_profile() == (int)PURRGO_GNSS_PROFILE_NAV);
+    run_ticks(nap_ms - 5000U);
+    CHECK(!purrgo_app_gnss_napping());
+    run_ticks(10000U);
+    CHECK(purrgo_app_gnss_napping());                              /* повторный засып через тот же срок */
+
+    /* Принятый фикс тоже возвращает навигацию. */
+    feed_epoch(40, 0);
+    run_ticks(6000U);                                              /* HOLD (точность NMEA неизвестна) и приём */
+    CHECK(!purrgo_app_gnss_napping() && !purrgo_gnss_tracker_active());
+    CHECK(fake_gnss_restart_profile() == (int)PURRGO_GNSS_PROFILE_NAV);
+
+    /* Запись трека засыпанию не мешает. */
+    app_config.log_mode = LOGGER_MODE_STANDARD;
+    purrgo_logger_set_mode(app_config.log_mode);
+    run_ticks(nap_ms + 10000U);
+    CHECK(purrgo_app_gnss_napping());
+
+    /* Меню и путевой компьютер: вход в них нажатием кнопки будит приёмник, отсчёт заново. */
+    purrgo_app_handle_button(PURRGO_BTN_KEY4_LONG);                /* карта -> Trip computer */
+    CHECK(purrgo_app_get_state() == APP_STATE_TRIP_COMPUTER && !purrgo_app_gnss_napping());
+    run_ticks(nap_ms + 10000U);
+    CHECK(purrgo_app_gnss_napping() && purrgo_app_get_state() == APP_STATE_TRIP_COMPUTER);
+    purrgo_app_handle_button(PURRGO_BTN_KEY4_SHORT);               /* Trip computer -> меню */
+    CHECK(!purrgo_app_gnss_napping());
+}
+#endif
+
 /*
  * Экран трекера обновляется раз в PURRGO_UI_TRACKER_REDRAW_MS: первый кадр при входе, дальше по таймеру (не раньше и не
  * позже), а не по данным. Сбой GNSS или SD к очередному обновлению рисует полосу ATTENTION, после исправления
@@ -366,5 +450,8 @@ int main(void)
     test_tracker_mode();
     test_tracker_exit_restores_off();
     test_tracker_status_redraw();
+#if PURRGO_GNSS_TRACKER_ACTIVE && (PURRGO_GNSS_NAP_AFTER_S > 0)
+    test_nav_nap();
+#endif
     return test_finish("test_tracker_mode");
 }

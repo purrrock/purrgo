@@ -152,6 +152,83 @@ static purrgo_gnss_duty_input_t tracker_duty_input(void) {
 }
 #endif
 
+/*
+ * Засып приёмника в навигации. Карта, путевой компьютер и меню без фикса держат приёмник в поиске на полной
+ * мощности (~25 мА против 11-18 мА с фиксом): в помещении или на стоянке без неба батарея уходит впустую. Если фикса
+ * нет дольше PURRGO_GNSS_NAP_AFTER_S, приёмник переводится на тот же цикл по EN, что и в трекере (окна поиска и
+ * паузы - gnss_duty.h), режим экрана не меняется. Запись трека засыпанию не мешает: дыры в треке лучше разряженной
+ * батареи. Выход: любая кнопка (непрерывная навигация, отсчёт начинается заново) или принятый фикс.
+ */
+#if PURRGO_GNSS_TRACKER_ACTIVE && (PURRGO_GNSS_NAP_AFTER_S > 0)
+#define GNSS_NAP 1
+static bool s_nap_active;
+static uint32_t s_nofix_since_ms;   /* с этого момента фикса нет (пока отсчёт идёт) */
+
+/* Состояния, в которых приёмник нужен непрерывно и может засыпать: не читалка (GNSS выключен), не трекер, не останов. */
+static bool nap_state_eligible(void) {
+    return !is_book_state(current_state) && current_state != APP_STATE_TRACKER_SCREEN_OFF &&
+           current_state != APP_STATE_FAULT_HALT && !purrgo_hw_dead(PURRGO_HWF_GNSS);
+}
+
+/* Подпись GNSS в строке статуса и на путевом компьютере меняется: перерисовать только то, что её показывает. */
+static void nap_ui_refresh(void) {
+    if (current_state == APP_STATE_TRIP_COMPUTER) {
+        purrgo_ui_dirty_mark(UI_DIRTY_SCREEN);
+    } else if (current_state == APP_STATE_MAP) {
+        purrgo_ui_dirty_mark(UI_DIRTY_STATUS);
+    }
+    purrgo_ui_dirty_defer();
+}
+
+static void nap_begin(uint32_t now_ms) {
+    const purrgo_gnss_duty_input_t in = tracker_duty_input();
+
+    PURRGO_LOG("GNSS nap: no fix for %lu s, EN cycle (any button wakes the receiver)\r\n",
+               (unsigned long)((uint32_t)(now_ms - s_nofix_since_ms) / 1000U));
+    s_nap_active = true;
+    purrgo_gnss_tracker_start(now_ms, &in, false);   /* холодный старт: фикса нет давно */
+    purrgo_gnss_feed_restart_silence(&gnss_feed, now_ms);
+    nap_ui_refresh();
+}
+
+/* Вернуть непрерывную навигацию (115200 бод, PSMCT, полный набор сообщений). */
+static void nap_end(uint32_t now_ms, const char *why) {
+    if (!s_nap_active) {
+        return;
+    }
+    PURRGO_LOG("GNSS nap: over (%s)\r\n", why);
+    s_nap_active = false;
+    purrgo_gnss_tracker_stop();
+    purrgo_gnss_feed_restart(&gnss_feed, now_ms);
+    last_gnss_update_ms = now_ms;
+    s_nofix_since_ms = now_ms;
+    nap_ui_refresh();
+}
+
+static void nap_service(uint32_t now_ms) {
+    if (s_nap_active) {
+        if (!nap_state_eligible()) {
+            nap_end(now_ms, "mode changed");
+            return;
+        }
+        const purrgo_gnss_duty_input_t in = tracker_duty_input();
+
+        purrgo_gnss_tracker_tick(now_ms, &in);   /* включение, приём фикса, выключение, паузы */
+        if (purrgo_gnss_tracker_fix_accepted()) {
+            nap_end(now_ms, "fix");
+        }
+        return;
+    }
+    if (!nap_state_eligible() || gnss_feed.solution.valid) {
+        s_nofix_since_ms = now_ms;   /* отсчёт идёт только пока фикса нет */
+        return;
+    }
+    if ((uint32_t)(now_ms - s_nofix_since_ms) >= ((uint32_t)PURRGO_GNSS_NAP_AFTER_S * 1000U)) {
+        nap_begin(now_ms);
+    }
+}
+#endif /* PURRGO_GNSS_TRACKER_ACTIVE && PURRGO_GNSS_NAP_AFTER_S > 0 */
+
 /* Что трекер делает с приёмником, для строки лога. */
 #if PURRGO_GNSS_TRACKER_ACTIVE
 #define TRACKER_LOG_GNSS "EN cycle"
@@ -179,6 +256,9 @@ static void tracker_mode_entered(void) {
      * Таймаут фикса длиннее на всё время режима (gnss_fix_timeout_ms); отсчёт молчания начинается
      * заново, чтобы последняя секунда до входа не считалась.
      */
+#ifdef GNSS_NAP
+    s_nap_active = false;   /* вход в трекер без кнопки (отказ дисплея): автомат ниже перезапускается, засып закончен */
+#endif
 #if PURRGO_GNSS_TRACKER_ACTIVE
     {
         const purrgo_gnss_duty_input_t in = tracker_duty_input();
@@ -229,6 +309,18 @@ bool purrgo_app_tracker_mode_active(void) {
     return current_state == APP_STATE_TRACKER_SCREEN_OFF;
 }
 
+bool purrgo_app_gnss_napping(void) {
+#ifdef GNSS_NAP
+    return s_nap_active;
+#else
+    return false;
+#endif
+}
+
+bool purrgo_app_gnss_gaps_expected(void) {
+    return purrgo_app_tracker_mode_active() || purrgo_app_gnss_napping();
+}
+
 /*
  * Приложение в покое: платформа может остановить МК (Stop 2) до кнопки, данных от приёмника или
  * ближайшего периодического тика (платформа будит МК не реже раза в несколько секунд).
@@ -270,6 +362,10 @@ void purrgo_app_init(void) {
 #endif
     first_fix_obtained = false;
     sun_countdown_known = false;
+#ifdef GNSS_NAP
+    s_nap_active = false;
+    s_nofix_since_ms = purrgo_system_time_ms();
+#endif
     last_pos_known = false;
     purrgo_poi_search_cancel();
     purrgo_map_search_close();
@@ -451,6 +547,11 @@ void purrgo_app_handle_button(purrgo_btn_t button) {
         return;
     }
 
+#ifdef GNSS_NAP
+    /* Любая кнопка будит приёмник: непрерывная навигация, дальше кнопка обрабатывается как обычно. */
+    nap_end(purrgo_system_time_ms(), "button");
+#endif
+
     /*
      * Трекер с отключённым дисплеем: единственное действие - выход по
      * одновременному нажатию K1 и K4. Остальные кнопки (случайные нажатия в
@@ -553,7 +654,7 @@ void purrgo_app_feed_gnss_byte(uint8_t byte) {
  */
 static uint32_t gnss_fix_timeout_ms(void) {
 #if PURRGO_GNSS_TRACKER_ACTIVE
-    if (current_state == APP_STATE_TRACKER_SCREEN_OFF) {
+    if (current_state == APP_STATE_TRACKER_SCREEN_OFF || purrgo_app_gnss_napping()) {
         return purrgo_gnss_tracker_fix_timeout_ms();   /* растёт вместе с паузами при промахах */
     }
 #endif
@@ -627,6 +728,9 @@ static void node_down(purrgo_hw_t hw) {
             purrgo_map_shutdown();
             break;
         case PURRGO_HWF_GNSS:
+#ifdef GNSS_NAP
+            nap_end(purrgo_system_time_ms(), "GNSS node down");   /* дальше узел отключается целиком */
+#endif
             purrgo_logger_stop();
             purrgo_gnss_feed_invalidate(&gnss_feed);
             prev_fix = gnss_feed.solution;
@@ -652,6 +756,9 @@ static void enter_halt(void) {
         if (current_state == APP_STATE_TRACKER_SCREEN_OFF) {
             purrgo_gnss_tracker_stop();
         }
+#endif
+#ifdef GNSS_NAP
+        nap_end(purrgo_system_time_ms(), "halt");
 #endif
         current_state = APP_STATE_FAULT_HALT;
         purrgo_gnss_feed_invalidate(&gnss_feed);
@@ -811,6 +918,9 @@ void purrgo_app_tick(uint32_t current_time_ms) {
 
         purrgo_gnss_tracker_tick(current_time_ms, &duty_in);   /* включение, приём фикса, выключение, паузы */
     }
+#endif
+#ifdef GNSS_NAP
+    nap_service(current_time_ms);   /* навигация без фикса: засып приёмника и выход из него */
 #endif
     if (current_state == APP_STATE_TRACKER_SCREEN_OFF && !purrgo_hw_dead(PURRGO_HWF_DISPLAY)) {
         /*

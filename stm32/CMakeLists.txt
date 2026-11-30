@@ -110,7 +110,7 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
 # инициализации периферии выполняется один тест (см. port/hwtest/hw_test.h).
 #   cmake --preset stm32u5-release -DPURRGO_HW_TEST=SD_SPEED
 # Пустое значение - обычная прошивка. Смена значения пересобирает проект.
-set(PURRGO_HW_TEST_NAMES SD_SPEED SD_POWER GNSS_BBR EINK_4GRAY EINK_PARTIAL)
+set(PURRGO_HW_TEST_NAMES SD_SPEED SD_POWER GNSS_BBR STOP_FLOOR EINK_4GRAY EINK_PARTIAL)
 set(PURRGO_HW_TEST "" CACHE STRING
     "Hardware test instead of the navigator: ${PURRGO_HW_TEST_NAMES} (empty = normal firmware)")
 set_property(CACHE PURRGO_HW_TEST PROPERTY STRINGS "" ${PURRGO_HW_TEST_NAMES})
@@ -122,6 +122,12 @@ set(PURRGO_HWTEST_GNSS_PARAMS PHASES ACQ_TIMEOUT_S ACQ_HOLD_S EN_CYCLES EN_OFF_S
     HOT_MS COLD_CYCLES COLD_TIMEOUT_S COLD_MEASURE)
 foreach(_p IN LISTS PURRGO_HWTEST_GNSS_PARAMS)
     set(PURRGO_HWTEST_GNSS_${_p} "" CACHE STRING "GNSS_BBR test parameter ${_p} (empty = default)")
+endforeach()
+
+# Параметры теста STOP_FLOOR (port/hwtest/hw_test_stop_floor.c): FIRST и LAST - диапазон шагов, START_S - пауза на старте.
+set(PURRGO_HWTEST_FLOOR_PARAMS FIRST LAST START_S)
+foreach(_p IN LISTS PURRGO_HWTEST_FLOOR_PARAMS)
+    set(PURRGO_HWTEST_FLOOR_${_p} "" CACHE STRING "STOP_FLOOR test parameter ${_p} (empty = default)")
 endforeach()
 
 if(NOT PURRGO_HW_TEST STREQUAL "")
@@ -137,6 +143,18 @@ if(NOT PURRGO_HW_TEST STREQUAL "")
     else()
         target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
             PURRGO_HW_TEST_ENABLED PURRGO_HW_TEST_${PURRGO_HW_TEST})
+    endif()
+    if(PURRGO_HW_TEST STREQUAL "STOP_FLOOR")
+        foreach(_p IN LISTS PURRGO_HWTEST_FLOOR_PARAMS)
+            set(_v "${PURRGO_HWTEST_FLOOR_${_p}}")
+            if(NOT _v STREQUAL "")
+                if(NOT _v MATCHES "^[0-9]+$")
+                    message(FATAL_ERROR "PURRGO_HWTEST_FLOOR_${_p}='${_v}': нужно целое число")
+                endif()
+                message(STATUS "STOP_FLOOR: PURRGO_HWTEST_FLOOR_${_p}=${_v}")
+                target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE PURRGO_HWTEST_FLOOR_${_p}=${_v}U)
+            endif()
+        endforeach()
     endif()
     if(PURRGO_HW_TEST STREQUAL "GNSS_BBR")
         foreach(_p IN LISTS PURRGO_HWTEST_GNSS_PARAMS)
