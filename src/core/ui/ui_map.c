@@ -42,6 +42,11 @@ typedef struct {
     int16_t cx;     /* центр маркёра на экране, px */
     int16_t cy;
 
+    /* Стрелка курса (фикс + курс): единичный вектор вперёд на экране, масштаб 10000. */
+    bool arrow;
+    int16_t hx_10k;
+    int16_t hy_10k;
+
     gfx_point_t pts[8];
     uint8_t point_count;
     bool filled;
@@ -135,14 +140,29 @@ static bool s_tail_drawn = false;
 #ifndef PURRGO_MAP_MARKER_MIN_COURSE_DELTA_DEG
 #define PURRGO_MAP_MARKER_MIN_COURSE_DELTA_DEG 10
 #endif
-#define PURRGO_MAP_POS_MARK_DIRECTION_HALF_WIDTH_PX 5
+
+/*
+ * Стрелка курса (перенесена из демо eink_part_refresh, demo/eink_demo.c). Координаты в
+ * системе маркёра, 0.1 px: f - вперёд, q - вбок. Остриё (7.5, 0), крылья (-5.5, +-5),
+ * вырез сзади (-2.5, 0). Чёрная, с белой обводкой 1.3 px снаружи, чтобы читалась на чёрном
+ * треке. Размер маркёра +-9 px вокруг центра.
+ */
+#define ARROW_TIP_F10     75
+#define ARROW_WING_F10   (-55)
+#define ARROW_WING_Q10    50
+#define ARROW_NOTCH_F10  (-25)
+#define ARROW_HALO_ORTHO10 13   /* обводка по осям, 0.1 px */
+#define ARROW_HALO_DIAG10   9   /* обводка по диагонали (1.3 / sqrt(2)) */
+#define ARROW_EXTENT_PX     9   /* окно растеризации: -9..+9 px от центра */
+#define ARROW_HALO_PAD_PX   2   /* запас на обводку и округление вершин при проверке видимости */
 
 extern int dbg_map_render_calls;
 
-/* Деление на 10000 с округлением к ближайшему (а не усечением к нулю). */
-static int32_t div_round_10k(int32_t v) {
-    return (v >= 0) ? ((v + 5000) / 10000) : -((-v + 5000) / 10000);
+/* Деление на положительное d с округлением к ближайшему (а не усечением к нулю). */
+static int32_t div_round(int32_t v, int32_t d) {
+    return (v >= 0) ? ((v + d / 2) / d) : -((-v + d / 2) / d);
 }
+
 
 /*
  * Calculates the marker geometry using integer math based on GNSS state,
@@ -154,7 +174,8 @@ static int32_t div_round_10k(int32_t v) {
  *
  * Marker states:
  *   1. Valid position + valid course:
- *      Filled narrow isosceles triangle pointing in the current course.
+ *      Black arrow with a notch at the back and a white outline, pointing in the
+ *      current course (ui_draw_arrow()).
  *
  *   2. Valid position + invalid course:
  *      Filled black equilateral triangle (pointing up). Same shape as the
@@ -220,66 +241,46 @@ static void ui_calc_marker_state(
     const int32_t half_size = size / 2;
 
     /*
-     * Every marker shape is a triangle (3 vertices).
+     * Marker shapes: course arrow (4 vertices, concave) or triangle (3 vertices).
      */
+    out_state->arrow = false;
+    out_state->hx_10k = 0;
+    out_state->hy_10k = 0;
+
     if (gnss->valid && gnss->course_valid) {
         /*
-         * Valid position and valid course:
+         * Valid position and valid course: navigator arrow with a notch at the back
+         * (see ARROW_* above). The shape itself is rasterised per pixel in
+         * ui_draw_arrow(); pts[] holds its four vertices (tip, left wing, notch,
+         * right wing) rounded to pixels and is used only for the bounding box.
          *
-         * Local triangle:
-         *       (0, -half_size)
-         *          /\
-         *         /  \
-         *        /    \
-         *   (-w, +half_size) (+w, +half_size)
-         *
-         * The marker is intentionally narrower than before:
-         * half width = 4 px instead of 6 px.
+         * Heading on the screen: course is clockwise from north, screen y points down,
+         * so forward = (sin, -cos).
          */
-        const int32_t half_width =
-            PURRGO_MAP_POS_MARK_DIRECTION_HALF_WIDTH_PX;
+        const int32_t hx = purrgo_sin_10k(out_state->course_deg);
+        const int32_t hy = -purrgo_cos_10k(out_state->course_deg);
 
-        const int32_t top_y = -half_size;
-        const int32_t bottom_y = half_size;
+        out_state->arrow = true;
+        out_state->hx_10k = (int16_t)hx;
+        out_state->hy_10k = (int16_t)hy;
 
-        const int32_t local_x[3] = {
-            0,
-            -half_width,
-            half_width
+        static const int16_t verts[4][2] = {
+            { ARROW_TIP_F10,    0 },
+            { ARROW_WING_F10,  -ARROW_WING_Q10 },
+            { ARROW_NOTCH_F10,  0 },
+            { ARROW_WING_F10,   ARROW_WING_Q10 },
         };
 
-        const int32_t local_y[3] = {
-            top_y,
-            bottom_y,
-            bottom_y
-        };
+        for (uint8_t i = 0; i < 4; i++) {
+            const int32_t f = verts[i][0];
+            const int32_t q = verts[i][1];
 
-        /*
-         * course_deg_100 is degrees * 100.
-         *
-         * The marker is intentionally rotated using whole degrees.
-         * At a 12 px marker size, the additional 1/100 degree precision
-         * has no meaningful effect on the rasterized result.
-         */
-        int32_t s = purrgo_sin_10k(out_state->course_deg);
-        int32_t c = purrgo_cos_10k(out_state->course_deg);
-
-        for (uint8_t i = 0; i < 3; i++) {
-            /*
-             * Rotate local coordinates around the marker center.
-             *
-             * sin/cos are represented as integer values scaled by 10000.
-             */
-            out_state->pts[i].x = (int16_t)(
-                cx + div_round_10k(local_x[i] * c - local_y[i] * s)
-            );
-
-            out_state->pts[i].y = (int16_t)(
-                cy + div_round_10k(local_x[i] * s + local_y[i] * c)
-            );
+            /* (f, q) -> offset on the screen: px = f*hx - q*hy, py = f*hy + q*hx. */
+            out_state->pts[i].x = (int16_t)(cx + div_round(f * hx - q * hy, 100000));
+            out_state->pts[i].y = (int16_t)(cy + div_round(f * hy + q * hx, 100000));
         }
 
-        out_state->point_count = 3;
+        out_state->point_count = 4;
         out_state->filled = true;
 
     } else if (gnss->valid) {
@@ -367,12 +368,15 @@ static void ui_calc_marker_state(
     /*
      * Do not render a partially visible marker.
      *
-     * Every vertex must fit completely inside the map viewport.
+     * Every vertex must fit completely inside the map viewport (for the arrow -
+     * together with its white outline, ARROW_HALO_PAD_PX).
      */
-    if (min_x < map_vp->offset_x ||
-        max_x >= map_vp->offset_x + map_vp->width ||
-        min_y < map_vp->offset_y ||
-        max_y >= map_vp->offset_y + map_vp->height) {
+    const int16_t pad = out_state->arrow ? ARROW_HALO_PAD_PX : 0;
+
+    if (min_x - pad < map_vp->offset_x ||
+        max_x + pad >= map_vp->offset_x + map_vp->width ||
+        min_y - pad < map_vp->offset_y ||
+        max_y + pad >= map_vp->offset_y + map_vp->height) {
         return;
     }
 
@@ -486,6 +490,70 @@ static void ui_restore_marker_bg(gfx_context_t* gfx) {
     gfx->color_fg = old_fg;
 }
 
+/* Треугольник (a, b, c) в 0.1 px, включая границу: точка внутри, если не лежит по разные стороны рёбер. */
+static int32_t arrow_edge(int32_t ax, int32_t ay, int32_t bx, int32_t by, int32_t px, int32_t py) {
+    return (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+}
+
+static bool arrow_in_tri(int32_t px, int32_t py,
+                         int32_t ax, int32_t ay, int32_t bx, int32_t by, int32_t cx, int32_t cy) {
+    const int32_t d1 = arrow_edge(ax, ay, bx, by, px, py);
+    const int32_t d2 = arrow_edge(bx, by, cx, cy, px, py);
+    const int32_t d3 = arrow_edge(cx, cy, ax, ay, px, py);
+    return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+}
+
+/*
+ * Точка (px10, py10) - смещение от центра маркёра в 0.1 px экрана - внутри стрелки.
+ * Стрелка = два треугольника (остриё, крыло, вырез), общее ребро - ось.
+ */
+static bool arrow_contains(int32_t px10, int32_t py10, int32_t hx, int32_t hy) {
+    /* В систему маркёра: f - вперёд, q - вбок (hx, hy - масштаб 10000). */
+    const int32_t f = div_round(px10 * hx + py10 * hy, 10000);
+    const int32_t q = div_round(-px10 * hy + py10 * hx, 10000);
+
+    return arrow_in_tri(f, q, ARROW_TIP_F10, 0, ARROW_WING_F10,  ARROW_WING_Q10, ARROW_NOTCH_F10, 0) ||
+           arrow_in_tri(f, q, ARROW_TIP_F10, 0, ARROW_NOTCH_F10, 0,               ARROW_WING_F10, -ARROW_WING_Q10);
+}
+
+/*
+ * Стрелка курса попиксельно, целочисленно (алгоритм демо eink_part_refresh): чёрные
+ * пиксели внутри стрелки, белые - те, у которых в радиусе 1.3 px (8 направлений)
+ * есть пиксель стрелки. Остальное (фон, трек) не трогается.
+ */
+static void ui_draw_arrow(gfx_context_t* gfx, const marker_state_t* state) {
+    static const int8_t nb[8][2] = {
+        {  ARROW_HALO_ORTHO10, 0 }, { -ARROW_HALO_ORTHO10, 0 },
+        { 0,  ARROW_HALO_ORTHO10 }, { 0, -ARROW_HALO_ORTHO10 },
+        {  ARROW_HALO_DIAG10,  ARROW_HALO_DIAG10 }, { -ARROW_HALO_DIAG10,  ARROW_HALO_DIAG10 },
+        {  ARROW_HALO_DIAG10, -ARROW_HALO_DIAG10 }, { -ARROW_HALO_DIAG10, -ARROW_HALO_DIAG10 },
+    };
+    const int32_t hx = state->hx_10k;
+    const int32_t hy = state->hy_10k;
+
+    for (int32_t dy = -ARROW_EXTENT_PX; dy <= ARROW_EXTENT_PX; dy++) {
+        for (int32_t dx = -ARROW_EXTENT_PX; dx <= ARROW_EXTENT_PX; dx++) {
+            const int32_t px = dx * 10;
+            const int32_t py = dy * 10;
+            const int16_t sx = (int16_t)(state->cx + dx);
+            const int16_t sy = (int16_t)(state->cy + dy);
+
+            if (arrow_contains(px, py, hx, hy)) {
+                gfx_set_color(gfx, BLACK, gfx->color_bg);
+                gfx_draw_pixel(gfx, sx, sy);
+                continue;
+            }
+            for (uint8_t k = 0; k < 8; k++) {
+                if (arrow_contains(px + nb[k][0], py + nb[k][1], hx, hy)) {
+                    gfx_set_color(gfx, WHITE, gfx->color_bg);
+                    gfx_draw_pixel(gfx, sx, sy);
+                    break;
+                }
+            }
+        }
+    }
+}
+
 static void ui_draw_marker(gfx_context_t* gfx, const marker_state_t* state) {
     if (!state->rendered) return;
 
@@ -494,7 +562,9 @@ static void ui_draw_marker(gfx_context_t* gfx, const marker_state_t* state) {
      */
     gfx_color_t old_fg = gfx->color_fg;
 
-    if (state->filled) {
+    if (state->arrow) {
+        ui_draw_arrow(gfx, state);
+    } else if (state->filled) {
         /*
          * Чёрная заливка строго внутри белой рамки: обычные fill + outline
          * растеризуют края по-разному и заливка местами выходила за рамку.
