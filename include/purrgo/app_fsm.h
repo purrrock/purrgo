@@ -111,6 +111,13 @@ const purrgo_gnss_solution_t* purrgo_app_get_gnss_solution(void);
  * считаются от неё, а при её отсутствии - от центра карты.
  */
 bool purrgo_app_get_last_position(int32_t* lat_1e7, int32_t* lon_1e7);
+
+/*
+ * Решение приёмника (UTC, с датой и временем) в момент последнего действующего фикса с включения прибора:
+ * экран трекера показывает по нему LAST FIX. Применять часовой пояс (purrgo_time_apply_timezone()) должен
+ * вызывающий. false - фикса с достоверным временем ещё не было.
+ */
+bool purrgo_app_get_last_fix_time(purrgo_gnss_solution_t* utc);
 const purrgo_sun_info_t* purrgo_app_get_sun_info(void);
 
 // Уведомление конечного автомата о том, что маркер был успешно отрисован

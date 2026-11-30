@@ -16,6 +16,8 @@
 #include "purrgo/supply.h"
 #include "purrgo/track_logger.h"
 #include "purrgo/tracker_status.h"
+#include "purrgo/purrgo_time.h"
+#include "purrgo/config.h"
 
 #include "purrgo/gfx_text.h"
 #include "purrgo/gfx_rect.h"
@@ -165,12 +167,25 @@ static void ui_render_tracker_off(gfx_context_t* gfx)
     /* Состояние: запись и GNSS. */
     ui_tracker_row(gfx, 20, "REC", purrgo_tracker_rec_text(purrgo_tracker_rec_status(&in)));
     ui_tracker_row(gfx, 32, "GNSS", purrgo_tracker_gnss_text(purrgo_tracker_gnss_status(&in)));
+    {
+        /* Дата и время последнего фикса по часовому поясу пользователя. */
+        purrgo_gnss_solution_t utc, local;
+
+        if (purrgo_app_get_last_fix_time(&utc) &&
+            purrgo_time_apply_timezone(&utc, &local, app_config.tz_offset_minutes)) {
+            (void)purrgo_snprintf(text, sizeof text, "%02u.%02u %02u:%02u", (unsigned)local.day,
+                                  (unsigned)local.month, (unsigned)local.hours, (unsigned)local.minutes);
+        } else {
+            (void)purrgo_snprintf(text, sizeof text, "NO FIX YET");
+        }
+        ui_tracker_row(gfx, 44, "LAST FIX", text);
+    }
 
     /* Итоги трека. */
     (void)purrgo_snprintf(text, sizeof text, "%u", (unsigned)stats.points);
-    ui_tracker_row(gfx, 52, "POINTS", text);
+    ui_tracker_row(gfx, 64, "POINTS", text);
     ui_tracker_format_distance(text, sizeof text, stats.distance_m);
-    ui_tracker_row(gfx, 64, "TRACK", text);
+    ui_tracker_row(gfx, 76, "TRACK", text);
     if (stats.last_valid) {
         (void)purrgo_snprintf(text, sizeof text, "%02u.%02u %02u:%02u", (unsigned)stats.last_day,
                               (unsigned)stats.last_month, (unsigned)stats.last_hours,
@@ -178,21 +193,21 @@ static void ui_render_tracker_off(gfx_context_t* gfx)
     } else {
         (void)purrgo_snprintf(text, sizeof text, "NO POINTS YET");
     }
-    ui_tracker_row(gfx, 76, "LAST PT", text);
+    ui_tracker_row(gfx, 88, "LAST PT", text);
 
     /* Неисправность: заметная инверсная полоса. */
     if (!purrgo_tracker_status_ok(&in)) {
         gfx_set_color(gfx, WHITE, BLACK);
-        gfx_fill_rect(gfx, 0, 98, PURRGO_HW_DISPLAY_WIDTH_PX, 11);
-        ui_draw_centered(gfx, 100, "ATTENTION: CHECK DEVICE");
+        gfx_fill_rect(gfx, 0, 110, PURRGO_HW_DISPLAY_WIDTH_PX, 11);
+        ui_draw_centered(gfx, 112, "ATTENTION: CHECK DEVICE");
         gfx_set_color(gfx, BLACK, WHITE);
     }
 
-    gfx_draw_rect(gfx, 8, 124, (int16_t)(PURRGO_HW_DISPLAY_WIDTH_PX - 16), 42);
-    ui_draw_centered(gfx, 134, "SCREEN IS OFF, UPDATED");
+    gfx_draw_rect(gfx, 8, 132, (int16_t)(PURRGO_HW_DISPLAY_WIDTH_PX - 16), 42);
+    ui_draw_centered(gfx, 142, "SCREEN IS OFF, UPDATED");
     (void)purrgo_snprintf(text, sizeof text, "EVERY %u MIN",
                           (unsigned)(PURRGO_UI_TRACKER_REDRAW_MS / 60000U));
-    ui_draw_centered(gfx, 146, text);
+    ui_draw_centered(gfx, 154, text);
 
     ui_draw_centered(gfx, 190, "TO EXIT PRESS");
     ui_draw_centered(gfx, 202, "K1 + K4");

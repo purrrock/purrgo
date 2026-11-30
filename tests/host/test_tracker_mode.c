@@ -406,6 +406,11 @@ static void test_tracker_status_redraw(void)
     purrgo_app_handle_button(PURRGO_BTN_KEY3_SHORT);
     CHECK(purrgo_app_tracker_mode_active());
 
+    /* Время последнего фикса запомнено (поле LAST FIX) и не пропадает с устареванием решения в трекере. */
+    purrgo_gnss_solution_t fix_time;
+    CHECK(purrgo_app_get_last_fix_time(&fix_time));
+    CHECK(fix_time.time_valid && fix_time.day >= 1 && fix_time.month >= 1);
+
     /* Первый кадр - сразу при входе. */
     CHECK(purrgo_app_ui_needs_render(g_now));
     memset(g_fb, 0, sizeof g_fb);

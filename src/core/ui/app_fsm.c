@@ -54,6 +54,9 @@ static uint32_t last_gnss_update_ms = 0;
 static bool last_pos_known = false;
 static int32_t last_pos_lat_1e7 = 0;
 static int32_t last_pos_lon_1e7 = 0;
+/* Время (UTC) последнего действующего фикса с достоверной датой (purrgo_app_get_last_fix_time()). */
+static bool last_fix_time_known = false;
+static purrgo_gnss_solution_t last_fix_time;
 
 /* Диагностические строки приёмника в логе в трекере: раз в минуту (на карте - раз в 5 с). */
 #define TRACKER_DIAG_LOG_INTERVAL_MS 60000U
@@ -367,6 +370,7 @@ void purrgo_app_init(void) {
     s_nofix_since_ms = purrgo_system_time_ms();
 #endif
     last_pos_known = false;
+    last_fix_time_known = false;
     purrgo_poi_search_cancel();
     purrgo_map_search_close();
     last_sun_update_ms = 0;
@@ -629,6 +633,14 @@ void purrgo_app_notify_marker_rendered(const purrgo_gnss_solution_t* rendered_fi
 
 const purrgo_gnss_solution_t* purrgo_app_get_gnss_solution(void) {
     return &gnss_feed.solution;
+}
+
+bool purrgo_app_get_last_fix_time(purrgo_gnss_solution_t* utc) {
+    if (!last_fix_time_known || utc == NULL) {
+        return false;
+    }
+    *utc = last_fix_time;
+    return true;
 }
 
 bool purrgo_app_get_last_position(int32_t* lat_1e7, int32_t* lon_1e7) {
@@ -1124,6 +1136,11 @@ void purrgo_app_update(const purrgo_gnss_solution_t* current_fix) {
      * заряда. Экран обновляется только по таймеру (purrgo_app_tick,
      * PURRGO_UI_TRACKER_REDRAW_MS) и берёт итоги и сбои у логгера при выводе.
      */
+    if (current_fix->valid && current_fix->time_valid) {
+        last_fix_time = *current_fix;
+        last_fix_time_known = true;
+    }
+
     if (current_state == APP_STATE_TRACKER_SCREEN_OFF) {
         prev_fix = *current_fix;
         if (gnss_feed.fix_seq != tracker_logged_seq) {
