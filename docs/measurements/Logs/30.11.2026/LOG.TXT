@@ -1,0 +1,305 @@
+=== PURRGO log, uptime 3689 ms ===
+[3.681] SD LOG: enabled
+[3.684] App FSM OK
+[3.686] WDG: IWDG started, timeout ~25 s
+[3.714] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/water.idx opened OK
+[3.773] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/water.mlp opened OK
+[3.783] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/water.db opened OK
+[3.797] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/waterways.idx opened OK
+[3.838] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/waterways.mlp opened OK
+[3.919] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/roads.idx opened OK
+[4.116] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/roads.mlp opened OK
+[4.133] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/pois.idx opened OK
+[4.168] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/pois.db opened OK
+[4.339] wpt layer: 0 points (route=0 dir=1)
+[4.663] Track: waiting, fix=0 time=0 (PVT fixType=0 valid=0x00 tAcc=0 ns sv=0 utc=0000-00-00 00:00:00)
+[4.945] GNSS: listening for NMEA at 115200 baud
+[4.991] GNSS: link OK at 115200 baud
+[4.995] GNSS: TX NMEA/rate VALSET[RAM] RATE-MEAS=1000 RATE-NAV=1 MSGOUT-GGA=1 MSGOUT-RMC=1 MSGOUT-GSA=1 MSGOUT-GLL=0 MSGOUT-GSV=0 MSGOUT-VTG=0 (54 B)
+[5.013] GNSS: TX Signals VALSET[RAM] SIGNAL-SBAS=0 SIGNAL-GLO=0 SIGNAL-BDS-B1C=0 SIGNAL-BDS-B1I=1 SIGNAL-BDS=1 (37 B)
+[5.027] GNSS: TX NAV-PVT VALSET[RAM] MSGOUT-NAV-PVT=1 (17 B)
+[5.034] GNSS: TX NAV-ODO VALSET[RAM] MSGOUT-NAV-ODO=1 (17 B)
+[5.041] GNSS: TX MON-RF VALSET[RAM] MSGOUT-MON-RF=1 (17 B)
+[5.048] GNSS: TX NAV-DOP VALSET[RAM] MSGOUT-NAV-DOP=1 (17 B)
+[5.055] GNSS: TX NAV-STATUS VALSET[RAM] MSGOUT-NAV-STATUS=1 (17 B)
+[5.062] GNSS: TX ITFM VALSET[RAM] ITFM-ENABLE=1 (17 B)
+[5.069] GNSS: TX ODO enable/profile VALSET[RAM] ODO-USE=1 ODO-PROFILE=1 (22 B)
+[5.078] GNSS: TX DYNMODEL VALSET[RAM] DYNMODEL=0 (17 B)
+[5.085] GNSS: TX TIMEPULSE quiet VALSET[RAM] TP1-ENA=1 TP-LEN=0 TP-LEN-LOCK=0 (33 B)
+[5.095] GNSS: TX NMEA off VALSET[RAM] UART1OUTPROT-NMEA=0 (17 B)
+[5.103] GNSS: TX PSM no-off VALSET[RAM] PM-DONOTENTEROFF=1 (17 B)
+[5.110] GNSS: TX PSM mode VALSET[RAM] PM-OPERATEMODE=PSMCT (17 B)
+[5.682] Track: ready, fix=1 time=1 (PVT fixType=3 valid=0x37 tAcc=45 ns sv=5 utc=2026-11-30 11:30:00)
+[5.722] purrgo_fs_open: 0:/PURRGO/TRACKS/32A01AB8.gpx opened OK
+[5.729] Track logging started
+[5.732] Sound: INFO (LOW)
+[7.998] GNSS: UBX replies: ACK=15 NAK=0 (last: ACK class 0x01 id 0x10)
+[8.004] GNSS: PSM state 3 (tracking)
+[8.626] GNSS: config confirmed by module (14/14 replies), retry skipped
+[8.653] Stop2: first entry, wake period <= 262 ms
+[9.416] E-Ink: HAT sleep (idle), was awake 9416 ms; total awake 9 s, asleep 0 s, wakes 0
+[10.692] E-Ink: HAT wake, was asleep 1276 ms
+[18.265] E-Ink: HAT sleep (idle), was awake 7573 ms; total awake 16 s, asleep 1 s, wakes 1
+[18.617] Tracker mode: entered (EN cycle, period 15 s, SD parked between writes)
+[18.635] GNSS duty: on #1 (hot start, timeout 25 s, misses 0)
+[18.641] GNSS: power off (EN low)
+[18.845] GNSS: listening for NMEA at 38400 baud
+[18.849] GNSS: power on (EN high)
+[18.879] E-Ink: HAT wake, was asleep 614 ms
+[19.129] GNSS: link OK at 38400 baud
+[19.132] GNSS: TX NMEA/rate VALSET[RAM+BBR] RATE-MEAS=1000 RATE-NAV=1 MSGOUT-GGA=1 MSGOUT-RMC=1 MSGOUT-GSA=1 MSGOUT-GLL=0 MSGOUT-GSV=0 MSGOUT-VTG=0 (54 B)
+[19.160] GNSS: TX Signals VALSET[RAM+BBR] SIGNAL-SBAS=0 SIGNAL-GLO=0 SIGNAL-BDS-B1C=0 SIGNAL-BDS-B1I=1 SIGNAL-BDS=1 (37 B)
+[19.181] GNSS: TX NAV-PVT VALSET[RAM+BBR] MSGOUT-NAV-PVT=1 (17 B)
+[19.192] GNSS: TX NAV-ODO VALSET[RAM+BBR] MSGOUT-NAV-ODO=1 (17 B)
+[19.202] GNSS: TX MON-RF VALSET[RAM+BBR] MSGOUT-MON-RF=1 (17 B)
+[19.212] GNSS: TX NAV-DOP VALSET[RAM+BBR] MSGOUT-NAV-DOP=1 (17 B)
+[19.223] GNSS: TX NAV-STATUS VALSET[RAM+BBR] MSGOUT-NAV-STATUS=1 (17 B)
+[19.234] GNSS: TX ITFM VALSET[RAM+BBR] ITFM-ENABLE=1 (17 B)
+[19.244] GNSS: TX ODO enable/profile VALSET[RAM+BBR] ODO-USE=1 ODO-PROFILE=1 (22 B)
+[19.257] GNSS: TX DYNMODEL VALSET[RAM+BBR] DYNMODEL=0 (17 B)
+[19.267] GNSS: TX TIMEPULSE quiet VALSET[RAM+BBR] TP1-ENA=1 TP-LEN=0 TP-LEN-LOCK=0 (33 B)
+[19.284] GNSS: TX NMEA off VALSET[RAM+BBR] UART1OUTPROT-NMEA=0 (17 B)
+[19.294] GNSS: TX PSM no-off VALSET[RAM] PM-DONOTENTEROFF=1 (17 B)
+[19.305] GNSS: TX PSM mode VALSET[RAM] PM-OPERATEMODE=PSMCT (17 B)
+[22.055] E-Ink: HAT sleep (idle), was awake 3176 ms; total awake 20 s, asleep 1 s, wakes 2
+[22.147] GNSS: UBX replies: ACK=14 NAK=0 (last: ACK class 0x06 id 0x8A)
+[22.153] GNSS: PSM state 2 (acquisition)
+[22.830] GNSS: config confirmed by module (14/14 replies), retry skipped
+[23.984] Map files released (idle 20277 ms)
+[25.523] GNSS duty: fix in 6888 ms (slow 0 of 3)
+[25.527] GNSS: power off (EN low)
+[33.636] GNSS duty: on #2 (hot start, timeout 25 s, misses 0)
+[33.642] GNSS: listening for NMEA at 38400 baud
+[33.646] GNSS: power on (EN high)
+[33.943] GNSS: link OK at 38400 baud
+[33.946] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[37.353] GNSS: PSM state 0 (off)
+[41.380] GNSS duty: fix in 7744 ms (slow 0 of 3)
+[41.384] GNSS: power off (EN low)
+[48.637] GNSS duty: on #3 (hot start, timeout 25 s, misses 0)
+[48.643] GNSS: listening for NMEA at 38400 baud
+[48.647] GNSS: power on (EN high)
+[48.938] GNSS: link OK at 38400 baud
+[48.941] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[58.207] GNSS duty: fix in 9570 ms (slow 1 of 3)
+[58.212] GNSS: power off (EN low)
+[63.638] GNSS duty: on #4 (hot start, timeout 25 s, misses 0)
+[63.644] GNSS: listening for NMEA at 38400 baud
+[63.648] GNSS: power on (EN high)
+[63.945] GNSS: link OK at 38400 baud
+[63.948] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[68.126] GNSS duty: fix in 4488 ms (slow 0 of 3)
+[68.131] GNSS: power off (EN low)
+[78.640] GNSS duty: on #5 (hot start, timeout 25 s, misses 0)
+[78.646] GNSS: listening for NMEA at 38400 baud
+[78.650] GNSS: power on (EN high)
+[78.947] GNSS: link OK at 38400 baud
+[78.950] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[103.641] GNSS: power off (EN low)
+[103.644] GNSS duty: no fix (timeout), miss 1 in a row, pause 15 s
+[118.642] GNSS duty: on #6 (hot start, timeout 25 s, misses 1)
+[118.648] GNSS: listening for NMEA at 38400 baud
+[118.652] GNSS: power on (EN high)
+[118.655] GNSS fix timeout
+[118.946] GNSS: link OK at 38400 baud
+[118.949] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[143.643] GNSS: power off (EN low)
+[143.646] GNSS duty: no fix (timeout), miss 2 in a row, pause 30 s
+[173.644] GNSS duty: on #7 (hot start, timeout 25 s, misses 2)
+[173.650] GNSS: listening for NMEA at 38400 baud
+[173.654] GNSS: power on (EN high)
+[173.943] GNSS: link OK at 38400 baud
+[173.946] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[198.645] GNSS: power off (EN low)
+[198.648] GNSS duty: no fix (timeout), miss 3 in a row, pause 60 s
+[258.646] GNSS duty: on #8 (hot start, timeout 25 s, misses 3)
+[258.652] GNSS: listening for NMEA at 38400 baud
+[258.656] GNSS: power on (EN high)
+[258.958] GNSS: link OK at 38400 baud
+[258.961] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[277.181] GNSS duty: fix in 18535 ms (slow 1 of 3)
+[277.186] GNSS: power off (EN low)
+[278.182] GNSS duty: on #9 (hot start, timeout 25 s, misses 0)
+[278.188] GNSS: listening for NMEA at 38400 baud
+[278.192] GNSS: power on (EN high)
+[278.490] GNSS: link OK at 38400 baud
+[278.493] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[303.183] GNSS: power off (EN low)
+[303.186] GNSS duty: no fix (timeout), miss 1 in a row, pause 15 s
+[318.184] GNSS duty: on #10 (hot start, timeout 25 s, misses 1)
+[318.190] GNSS: listening for NMEA at 38400 baud
+[318.194] GNSS: power on (EN high)
+[318.500] GNSS: link OK at 38400 baud
+[318.503] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[318.932] E-Ink: HAT wake, was asleep 296877 ms
+[320.591] E-Ink: HAT sleep (idle), was awake 1659 ms; total awake 21 s, asleep 298 s, wakes 3
+[327.271] GNSS fix timeout
+[343.185] GNSS: power off (EN low)
+[343.188] GNSS duty: no fix (timeout), miss 2 in a row, pause 30 s
+[373.186] GNSS duty: on #11 (hot start, timeout 25 s, misses 2)
+[373.192] GNSS: listening for NMEA at 38400 baud
+[373.196] GNSS: power on (EN high)
+[373.500] GNSS: link OK at 38400 baud
+[373.503] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[392.145] GNSS duty: fix in 18959 ms (slow 1 of 3)
+[392.150] GNSS: power off (EN low)
+[393.146] GNSS duty: on #12 (hot start, timeout 25 s, misses 0)
+[393.152] GNSS: listening for NMEA at 38400 baud
+[393.156] GNSS: power on (EN high)
+[393.164] purrgo_fs_open: 0:/PURRGO/TRACKS/32A01AB8.gpx opened OK
+[393.449] GNSS: link OK at 38400 baud
+[393.452] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[396.116] GNSS duty: fix in 2970 ms (slow 0 of 3)
+[396.121] GNSS: power off (EN low)
+[408.147] GNSS duty: on #13 (hot start, timeout 25 s, misses 0)
+[408.153] GNSS: listening for NMEA at 38400 baud
+[408.157] GNSS: power on (EN high)
+[408.434] GNSS: link OK at 38400 baud
+[408.437] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[433.148] GNSS: power off (EN low)
+[433.151] GNSS duty: no fix (timeout), miss 1 in a row, pause 15 s
+[448.149] GNSS duty: on #14 (hot start, timeout 25 s, misses 1)
+[448.155] GNSS: listening for NMEA at 38400 baud
+[448.159] GNSS: power on (EN high)
+[448.162] GNSS fix timeout
+[448.464] GNSS: link OK at 38400 baud
+[448.467] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[453.586] GNSS duty: fix in 5437 ms (slow 0 of 3)
+[453.591] GNSS: power off (EN low)
+[463.150] GNSS duty: on #15 (hot start, timeout 25 s, misses 0)
+[463.156] GNSS: listening for NMEA at 38400 baud
+[463.160] GNSS: power on (EN high)
+[463.437] GNSS: link OK at 38400 baud
+[463.440] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[488.151] GNSS: power off (EN low)
+[488.154] GNSS duty: no fix (timeout), miss 1 in a row, pause 15 s
+[503.152] GNSS duty: on #16 (hot start, timeout 25 s, misses 1)
+[503.158] GNSS: listening for NMEA at 38400 baud
+[503.162] GNSS: power on (EN high)
+[503.458] GNSS: link OK at 38400 baud
+[503.461] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[504.252] GNSS fix timeout
+[528.153] GNSS: power off (EN low)
+[528.156] GNSS duty: no fix (timeout), miss 2 in a row, pause 30 s
+[558.154] GNSS duty: on #17 (hot start, timeout 25 s, misses 2)
+[558.160] GNSS: listening for NMEA at 38400 baud
+[558.164] GNSS: power on (EN high)
+[558.416] GNSS: link OK at 38400 baud
+[558.419] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[562.612] GNSS duty: fix in 4458 ms (slow 0 of 3)
+[562.617] GNSS: power off (EN low)
+[573.155] GNSS duty: on #18 (hot start, timeout 25 s, misses 0)
+[573.161] GNSS: listening for NMEA at 38400 baud
+[573.165] GNSS: power on (EN high)
+[573.442] GNSS: link OK at 38400 baud
+[573.445] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[579.453] GNSS duty: fix in 6298 ms (slow 0 of 3)
+[579.458] GNSS: power off (EN low)
+[588.156] GNSS duty: on #19 (hot start, timeout 25 s, misses 0)
+[588.162] GNSS: listening for NMEA at 38400 baud
+[588.166] GNSS: power on (EN high)
+[588.443] GNSS: link OK at 38400 baud
+[588.446] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[602.249] GNSS duty: fix in 14093 ms (slow 1 of 3)
+[602.254] GNSS: power off (EN low)
+[603.250] GNSS duty: on #20 (hot start, timeout 25 s, misses 0)
+[603.256] GNSS: listening for NMEA at 38400 baud
+[603.260] GNSS: power on (EN high)
+[603.527] GNSS: link OK at 38400 baud
+[603.530] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[619.079] E-Ink: HAT wake, was asleep 298488 ms
+[620.738] E-Ink: HAT sleep (idle), was awake 1659 ms; total awake 23 s, asleep 597 s, wakes 4
+[628.251] GNSS: power off (EN low)
+[628.254] GNSS duty: no fix (timeout), miss 1 in a row, pause 15 s
+[643.252] GNSS duty: on #21 (hot start, timeout 25 s, misses 1)
+[643.258] GNSS: listening for NMEA at 38400 baud
+[643.262] GNSS: power on (EN high)
+[643.561] GNSS: link OK at 38400 baud
+[643.564] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[652.336] GNSS fix timeout
+[652.795] GNSS duty: fix in 9543 ms (slow 1 of 3)
+[652.800] GNSS: power off (EN low)
+[658.253] GNSS duty: on #22 (hot start, timeout 25 s, misses 0)
+[658.259] GNSS: listening for NMEA at 38400 baud
+[658.263] GNSS: power on (EN high)
+[658.565] GNSS: link OK at 38400 baud
+[658.568] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[683.254] GNSS: power off (EN low)
+[683.257] GNSS duty: no fix (timeout), miss 1 in a row, pause 15 s
+[698.255] GNSS duty: on #23 (hot start, timeout 25 s, misses 1)
+[698.261] GNSS: listening for NMEA at 38400 baud
+[698.265] GNSS: power on (EN high)
+[698.543] GNSS: link OK at 38400 baud
+[698.546] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[703.304] GNSS fix timeout
+[711.277] GNSS duty: fix in 13022 ms (slow 1 of 3)
+[711.282] GNSS: power off (EN low)
+[713.265] GNSS duty: on #24 (hot start, timeout 25 s, misses 0)
+[713.270] GNSS: listening for NMEA at 38400 baud
+[713.275] GNSS: power on (EN high)
+[713.556] GNSS: link OK at 38400 baud
+[713.559] GNSS: after EN only UBX (1 frames), NMEA off: settings kept in BBR, config not sent
+[714.341] Tracker mode: left
+[714.347] purrgo_fs_open: 0:/PURRGO/TRACKS/32A01AB8.gpx opened OK
+[714.353] GNSS: power off (EN low)
+[714.557] GNSS: listening for NMEA at 38400 baud
+[714.561] GNSS: power on (EN high)
+[714.584] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/water.idx opened OK
+[714.643] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/water.mlp opened OK
+[714.654] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/water.db opened OK
+[714.668] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/waterways.idx opened OK
+[714.709] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/waterways.mlp opened OK
+[714.790] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/roads.idx opened OK
+[714.987] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/roads.mlp opened OK
+[715.005] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/pois.idx opened OK
+[715.041] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/pois.db opened OK
+[715.214] E-Ink: HAT wake, was asleep 94476 ms
+[715.218] GNSS: TX UART1-BAUDRATE=115200 (20 B)
+[715.228] GNSS: NMEA at 38400 baud, module -> 115200 baud
+[715.318] GNSS: UART at 115200 baud, waiting for NMEA
+[715.724] GNSS: link OK at 115200 baud
+[715.728] GNSS: TX NMEA/rate VALSET[RAM] RATE-MEAS=1000 RATE-NAV=1 MSGOUT-GGA=1 MSGOUT-RMC=1 MSGOUT-GSA=1 MSGOUT-GLL=0 MSGOUT-GSV=0 MSGOUT-VTG=0 (54 B)
+[715.746] GNSS: TX Signals VALSET[RAM] SIGNAL-SBAS=0 SIGNAL-GLO=0 SIGNAL-BDS-B1C=0 SIGNAL-BDS-B1I=1 SIGNAL-BDS=1 (37 B)
+[715.760] GNSS: TX NAV-PVT VALSET[RAM] MSGOUT-NAV-PVT=1 (17 B)
+[715.768] GNSS: TX NAV-ODO VALSET[RAM] MSGOUT-NAV-ODO=1 (17 B)
+[715.775] GNSS: TX MON-RF VALSET[RAM] MSGOUT-MON-RF=1 (17 B)
+[715.782] GNSS: TX NAV-DOP VALSET[RAM] MSGOUT-NAV-DOP=1 (17 B)
+[715.789] GNSS: TX NAV-STATUS VALSET[RAM] MSGOUT-NAV-STATUS=1 (17 B)
+[715.797] GNSS: TX ITFM VALSET[RAM] ITFM-ENABLE=1 (17 B)
+[715.804] GNSS: TX ODO enable/profile VALSET[RAM] ODO-USE=1 ODO-PROFILE=1 (22 B)
+[715.813] GNSS: TX DYNMODEL VALSET[RAM] DYNMODEL=0 (17 B)
+[715.820] GNSS: TX TIMEPULSE quiet VALSET[RAM] TP1-ENA=1 TP-LEN=0 TP-LEN-LOCK=0 (33 B)
+[715.830] GNSS: TX NMEA off VALSET[RAM] UART1OUTPROT-NMEA=0 (17 B)
+[715.838] GNSS: TX PSM no-off VALSET[RAM] PM-DONOTENTEROFF=1 (17 B)
+[715.846] GNSS: TX PSM mode VALSET[RAM] PM-OPERATEMODE=PSMCT (17 B)
+[718.728] GNSS: UBX replies: ACK=14 NAK=0 (last: ACK class 0x06 id 0x8A)
+[718.958] E-Ink: HAT sleep (idle), was awake 3744 ms; total awake 27 s, asleep 691 s, wakes 5
+[719.260] E-Ink: HAT wake, was asleep 302 ms
+[719.353] GNSS: config not confirmed (0/14 replies), retry
+[719.358] GNSS: TX NMEA/rate VALSET[RAM] RATE-MEAS=1000 RATE-NAV=1 MSGOUT-GGA=1 MSGOUT-RMC=1 MSGOUT-GSA=1 MSGOUT-GLL=0 MSGOUT-GSV=0 MSGOUT-VTG=0 (54 B)
+[719.377] GNSS: TX Signals VALSET[RAM] SIGNAL-SBAS=0 SIGNAL-GLO=0 SIGNAL-BDS-B1C=0 SIGNAL-BDS-B1I=1 SIGNAL-BDS=1 (37 B)
+[719.391] GNSS: TX NAV-PVT VALSET[RAM] MSGOUT-NAV-PVT=1 (17 B)
+[719.398] GNSS: TX NAV-ODO VALSET[RAM] MSGOUT-NAV-ODO=1 (17 B)
+[719.405] GNSS: TX MON-RF VALSET[RAM] MSGOUT-MON-RF=1 (17 B)
+[719.412] GNSS: TX NAV-DOP VALSET[RAM] MSGOUT-NAV-DOP=1 (17 B)
+[719.419] GNSS: TX NAV-STATUS VALSET[RAM] MSGOUT-NAV-STATUS=1 (17 B)
+[719.427] GNSS: TX ITFM VALSET[RAM] ITFM-ENABLE=1 (17 B)
+[719.434] GNSS: TX ODO enable/profile VALSET[RAM] ODO-USE=1 ODO-PROFILE=1 (22 B)
+[719.443] GNSS: TX DYNMODEL VALSET[RAM] DYNMODEL=0 (17 B)
+[719.450] GNSS: TX TIMEPULSE quiet VALSET[RAM] TP1-ENA=1 TP-LEN=0 TP-LEN-LOCK=0 (33 B)
+[719.461] GNSS: TX NMEA off VALSET[RAM] UART1OUTPROT-NMEA=0 (17 B)
+[719.468] GNSS: TX PSM no-off VALSET[RAM] PM-DONOTENTEROFF=1 (17 B)
+[719.476] GNSS: TX PSM mode VALSET[RAM] PM-OPERATEMODE=PSMCT (17 B)
+[720.520] GNSS fix timeout
+[724.004] GNSS: UBX replies: ACK=28 NAK=0 (last: ACK class 0x06 id 0x8A)
+[730.349] E-Ink: HAT sleep (idle), was awake 11089 ms; total awake 38 s, asleep 692 s, wakes 6
+[730.422] E-Ink: HAT wake, was asleep 73 ms
+[745.367] E-Ink: HAT sleep (idle), was awake 14945 ms; total awake 53 s, asleep 692 s, wakes 7
+[745.565] E-Ink: HAT wake, was asleep 198 ms
+[748.946] Powering off...
+[749.001] Track logging stop
+[749.004] GNSS: power off (EN low)
+[749.007] Saving configuration to: 0:/PURRGO/PURRGO.CFG
+[749.018] purrgo_fs_open: 0:/PURRGO/PURRGO.CFG.TMP opened OK
+[749.162] Map files closed
+=== PURRGO power off, uptime 749165 ms ===
