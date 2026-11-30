@@ -101,7 +101,17 @@ Framebuffer PurrGO (176×264, 2 бита на пиксель, 0 = чёрный �
   выключения, затем `epd4g_wait()` (доводит до конца автоматическое выключение питания), `epd4g_power_off()` и сон HAT; ограничение 30 с. Последовательность в ядре:
   `display_refresh()` → `display_sleep()` (`src/core/power/power.c`), `power_stm32.c` менять не нужно.
   Экран выключения — карта, рисуется без смены экрана, поэтому `purrgo_app_ui_render_power_off()`
-  сам вызывает `display_set_mode(DISPLAY_MODE_GRAY4)`.
+  сам вызывает `display_set_mode(DISPLAY_MODE_GRAY4)`. Если после этого HAT всё ещё не спит (`epd4g_power_off()`
+  не прошёл, панель не была инициализирована), `display_eink_sleep()` выключает аналог принудительно и усыпляет HAT
+  в любом случае, в лог пишется WARN `HAT awake at power-down`.
+* Контроль сна HAT (по току его не увидеть, поэтому он виден в логе). Каждая смена состояния пишется в DEBUG:
+  `E-Ink: HAT sleep (<причина>), was awake N ms; total awake S s, asleep S s, wakes N` и `E-Ink: HAT wake, was asleep
+  N ms` (причины: `idle`, `force-off`, `disabled`, `power-off`, `power-off, forced`, `power-off fallback`, `after
+  reset`). Доля бодрствования = `total awake / (total awake + total asleep)`. Страховка: если HAT не спит, а запросов,
+  операций и короткой паузы нет дольше `PURRGO_EINK_SLEEP_AFTER_MS + PURRGO_EINK_HAT_WATCHDOG_MS` (1 + 5 с), в лог
+  пишется WARN `HAT awake in idle for ... ms (hw=.. ram_lost=.. pause_known=..)` и HAT усыпляется принудительно
+  (`OP_FORCEOFF`, следующий запрос начнётся с init/restore). Строки WARN говорят, что в логике сна есть неучтённое
+  состояние: их нужно присылать.
 * Маршрутный компьютер после отрисовки значений регистрирует область всего экрана
   (`display_refresh_region`), иначе на панель уходит только строка подсказок кнопок.
 

@@ -384,6 +384,53 @@ int main(void)
     }
 
     /*
+     * 11b. Страховка сна HAT (hat_watchdog_due()): HAT не спит при s_hw == HW_OFF (display_eink_init() посреди
+     * работы), сон HAT сам не назначается. Без запросов через SLEEP_AFTER + WATCHDOG (1 + 5 с) HAT усыпляется
+     * принудительно, аналог при этом уже выключен (sleep_with_analog_on считает нарушения ниже).
+     * Затем то же при выключении прибора: display_eink_sleep() обязан усыпить HAT, даже если автомат о нём не знает.
+     */
+    {
+        bool ob = false;
+
+        display_eink_set_mode(DISPLAY_MODE_MONO);
+        display_eink_request_full();
+        settle(40000);
+        set_px(50, 50, 0);
+        display_eink_request_region(50, 50, 1, 1);
+        settle(20000);
+        CHECK(!purrgo_hat_asleep());
+        display_eink_init(fb);                           /* s_hw = HW_OFF, HAT не спит, сон не назначен */
+        display_eink_set_partial_limits(8U, 5U);
+
+        int hs = fake_hat_sleeps();
+        idle_for(5000);                                  /* меньше SLEEP_AFTER + WATCHDOG */
+        CHECK(fake_hat_sleeps() == hs);
+        CHECK(!purrgo_hat_asleep());
+        CHECK(display_eink_wait_ms(&ob) != DISPLAY_EINK_WAIT_FOREVER);   /* проснуться к сроку страховки */
+        idle_for(3000);
+        CHECK(fake_hat_sleeps() == hs + 1);
+        CHECK(purrgo_hat_asleep());
+        CHECK(!analog_on);
+        CHECK(display_eink_wait_ms(&ob) == DISPLAY_EINK_WAIT_FOREVER);
+
+        /* Выключение прибора: HAT бодрствует, автомат о панели ничего не знает. */
+        display_eink_set_mode(DISPLAY_MODE_MONO);
+        display_eink_request_full();
+        settle(40000);
+        display_eink_init(fb);
+        CHECK(!purrgo_hat_asleep());
+        hs = fake_hat_sleeps();
+        display_eink_sleep();
+        CHECK(fake_hat_sleeps() == hs + 1);
+        CHECK(purrgo_hat_asleep());
+        CHECK(!analog_on);
+        display_eink_request_full();                     /* и обновление после этого работает */
+        settle(40000);
+        CHECK(!display_eink_is_busy());
+        CHECK(!purrgo_hat_asleep());
+    }
+
+    /*
      * 12. Правило hat_power.h: HAT засыпает только после выключения аналога. Сбой посреди обновления 4 gray
      * (BUSY завис на 10,5 с, аналог включён командой 0xC4, библиотека по таймауту забывает про него) и заказанное
      * отключение дисплея: disable_now() должен выключить аналог принудительно (0x22 0x83) до сна HAT.

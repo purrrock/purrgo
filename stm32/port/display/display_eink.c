@@ -132,6 +132,52 @@ static bool time_reached(uint32_t now, uint32_t t)
     return (int32_t)(now - t) >= 0;
 }
 
+/*
+ * Контроль сна HAT. Сон HAT (RST = 0, линии в 0/analog) наступает сам, когда панель простаивает, но увидеть это
+ * снаружи нельзя: только по току. Здесь считается, сколько HAT не спал, и в лог (DEBUG) пишется каждая смена
+ * состояния. Если HAT не спит, ничего не происходит и запросов нет дольше PURRGO_EINK_SLEEP_AFTER_MS +
+ * PURRGO_EINK_HAT_WATCHDOG_MS, это считается сбоем логики: WARN в лог и принудительный сон (poll_core()).
+ */
+#ifndef PURRGO_EINK_HAT_WATCHDOG_MS
+#define PURRGO_EINK_HAT_WATCHDOG_MS 5000U
+#endif
+
+static uint32_t s_hat_t0;          /* момент последней смены состояния HAT, HAL_GetTick() */
+static uint32_t s_hat_awake_ms;    /* всего не спал, мс (без текущего интервала) */
+static uint32_t s_hat_asleep_ms;   /* всего спал, мс (без текущего интервала) */
+static uint32_t s_hat_wakes;       /* сколько раз просыпался */
+
+static void hat_sleep(const char *why)
+{
+    if (purrgo_hat_asleep()) {
+        return;
+    }
+    const uint32_t now = HAL_GetTick();
+    const uint32_t awake = now - s_hat_t0;
+
+    purrgo_hat_sleep_lines();
+    s_hat_awake_ms += awake;
+    s_hat_t0 = now;
+    PURRGO_LOGD("E-Ink: HAT sleep (%s), was awake %lu ms; total awake %lu s, asleep %lu s, wakes %lu\r\n", why,
+                (unsigned long)awake, (unsigned long)(s_hat_awake_ms / 1000U),
+                (unsigned long)(s_hat_asleep_ms / 1000U), (unsigned long)s_hat_wakes);
+}
+
+static void hat_wake(void)
+{
+    if (!purrgo_hat_asleep()) {
+        return;
+    }
+    const uint32_t now = HAL_GetTick();
+    const uint32_t asleep = now - s_hat_t0;
+
+    purrgo_hat_wake_lines();
+    s_hat_asleep_ms += asleep;
+    s_hat_t0 = now;
+    s_hat_wakes++;
+    PURRGO_LOGD("E-Ink: HAT wake, was asleep %lu ms\r\n", (unsigned long)asleep);
+}
+
 static void invalidate_panel(void)
 {
     s_hw = HW_OFF;
@@ -172,7 +218,7 @@ static void disable_now(void)
     s_req_region = false;
     s_have_retry = false;
     invalidate_panel();
-    purrgo_hat_sleep_lines();
+    hat_sleep("disabled");
     s_disabled = true;
     s_disable_pending = false;
     PURRGO_LOGE("E-Ink: display switched off after a fault\r\n");
@@ -197,7 +243,7 @@ static void op_done(int rc, uint32_t now)
         /* Аналог выключен принудительно (при ошибке панель не отвечает, RST = 0 - последнее средство). Эпизод
          * сбоя не закрываем: повтор прерванной операции ещё впереди. Линии гасим: следующий запрос их вернёт. */
         s_analog_unsure = false;
-        purrgo_hat_sleep_lines();
+        hat_sleep("force-off");
         if (rc != EPD4G_OK) {
             purrgo_hw_fault(PURRGO_HWF_DISPLAY, "E-Ink analog power-off failed, rc=%d", rc);
         }
@@ -228,7 +274,7 @@ static void op_done(int rc, uint32_t now)
             break;
         case OP_POWEROFF:
             /* Аналог выключен: HAT можно усыпить, картинка на панели остаётся, RAM контроллера - нет. */
-            purrgo_hat_sleep_lines();
+            hat_sleep("idle");
             s_ram_lost = true;
             break;
         default:
@@ -281,7 +327,7 @@ static void start_next(uint32_t now)
     s_have_retry = false;
 
     /* Линии HAT возвращаем всегда: до init/restore (они делают сброс панели) её никто не трогает. */
-    purrgo_hat_wake_lines();
+    hat_wake();
 
     const display_mode_t mode = s_target_mode;
     /* Лимит частичных подряд здесь не проверяется: его контролирует epd4g. */
@@ -371,6 +417,12 @@ static bool hat_sleep_due(uint32_t now)
            time_reached(now, s_idle_since + PURRGO_EINK_SLEEP_AFTER_MS);
 }
 
+static bool hat_watchdog_due(uint32_t now)
+{
+    return !purrgo_hat_asleep() && s_op == OP_NONE && !s_analog_unsure && !request_pending() && !pause_is_short(now) &&
+           time_reached(now, s_idle_since + PURRGO_EINK_SLEEP_AFTER_MS + PURRGO_EINK_HAT_WATCHDOG_MS);
+}
+
 static void poll_core(bool allow_sleep)
 {
     const uint32_t now = HAL_GetTick();
@@ -411,6 +463,19 @@ static void poll_core(bool allow_sleep)
     /* Простой: сон HAT (питание аналоговой части уже снял epd4g, OP_POWEROFF это проверяет). */
     if (allow_sleep && hat_sleep_due(now)) {
         op_started(OP_POWEROFF, s_img_mode, epd4g_start_power_off(), now);
+        return;
+    }
+
+    /*
+     * Страховка от неучтённого состояния: HAT не спит, запросов и операций нет, а hat_sleep_due() сон так и не
+     * назначил (например s_hw == HW_OFF при бодрствующем HAT). Принудительный сон: аналог выключается через
+     * OP_FORCEOFF, картинка на панели остаётся (s_img_valid не трогаем), следующий запрос начнётся с init/restore.
+     */
+    if (allow_sleep && hat_watchdog_due(now)) {
+        PURRGO_LOGW("E-Ink: HAT awake in idle for %lu ms (hw=%d ram_lost=%d pause_known=%d), forcing sleep\r\n",
+                    (unsigned long)(now - s_idle_since), (int)s_hw, (int)s_ram_lost, (int)s_pause_known);
+        s_analog_unsure = true;
+        s_hw = HW_OFF;
     }
 }
 
@@ -551,6 +616,15 @@ static uint32_t wait_ms_core(bool *on_busy)
             ms = l;
         }
     }
+
+    /* Страховка сна HAT (hat_watchdog_due()): проснуться к её сроку, даже если сон HAT не назначен. */
+    if (!purrgo_hat_asleep() && !pause_is_short(now)) {
+        const uint32_t l = left_ms(now, s_idle_since + PURRGO_EINK_SLEEP_AFTER_MS + PURRGO_EINK_HAT_WATCHDOG_MS);
+
+        if (l < ms) {
+            ms = l;
+        }
+    }
     return ms;
 }
 
@@ -637,14 +711,28 @@ void display_eink_sleep(void)
         /* Операция была оборвана: библиотека не знает, включён ли аналог, обычный power_off ничего не пошлёт. */
         if (epd4g_force_power_off() == EPD4G_OK) {
             s_analog_unsure = false;
-            purrgo_hat_sleep_lines();
+            hat_sleep("power-off, forced");
             s_ram_lost = true;
         }
     } else if (s_hw != HW_OFF && !s_ram_lost) {
-        if (epd4g_power_off() == EPD4G_OK) {   /* блокирующий; при ошибке HAT не усыпляем (аналог мог остаться включённым) */
-            purrgo_hat_sleep_lines();
+        if (epd4g_power_off() == EPD4G_OK) {   /* блокирующий */
+            hat_sleep("power-off");
             s_ram_lost = true;
         }
+    }
+
+    /*
+     * Страховка: HAT всё ещё не спит (power_off не прошёл, панель не была инициализирована, состояние не
+     * сходится). Аналог выключаем принудительно и усыпляем HAT в любом случае: прибор выключается, а
+     * бодрствующий HAT - это 2 мА и (если аналог остался включённым) риск для панели.
+     */
+    if (!purrgo_hat_asleep()) {
+        PURRGO_LOGW("E-Ink: HAT awake at power-down (hw=%d ram_lost=%d analog_unsure=%d), forcing sleep\r\n",
+                    (int)s_hw, (int)s_ram_lost, (int)s_analog_unsure);
+        (void)epd4g_force_power_off();         /* при ошибке RST = 0 - последнее средство */
+        s_analog_unsure = false;
+        hat_sleep("power-off fallback");
+        s_ram_lost = true;
     }
 }
 
@@ -658,5 +746,5 @@ void display_eink_hat_off_after_reset(void)
     /* После аварийного сброса аналог мог остаться включённым (обновление прервано), библиотека об этом не знает.
      * Выключаем его принудительно, и только потом гасим линии HAT. При ошибке RST = 0 - последнее средство. */
     (void)epd4g_force_power_off();
-    purrgo_hat_sleep_lines();
+    hat_sleep("after reset");
 }
