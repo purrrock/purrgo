@@ -94,7 +94,7 @@ static const uint8_t lut_stock[159] = {
 /* ---------------------------- driver state ------------------------------- */
 enum { MODE_NONE = 0, MODE_GRAY, MODE_BW };
 enum { JOB_NONE = 0, JOB_INIT, JOB_FULL, JOB_PARTIAL, JOB_BW_INIT, JOB_BW_FULL, JOB_BW_PARTIAL,
-       JOB_POWER_OFF, JOB_SLEEP, JOB_NOP, JOB_BW_RESTORE };
+       JOB_POWER_OFF, JOB_SLEEP, JOB_NOP, JOB_BW_RESTORE, JOB_FORCE_OFF };
 
 static uint8_t s_mode;        /* MODE_xxx: set when an init job has finished, cleared by a timeout / sleep */
 static uint8_t s_io_err;      /* sticky: an SPI write failed during the current job */
@@ -572,6 +572,19 @@ static int job_power_off(void)
     CR_END;
 }
 
+/* Unconditional analog power-off (epd4g_start_force_power_off()): s_powered is not trusted here. */
+static int job_force_off(void)
+{
+    CR_BEGIN
+    WAIT_BUSY("force off: drain");                /* an update cut short by epd4g_abort() is finished by the panel itself */
+    g_trigger(0x83);                              /* clock on, analog off, clock off */
+    WAIT_BUSY("force power off");
+    s_powered = 0;
+    s_asleep = 0;
+    s_mode = MODE_NONE;                           /* the panel must be initialised again */
+    CR_END;
+}
+
 static int job_sleep(void)
 {
     CR_BEGIN
@@ -733,6 +746,7 @@ static int job_run(void)
     case JOB_BW_PARTIAL: return job_bw_partial();
     case JOB_BW_RESTORE: return job_bw_restore();
     case JOB_POWER_OFF:  return job_power_off();
+    case JOB_FORCE_OFF:  return job_force_off();
     case JOB_SLEEP:      return job_sleep();
     case JOB_NOP:        return 0;                 /* nothing to do: finishes (result, callback) in this poll */
     default:             return 0;
@@ -958,6 +972,14 @@ int epd4g_start_power_off(void)
     return job_start(JOB_POWER_OFF);
 }
 
+int epd4g_start_force_power_off(void)
+{
+    epd4g_abort();                                             /* whatever ran, s_powered is no longer reliable */
+    epd4g_port_gpio_cs(1);                                     /* resynchronise SPI framing of an interrupted command */
+    epd4g_port_gpio_dc(0);
+    return job_start(JOB_FORCE_OFF);
+}
+
 int epd4g_start_sleep(void)
 {
     if (J.kind != JOB_NONE) return EPD4G_ERR_BUSY;
@@ -1060,6 +1082,7 @@ int epd4g_init(void)                                 { return blocking(epd4g_sta
 int epd4g_full(const uint8_t *fb, epd4g_full_mode_t m) { return blocking(epd4g_start_full(fb, m)); }
 int epd4g_partial(const uint8_t *fb, const uint8_t *mask) { return blocking(epd4g_start_partial(fb, mask)); }
 int epd4g_power_off(void)                            { return blocking(epd4g_start_power_off()); }
+int epd4g_force_power_off(void)                      { return blocking(epd4g_start_force_power_off()); }
 int epd4g_sleep(void)                                { return blocking(epd4g_start_sleep()); }
 int epd4g_bw_init(epd4g_bw_mode_t m)                 { return blocking(epd4g_start_bw_init(m)); }
 int epd4g_bw_full(const void *img, epd4g_src_t s, epd4g_bw_mode_t m) { return blocking(epd4g_start_bw_full(img, s, m)); }

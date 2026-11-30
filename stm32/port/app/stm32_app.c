@@ -27,7 +27,7 @@
 #include "gnss_monitor.h"
 #include "stop_mode.h"
 #include "watchdog.h"
-#include "hat_power.h"
+#include "display_eink.h"
 #include "gnss_stop.h"
 #include "eink_wake.h"
 #include "timebase.h"
@@ -419,7 +419,7 @@ void purrgo_stm32_init(void)
   if (purrgo_wdg_boot_check())
   {
     HAL_GPIO_WritePin(GNSS_EN_GPIO_Port, GNSS_EN_Pin, GPIO_PIN_RESET);   /* GNSS: EN = Low */
-    purrgo_hat_sleep_lines();                                            /* HAT дисплея: сон; SD уже обесточена */
+    display_eink_hat_off_after_reset();                                  /* HAT дисплея: аналог выключен принудительно, затем сон; SD уже обесточена */
     purrgo_stop2_halt();
   }
 

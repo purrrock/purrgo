@@ -27,6 +27,12 @@ static int      dc, rst_pulses, activations, sleeps, last_cmd = -1;
 static long     spi_bytes;
 static uint32_t busy_until;
 static int      busy_stuck;
+static uint32_t stuck_until;      /* BUSY завис до этого момента (время, а не флаг: отпускается само) */
+static int      analog_on;        /* аналог панели включён: 0x22 0xC4 включает, 0x83/0xC7/0xF7 выключают */
+static int      power_off_cmds;   /* принудительные и обычные 0x22 0x83 */
+static int      sleep_with_analog_on;   /* HAT уснул при включённом аналоге: нарушение правила hat_power.h */
+extern void   (*fake_hat_sleep_hook)(void);   /* fake_hat_power.c */
+static void     on_hat_sleep(void) { if (analog_on) { sleep_with_analog_on++; } }
 static int      prev_rst = 1;
 
 SPI_HandleTypeDef hspi1;
@@ -38,7 +44,10 @@ void HAL_Delay(uint32_t ms) { now_ms += ms; }
 void epd4g_port_gpio_rst(int l) { if (prev_rst && !l) { rst_pulses++; } prev_rst = l; }
 void epd4g_port_gpio_dc(int l) { dc = l; }
 void epd4g_port_gpio_cs(int l) { (void)l; }
-int epd4g_port_gpio_busy(void) { return busy_stuck || (int32_t)(now_ms - busy_until) < 0; }
+int epd4g_port_gpio_busy(void)
+{
+    return busy_stuck || (int32_t)(now_ms - busy_until) < 0 || (int32_t)(now_ms - stuck_until) < 0;
+}
 void epd4g_port_delay_ms(uint32_t ms) { now_ms += ms; }
 uint32_t epd4g_port_tick_ms(void) { return now_ms; }
 int epd4g_port_spi_write(const uint8_t *d, size_t n)
@@ -52,6 +61,10 @@ int epd4g_port_spi_write(const uint8_t *d, size_t n)
         }
     } else if (last_cmd == 0x10 && n == 1 && d[0] == 0x01) {
         sleeps++;
+    } else if (last_cmd == 0x22 && n == 1) {
+        if (d[0] == 0xC4) { analog_on = 1; }
+        else if (d[0] == 0x83 || d[0] == 0xC7 || d[0] == 0xF7) { analog_on = 0; }
+        if (d[0] == 0x83) { power_off_cmds++; }
     }
     return 0;
 }
@@ -84,6 +97,7 @@ static snap_t snap(void) { snap_t s = { rst_pulses, activations, sleeps, spi_byt
 int main(void)
 {
     memset(fb, 0xFF, sizeof(fb));
+    fake_hat_sleep_hook = on_hat_sleep;
     display_eink_init(fb);
     CHECK(hspi1.Init.BaudRatePrescaler == SPI_BAUDRATEPRESCALER_8);
     display_eink_set_partial_limits(8U, 5U);   /* сценарий ниже рассчитан на лимит 8; значения по умолчанию другие */
@@ -368,6 +382,33 @@ int main(void)
         bool ob2 = true;
         CHECK(display_eink_wait_ms(&ob2) == DISPLAY_EINK_WAIT_FOREVER && !ob2);
     }
+
+    /*
+     * 12. Правило hat_power.h: HAT засыпает только после выключения аналога. Сбой посреди обновления 4 gray
+     * (BUSY завис на 10,5 с, аналог включён командой 0xC4, библиотека по таймауту забывает про него) и заказанное
+     * отключение дисплея: disable_now() должен выключить аналог принудительно (0x22 0x83) до сна HAT.
+     * Тот же инвариант проверен на всём прогоне выше: sleep_with_analog_on считает нарушения.
+     */
+    {
+        display_eink_set_mode(DISPLAY_MODE_GRAY4);
+        display_eink_request_full();
+        settle(40000);                                   /* панель в 4 gray и не спит: частичное пойдёт без init */
+
+        const int offs = power_off_cmds;
+        stuck_until = now_ms + 10500U;
+        set_px(30, 30, 0);
+        display_eink_request_region(30, 30, 1, 1);
+        display_eink_disable_on_fault();
+        for (int i = 0; i < 40000 && !display_eink_is_disabled(); i++) {
+            now_ms++;
+            display_eink_poll();
+            if (i == 100) { CHECK(analog_on); }          /* 0xC4 ушла до зависания BUSY: аналог включён */
+        }
+        CHECK(display_eink_is_disabled());
+        CHECK(power_off_cmds > offs);                    /* аналог выключен принудительно */
+        CHECK(!analog_on);
+    }
+    CHECK(sleep_with_analog_on == 0);
 
     if (g_fail == 0) { printf("test_display_eink: all passed\n"); return 0; }
     printf("test_display_eink: %d failures\n", g_fail);

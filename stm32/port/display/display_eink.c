@@ -81,7 +81,7 @@
 
 /* ------------------------------ состояние -------------------------------- */
 
-typedef enum { OP_NONE, OP_INIT, OP_FULL, OP_PARTIAL, OP_POWEROFF } eink_op_t;
+typedef enum { OP_NONE, OP_INIT, OP_FULL, OP_PARTIAL, OP_POWEROFF, OP_FORCEOFF } eink_op_t;
 typedef enum { HW_OFF, HW_GRAY, HW_MONO } eink_hw_t;
 
 static const uint8_t *s_fb;
@@ -97,6 +97,7 @@ static int16_t s_rx0, s_ry0, s_rx1, s_ry1;
 /* Панель. */
 static eink_hw_t s_hw = HW_OFF;                /* в каком режиме инициализирована */
 static bool      s_ram_lost;                   /* HAT спал: RAM контроллера потеряна, нужен init (4 gray) или restore (1 bit) */
+static bool      s_analog_unsure;              /* операция оборвана (epd4g_abort()): библиотека забыла про аналог, а он мог остаться включённым */
 static bool      s_pause_known;                /* приложение сообщило, когда ждать следующее обновление */
 static uint32_t  s_pause_until;                /* не раньше этого момента (HAL_GetTick()) */
 static bool      s_img_valid;                  /* на панели известная картинка режима s_img_mode */
@@ -138,6 +139,19 @@ static void invalidate_panel(void)
     s_img_valid = false;
 }
 
+/*
+ * Оборвать операцию библиотеки. epd4g_abort() сбрасывает её признак «аналог включён», но саму панель не трогает:
+ * если операция оборвана при включённом аналоге, он остаётся включённым, а обычный epd4g_power_off() после
+ * этого ничего не пошлёт. Поэтому до сна HAT аналог выключается принудительно (s_analog_unsure: poll_core(),
+ * disable_now(), display_eink_sleep()). Аналог не держим включённым: это перегрузка и риск неисправности панели.
+ * Если HAT уже спит, аналог был выключен до сна (hat_power.h) и принудительное выключение не нужно.
+ */
+static void panel_abort(void)
+{
+    epd4g_abort();
+    s_analog_unsure = !purrgo_hat_asleep();
+}
+
 static bool request_pending(void)
 {
     return s_req_full || s_req_region;
@@ -146,7 +160,13 @@ static bool request_pending(void)
 /* Отключить панель: операция прервана, запросы сняты, HAT в сон; обновления больше не запускаются. */
 static void disable_now(void)
 {
-    epd4g_abort();
+    panel_abort();
+    if (s_analog_unsure) {
+        /* Блокирующе: линии HAT гасим только после выключения аналога. Ошибка (панель не отвечает) здесь
+         * уже неважна: дисплей отключается насовсем, а RST = 0 - последнее средство. */
+        (void)epd4g_force_power_off();
+        s_analog_unsure = false;
+    }
     s_op = OP_NONE;
     s_req_full = false;
     s_req_region = false;
@@ -173,9 +193,20 @@ static void op_done(int rc, uint32_t now)
     s_op = OP_NONE;
     s_idle_since = now;
 
+    if (op == OP_FORCEOFF) {
+        /* Аналог выключен принудительно (при ошибке панель не отвечает, RST = 0 - последнее средство). Эпизод
+         * сбоя не закрываем: повтор прерванной операции ещё впереди. Линии гасим: следующий запрос их вернёт. */
+        s_analog_unsure = false;
+        purrgo_hat_sleep_lines();
+        if (rc != EPD4G_OK) {
+            purrgo_hw_fault(PURRGO_HWF_DISPLAY, "E-Ink analog power-off failed, rc=%d", rc);
+        }
+        return;
+    }
+
     if (rc != EPD4G_OK) {
         purrgo_hw_fault(PURRGO_HWF_DISPLAY, "E-Ink op %d failed, rc=%d, panel will be re-initialised", (int)op, rc);
-        epd4g_abort();
+        panel_abort();
         invalidate_panel();
         if (op == OP_FULL || op == OP_PARTIAL) {
             /* Кадр на панель не попал (флаги запроса сняты при старте): повторить полным. */
@@ -366,6 +397,12 @@ static void poll_core(bool allow_sleep)
         op_done(epd4g_result(), now);
     }
 
+    /* Операция оборвана: аналог выключаем принудительно, до повтора и до сна HAT. */
+    if (s_analog_unsure) {
+        op_started(OP_FORCEOFF, s_img_mode, epd4g_start_force_power_off(), now);
+        return;
+    }
+
     start_next(now);
     if (s_op != OP_NONE) {
         return;
@@ -458,7 +495,7 @@ bool display_eink_data_busy(void)
 
 bool display_eink_is_busy(void)
 {
-    return s_op != OP_NONE || request_pending();
+    return s_op != OP_NONE || request_pending() || s_analog_unsure;
 }
 
 /* Сколько осталось до момента t (0 - уже наступил). */
@@ -483,7 +520,7 @@ static uint32_t wait_ms_core(bool *on_busy)
     }
 
     /* Библиотека свободна. Операция, завершившаяся у неё, закрывается следующим display_eink_poll(). */
-    if (s_op != OP_NONE) {
+    if (s_op != OP_NONE || s_analog_unsure) {
         return 0U;
     }
 
@@ -541,7 +578,7 @@ void display_eink_wait(void)
     while (display_eink_is_busy()) {
         if (HAL_GetTick() - start > EINK_WAIT_LIMIT_MS) {
             purrgo_hw_fault(PURRGO_HWF_DISPLAY, "E-Ink wait timeout, dropping pending update");
-            epd4g_abort();
+            panel_abort();
             s_op = OP_NONE;
             s_req_full = false;
             s_req_region = false;
@@ -596,10 +633,30 @@ void display_eink_sleep(void)
     }
     display_eink_wait();
     (void)epd4g_wait();        /* автоматическое выключение питания, если оно ещё идёт: иначе power off вернёт ERR_BUSY */
-    if (s_hw != HW_OFF && !s_ram_lost) {
+    if (s_analog_unsure) {
+        /* Операция была оборвана: библиотека не знает, включён ли аналог, обычный power_off ничего не пошлёт. */
+        if (epd4g_force_power_off() == EPD4G_OK) {
+            s_analog_unsure = false;
+            purrgo_hat_sleep_lines();
+            s_ram_lost = true;
+        }
+    } else if (s_hw != HW_OFF && !s_ram_lost) {
         if (epd4g_power_off() == EPD4G_OK) {   /* блокирующий; при ошибке HAT не усыпляем (аналог мог остаться включённым) */
             purrgo_hat_sleep_lines();
             s_ram_lost = true;
         }
     }
+}
+
+void display_eink_hat_off_after_reset(void)
+{
+    /* До display_eink_init(): делитель SPI1 ещё из CubeMX, панель его не принимает. */
+    hspi1.Init.BaudRatePrescaler = PURRGO_EINK_SPI_PRESCALER;
+    (void)HAL_SPI_DeInit(&hspi1);
+    (void)HAL_SPI_Init(&hspi1);
+
+    /* После аварийного сброса аналог мог остаться включённым (обновление прервано), библиотека об этом не знает.
+     * Выключаем его принудительно, и только потом гасим линии HAT. При ошибке RST = 0 - последнее средство. */
+    (void)epd4g_force_power_off();
+    purrgo_hat_sleep_lines();
 }

@@ -891,6 +891,17 @@ static void test_noop_jobs(void)
     epd4g_set_done_cb(NULL, NULL);
     CHECK(epd4g_init() == EPD4G_OK, "re-init");
 
+    /* force power off: after epd4g_abort() the library believes the analog part is off (s_powered = 0), the
+     * ordinary power_off sends nothing, the forced one always sends 0x22 0x83 0x20 */
+    CHECK(epd4g_full(fb, EPD4G_FULL_FAST) == EPD4G_OK, "full before force off");
+    epd4g_abort();
+    CHECK(epd4g_start_power_off() == EPD4G_ERR_NOT_INIT, "ordinary power_off after abort: panel considered uninitialised");
+    clear_stream();
+    CHECK(epd4g_force_power_off() == EPD4G_OK && stream_n == 3 && stream[0] == 0x022 && stream[1] == (0x100 | 0x83) &&
+          stream[2] == 0x020, "force power off sends 22 83 20 after abort");
+    CHECK(epd4g_start_partial_diff(fb, fb, NULL, &changed) == EPD4G_ERR_NOT_INIT, "uninitialised after force power off");
+    CHECK(epd4g_init() == EPD4G_OK, "re-init after force power off");
+
     /* the helpers refuse a busy library without touching the shared mask */
     CHECK(epd4g_start_partial_diff(fb, fb2, NULL, &changed) == EPD4G_OK && changed == 1, "start diff");
     CHECK(epd4g_start_noop() == EPD4G_ERR_BUSY, "noop while a job runs");

@@ -13,6 +13,11 @@
  * pwr_hat_sleep()/pwr_hat_wake() в https://github.com/purrrock/eink_part_refresh (Docs/DISPLAY_POWER.md).
  *
  * Правило: пока RST = 0, ни одна линия не должна быть в 1 (подпитка HAT через защитные диоды, 4-6 мА).
+ *
+ * Правило: purrgo_hat_sleep_lines() вызывается только когда аналог панели выключен: после epd4g_power_off() или,
+ * если операция была оборвана (epd4g_abort()) и библиотека о состоянии аналога не знает, после
+ * epd4g_force_power_off() (display_eink.c: panel_abort(), s_analog_unsure). Ни RST, ни линии не переводить
+ * в analog / 0 и HAT не обесточивать мимо этих функций.
  */
 
 /*

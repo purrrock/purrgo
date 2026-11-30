@@ -7,9 +7,16 @@
 static bool s_asleep;
 static int  s_sleeps, s_wakes;
 
+/* Тест может подписаться на момент сна HAT (например, проверить, что аналог панели уже выключен). */
+void (*fake_hat_sleep_hook)(void);
+
 void purrgo_hat_sleep_lines(void)
 {
-    if (!s_asleep) { s_asleep = true; s_sleeps++; }
+    if (!s_asleep) {
+        if (fake_hat_sleep_hook) { fake_hat_sleep_hook(); }
+        s_asleep = true;
+        s_sleeps++;
+    }
 }
 
 void purrgo_hat_wake_lines(void)

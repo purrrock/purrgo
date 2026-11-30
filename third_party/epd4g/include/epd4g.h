@@ -230,6 +230,14 @@ void epd4g_abort(void);
  *  powers it up again (adds ~300 ms once). If the analog part is already off nothing is sent. */
 int epd4g_power_off(void);
 
+/** Switch the analog part off whatever the library believes: the running job is dropped (as by
+ *  epd4g_abort()), BUSY is awaited, then the power-off command is sent unconditionally. Use it after
+ *  epd4g_abort(), after a BUSY timeout and at start-up after an unexpected reset, where the analog part
+ *  may be on while s_powered is 0 (epd4g_power_off() would then send nothing). Afterwards the panel
+ *  is uninitialised (epd4g_init() / epd4g_bw_init()). The _start_ form is non-blocking. */
+int epd4g_start_force_power_off(void);
+int epd4g_force_power_off(void);
+
 /** Power down and enter deep sleep (lowest consumption), from either mode.
  *  Call epd4g_init() / epd4g_bw_init() to wake up. */
 int epd4g_sleep(void);

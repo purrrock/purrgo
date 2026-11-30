@@ -129,4 +129,11 @@ void display_eink_sleep(void);
 void display_eink_disable_on_fault(void);
 bool display_eink_is_disabled(void);
 
+/*
+ * Блокирующе, до display_eink_init(): принудительно выключить аналог панели и усыпить HAT. Для пути, где панель
+ * после аварийного сброса в неизвестном состоянии (stm32_app.c: порог аварийных перезапусков). Сначала аналог,
+ * потом линии: гасить HAT, не выключив аналог, нельзя (hat_power.h).
+ */
+void display_eink_hat_off_after_reset(void);
+
 #endif /* DISPLAY_EINK_H */
