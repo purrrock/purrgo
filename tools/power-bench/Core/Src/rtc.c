@@ -21,7 +21,7 @@
 #include "rtc.h"
 
 /* USER CODE BEGIN 0 */
-
+#include "bench.h"
 /* USER CODE END 0 */
 
 RTC_HandleTypeDef hrtc;
@@ -68,7 +68,10 @@ void MX_RTC_Init(void)
   }
 
   /* USER CODE BEGIN Check_RTC_BKUP */
-
+  if (bench_rtc_already_initialized())
+  {
+    return; /* RTC уже работает (пробуждение из Standby/Shutdown) - время и WUT не трогаем */
+  }
   /* USER CODE END Check_RTC_BKUP */
 
   /** Initialize RTC and set the Time and Date
