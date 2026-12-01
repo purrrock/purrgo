@@ -125,7 +125,7 @@ foreach(_p IN LISTS PURRGO_HWTEST_GNSS_PARAMS)
 endforeach()
 
 # Параметры теста STOP_FLOOR (port/hwtest/hw_test_stop_floor.c): FIRST и LAST - диапазон шагов, START_S - пауза на старте.
-set(PURRGO_HWTEST_FLOOR_PARAMS FIRST LAST START_S)
+set(PURRGO_HWTEST_FLOOR_PARAMS FIRST LAST START_S RELEASE)
 foreach(_p IN LISTS PURRGO_HWTEST_FLOOR_PARAMS)
     set(PURRGO_HWTEST_FLOOR_${_p} "" CACHE STRING "STOP_FLOOR test parameter ${_p} (empty = default)")
 endforeach()

@@ -153,7 +153,6 @@ int main(void)
     /* USER CODE BEGIN 3 */
 
     purrgo_stm32_process();
-    for (;;) {}
   }
   /* USER CODE END 3 */
 }

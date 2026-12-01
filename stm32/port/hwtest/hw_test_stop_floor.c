@@ -34,6 +34,14 @@
  *   PURRGO_HWTEST_FLOOR_FIRST    первый шаг с ожиданием (по умолчанию 1)
  *   PURRGO_HWTEST_FLOOR_LAST     последний шаг (по умолчанию 11)
  *   PURRGO_HWTEST_FLOOR_START_S  пауза перед первым шагом, с (по умолчанию 10)
+ *   PURRGO_HWTEST_FLOOR_RELEASE  маска групп выводов, которые на шаге 7 (PINS) тоже уходят в analog (Hi-Z), по
+ *                                умолчанию 0. Нужна, когда ток не зависит от состояния МК (одинаков вплоть до
+ *                                Shutdown): тогда нагрузку создаёт уровень, который МК держит на каком-то выводе
+ *                                (подтяжка на плате, светодиод, вход соседней микросхемы). Биты:
+ *                                1 - SD (SD_PWR, SD_CS, SPI2 SCK/MISO/MOSI), 2 - GNSS_EN, 4 - HAT (RST, CS, DC,
+ *                                SCK, MOSI, BUSY), 8 - Alive_LED (PC13), 16 - PWR_SRC (PA8).
+ *                                Порядок: собрать с 31 (всё отпущено), замерить на шаге 7; если ток упал
+ *                                до ~0.3 мА - делить маску пополам, пока не останется одна группа.
  */
 
 #include "hw_test.h"
@@ -60,6 +68,9 @@
 #endif
 #ifndef PURRGO_HWTEST_FLOOR_START_S
 #define PURRGO_HWTEST_FLOOR_START_S 10U
+#endif
+#ifndef PURRGO_HWTEST_FLOOR_RELEASE
+#define PURRGO_HWTEST_FLOOR_RELEASE 0U
 #endif
 
 #define HT(...) purrgo_logger_write(__VA_ARGS__)
@@ -90,7 +101,7 @@ static const char *const k_step_names[STEP_COUNT + 1] =
     [STEP_PERIPH]   = "PERIPH    SPI1/SPI2/TIM16/ADC12 clocks off",
     [STEP_PVD]      = "PVD       off",
     [STEP_VDDA]     = "VDDA      off (HAL_PWREx_DisableVddA)",
-    [STEP_PINS]     = "PINS      K2..K4, buzzer, SWD -> analog",
+    [STEP_PINS]     = "PINS      K2..K4, buzzer, SWD -> analog (+ groups of PURRGO_HWTEST_FLOOR_RELEASE)",
     [STEP_LPTIM]    = "LPTIM     LPTIM1 and LSI off (HAL tick stops)",
     [STEP_STOP3]    = "STOP3     Stop 3 instead of Stop 2",
     [STEP_RAM_OFF]  = "RAM OFF   Stop 3, SRAM/cache retention off, reset on wake",
@@ -190,6 +201,34 @@ static void apply_step(uint32_t step)
         pin_analog(BUZZER_P_GPIO_Port, BUZZER_P_Pin);
         pin_analog(BUZZER_N_GPIO_Port, BUZZER_N_Pin);
         pin_analog(GPIOA, GPIO_PIN_13 | GPIO_PIN_14);           /* SWD: отладчик до сброса недоступен */
+
+        /* Поиск внешней нагрузки: выводы, которые МК держит в заданном уровне, отпускаются в Hi-Z. */
+        if ((PURRGO_HWTEST_FLOOR_RELEASE & 1U) != 0U)
+        {
+            pin_analog(SD_PWR_GPIO_Port, SD_PWR_Pin);
+            pin_analog(SD_CS_GPIO_Port, SD_CS_Pin);
+            pin_analog(GPIOB, GPIO_PIN_13 | GPIO_PIN_14 | GPIO_PIN_15);   /* SPI2 SCK, MISO, MOSI */
+        }
+        if ((PURRGO_HWTEST_FLOOR_RELEASE & 2U) != 0U)
+        {
+            pin_analog(GNSS_EN_GPIO_Port, GNSS_EN_Pin);
+        }
+        if ((PURRGO_HWTEST_FLOOR_RELEASE & 4U) != 0U)
+        {
+            pin_analog(EINK_RST_GPIO_Port, EINK_RST_Pin);
+            pin_analog(EINK_CS_GPIO_Port, EINK_CS_Pin);
+            pin_analog(EINK_DC_GPIO_Port, EINK_DC_Pin);
+            pin_analog(GPIOA, GPIO_PIN_5 | GPIO_PIN_7);          /* SPI1 SCK, MOSI */
+            pin_analog(EINK_BUSY_GPIO_Port, EINK_BUSY_Pin);
+        }
+        if ((PURRGO_HWTEST_FLOOR_RELEASE & 8U) != 0U)
+        {
+            pin_analog(Alive_LED_GPIO_Port, Alive_LED_Pin);
+        }
+        if ((PURRGO_HWTEST_FLOOR_RELEASE & 16U) != 0U)
+        {
+            pin_analog(PWR_SRC_GPIO_Port, PWR_SRC_Pin);
+        }
         break;
 
     case STEP_LPTIM:
