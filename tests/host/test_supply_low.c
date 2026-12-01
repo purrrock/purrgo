@@ -208,6 +208,14 @@ static void test_battery_zinc_liion(void)
     check_threshold(PURRGO_POWER_SRC_LIION_AA, 2700u);      /* 900 мВ/элемент */
 }
 
+/* Щелочные, Ni-MH, Li-FeS2: порог 900 мВ на элемент (без замера кривой). */
+static void test_battery_alkaline_nimh_lithium(void)
+{
+    check_threshold(PURRGO_POWER_SRC_ALKALINE, 2700u);
+    check_threshold(PURRGO_POWER_SRC_NIMH, 2700u);
+    check_threshold(PURRGO_POWER_SRC_LITHIUM, 2700u);
+}
+
 /* Одиночный замер ниже порога (всплеск тока) блокировку не включает. */
 static void test_battery_glitch(void)
 {
@@ -243,12 +251,11 @@ static void test_battery_sticky_and_source_change(void)
     CHECK(fake_power_unmount_calls() == 0);
 }
 
-/* Для остальных источников автоостановки по батарее нет (останавливает только PVD). */
+/* При питании 5 В автоостановки по батарее нет (останавливает только PVD). */
 static void test_battery_other_sources(void)
 {
     const purrgo_power_source_t others[] = {
-        PURRGO_POWER_SRC_ALKALINE, PURRGO_POWER_SRC_NIMH,
-        PURRGO_POWER_SRC_LITHIUM, PURRGO_POWER_SRC_EXTERNAL_5V,
+        PURRGO_POWER_SRC_EXTERNAL_5V,
     };
     for (unsigned i = 0; i < sizeof others / sizeof others[0]; i++) {
         CHECK(purrgo_battery_stop_mv(others[i]) == 0u);
@@ -400,6 +407,7 @@ int main(void)
 {
     test_supply_low();
     test_battery_zinc_liion();
+    test_battery_alkaline_nimh_lithium();
     test_battery_glitch();
     test_battery_sticky_and_source_change();
     test_battery_other_sources();

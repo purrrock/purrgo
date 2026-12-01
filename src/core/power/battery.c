@@ -124,6 +124,12 @@ uint16_t purrgo_battery_stop_mv(purrgo_power_source_t src)
         return (uint16_t)(PURRGO_BATTERY_STOP_CELL_MV_ZINC * PURRGO_BATTERY_CELLS);
     case PURRGO_POWER_SRC_LIION_AA:
         return (uint16_t)(PURRGO_BATTERY_STOP_CELL_MV_LIION_AA * PURRGO_BATTERY_CELLS);
+    case PURRGO_POWER_SRC_ALKALINE:
+        return (uint16_t)(PURRGO_BATTERY_STOP_CELL_MV_ALKALINE * PURRGO_BATTERY_CELLS);
+    case PURRGO_POWER_SRC_NIMH:
+        return (uint16_t)(PURRGO_BATTERY_STOP_CELL_MV_NIMH * PURRGO_BATTERY_CELLS);
+    case PURRGO_POWER_SRC_LITHIUM:
+        return (uint16_t)(PURRGO_BATTERY_STOP_CELL_MV_LITHIUM * PURRGO_BATTERY_CELLS);
     default:
         return 0u;
     }
