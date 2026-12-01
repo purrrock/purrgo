@@ -8,6 +8,7 @@
 #include "watchdog.h"
 
 #include "main.h"
+#include "usart.h"
 #include "buttons.h"
 #include "timebase.h"
 #include "gnss_stop.h"
@@ -310,6 +311,29 @@ static void wdg_wake_done(void)
     purrgo_wdg_kick();
 }
 
+/*
+ * Последние штрихи перед сном, из которого выход только сбросом (POWER OFF и останов после аварийных
+ * перезапусков). Вызывать после последнего PURRGO_LOG: логгер переключает Alive_LED после каждого сообщения,
+ * так что без явного выключения светодиод (около 1 мА через 1.5 кОм) оставался бы включённым при нечётном
+ * числе сообщений.
+ *   - Alive_LED (PC13) гасится (включается низким уровнем);
+ *   - USART1 (отладочный UART) выключен, PA9/PA10 в Analog: адаптер не подпитывает МК и не нагружает линии;
+ *   - автономный режим LPUART1/LPDMA1/SRAM4 снят: GNSS выключен, приёма во сне нет, будить нечем;
+ *   - PVD выключен: следить за питанием после выключения не нужно;
+ *   - LPTIM1 остаётся в автономном режиме только если нужен будильник сброса IWDG (keep_lptim1).
+ */
+static void final_power_down(bool keep_lptim1)
+{
+    HAL_GPIO_WritePin(Alive_LED_GPIO_Port, Alive_LED_Pin, GPIO_PIN_SET);
+    (void)HAL_UART_DeInit(&huart1);
+    CLEAR_BIT(RCC->SRDAMR, RCC_SRDAMR_LPUART1AMEN | RCC_SRDAMR_LPDMA1AMEN | RCC_SRDAMR_SRAM4AMEN);
+    if (!keep_lptim1)
+    {
+        CLEAR_BIT(RCC->SRDAMR, RCC_SRDAMR_LPTIM1AMEN);
+    }
+    HAL_PWR_DisablePVD();
+}
+
 void purrgo_stop2_halt(void)
 {
     PURRGO_LOG("Stop2: HALT, no wake sources (switch the batteries off and on)\r\n");
@@ -322,14 +346,17 @@ void purrgo_stop2_halt(void)
         NVIC->ICPR[i] = 0xFFFFFFFFU;
     }
 
+    /*
+     * IWDG здесь не запущен (purrgo_wdg_start() в конце purrgo_stm32_init() не достигается), поэтому
+     * периодическое пробуждение для его сброса не нужно: будильников нет, спим без пробуждений.
+     */
+    final_power_down(false);
+
     for (;;)
     {
-        purrgo_wdg_kick();
-        wdg_wake_arm();
         __DSB();
         HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
         __ISB();
-        wdg_wake_done();
         /* Любое пробуждение - снова спать: выйти отсюда можно только выключателем батарей. */
     }
 }
@@ -353,6 +380,8 @@ void purrgo_stop2_power_off(void)
         NVIC->ICER[i] = 0xFFFFFFFFU;
         NVIC->ICPR[i] = 0xFFFFFFFFU;
     }
+
+    final_power_down(true);   /* IWDG уже идёт: будильник LPTIM1 раз в PURRGO_WDG_STOP_KICK_MS нужен */
 
     for (;;)
     {

@@ -1,0 +1,111 @@
+[0.000] BOOT: RCC_CSR=0x0C004400 PA0=1
+[0.001] PurrGO STM32 boot
+[0.004] UART1 logger OK
+[0.008] Supply: PVD level 0x000000A0, VDD above threshold
+[0.014] Display OK
+[0.016] GFX OK
+[3.381] Boot banner OK (v0.1.0, dfdcb7d-dirty, Debug)
+[3.396] SD: Detect_SD level 1
+[3.612] SD: read data at 40 MHz (High Speed)
+[3.618] SD: SDHC/SDXC, 7600 MB, SPI2 prescaler 0x10000000
+[3.630] SD: mount OK, tree verified
+[3.633] SD: power-up to ready 248 ms
+[3.637] GNSS: listening for NMEA at 38400 baud
+[3.641] GNSS LPUART1 INIT FINISHED
+[3.644] BUTTONS INIT
+[3.646] Buttons OK
+[3.648] Sound: TIM16 1000000 Hz tick, tone 4000 Hz
+[3.653] Stop2: ready (wake timer: LPTIM1 on LSI)
+[3.658] DEFAULT CONFIG VALUES SET
+[3.662] purrgo_fs_open: 0:/PURRGO/PURRGO.CFG opened OK
+[3.667] LOADING CONFIG FROM FILE: 0:/PURRGO/PURRGO.CFG
+[3.673] purrgo_fs_open: 0:/PURRGO/PURRGO.CFG opened OK
+[3.679] App FSM OK
+[3.681] WDG: IWDG started, timeout ~25 s
+[3.710] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/water.idx opened OK
+[3.768] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/water.mlp opened OK
+[3.779] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/water.db opened OK
+[3.792] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/waterways.idx opened OK
+[3.833] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/waterways.mlp opened OK
+[3.913] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/roads.idx opened OK
+[4.110] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/roads.mlp opened OK
+[4.127] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/pois.idx opened OK
+[4.162] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/pois.db opened OK
+[4.268] wpt layer: 0 points (route=0 dir=1)
+[0.000] BOOT: RCC_CSR=0x24004400 PA0=1
+[0.001] PurrGO STM32 boot
+[0.004] UART1 logger OK
+[0.006] BOOT: abnormal restart after WATCHDOG (MCU hang), in a row: 1
+[0.014] Supply: PVD level 0x000000A0, VDD above threshold
+[0.020] Display OK
+[0.022] GFX OK
+[3.387] Boot banner OK (v0.1.0, dfdcb7d-dirty, Debug)
+[3.402] SD: Detect_SD level 1
+[3.618] SD: read data at 40 MHz (High Speed)
+[3.624] SD: SDHC/SDXC, 7600 MB, SPI2 prescaler 0x10000000
+[3.636] SD: mount OK, tree verified
+[3.639] SD: power-up to ready 248 ms
+[3.643] GNSS: listening for NMEA at 38400 baud
+[3.647] GNSS LPUART1 INIT FINISHED
+[3.650] BUTTONS INIT
+[3.652] Buttons OK
+[3.654] Sound: TIM16 1000000 Hz tick, tone 4000 Hz
+[3.659] Stop2: ready (wake timer: LPTIM1 on LSI)
+[3.664] DEFAULT CONFIG VALUES SET
+[3.668] purrgo_fs_open: 0:/PURRGO/PURRGO.CFG opened OK
+[3.673] LOADING CONFIG FROM FILE: 0:/PURRGO/PURRGO.CFG
+[3.679] purrgo_fs_open: 0:/PURRGO/PURRGO.CFG opened OK
+[3.685] App FSM OK
+[3.687] WDG: IWDG started, timeout ~25 s
+[3.716] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/water.idx opened OK
+[3.774] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/water.mlp opened OK
+[3.785] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/water.db opened OK
+[3.798] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/waterways.idx opened OK
+[3.838] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/waterways.mlp opened OK
+[3.919] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/roads.idx opened OK
+[4.116] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/roads.mlp opened OK
+[4.132] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/pois.idx opened OK
+[4.168] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/pois.db opened OK
+[4.274] wpt layer: 0 points (route=0 dir=1)
+[0.000] BOOT: RCC_CSR=0x24004400 PA0=1
+[0.001] PurrGO STM32 boot
+[0.004] UART1 logger OK
+[0.006] BOOT: abnormal restart after WATCHDOG (MCU hang), in a row: 2
+[0.014] Supply: PVD level 0x000000A0, VDD above threshold
+[0.020] Display OK
+[0.022] GFX OK
+[3.387] Boot banner OK (v0.1.0, dfdcb7d-dirty, Debug)
+[3.402] SD: Detect_SD level 1
+[3.618] SD: read data at 40 MHz (High Speed)
+[3.624] SD: SDHC/SDXC, 7600 MB, SPI2 prescaler 0x10000000
+[3.636] SD: mount OK, tree verified
+[3.639] SD: power-up to ready 248 ms
+[3.643] GNSS: listening for NMEA at 38400 baud
+[3.647] GNSS LPUART1 INIT FINISHED
+[3.650] BUTTONS INIT
+[3.652] Buttons OK
+[3.654] Sound: TIM16 1000000 Hz tick, tone 4000 Hz
+[3.659] Stop2: ready (wake timer: LPTIM1 on LSI)
+[3.664] DEFAULT CONFIG VALUES SET
+[3.668] purrgo_fs_open: 0:/PURRGO/PURRGO.CFG opened OK
+[3.673] LOADING CONFIG FROM FILE: 0:/PURRGO/PURRGO.CFG
+[3.679] purrgo_fs_open: 0:/PURRGO/PURRGO.CFG opened OK
+[3.685] App FSM OK
+[3.687] WDG: IWDG started, timeout ~25 s
+[3.716] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/water.idx opened OK
+[3.774] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/water.mlp opened OK
+[3.784] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/water.db opened OK
+[3.798] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/waterways.idx opened OK
+[3.838] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/waterways.mlp opened OK
+[3.919] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/roads.idx opened OK
+[4.116] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/roads.mlp opened OK
+[4.132] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/pois.idx opened OK
+[4.168] purrgo_fs_open: 0:/PURRGO/MAPS/belarus/pois.db opened OK
+[4.274] wpt layer: 0 points (route=0 dir=1)
+[0.000] BOOT: RCC_CSR=0x24004400 PA0=1
+[0.001] PurrGO STM32 boot
+[0.004] UART1 logger OK
+[0.006] BOOT: abnormal restart after WATCHDOG (MCU hang), in a row: 3
+[0.012] BOOT: too many abnormal restarts in a row, halting (switch the batteries off and on)
+[0.166] E-Ink: HAT sleep (after reset), was awake 166 ms; total awake 0 s, asleep 0 s, wakes 0
+[0.174] Stop2: HALT, no wake sources (switch the batteries off and on)

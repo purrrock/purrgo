@@ -32,6 +32,7 @@
 #include "eink_wake.h"
 #include "timebase.h"
 #include "sound_stm32.h"
+#include "purrgo/sound.h"
 
 /*
  * Интервал обновления логики GNSS/FSM.
@@ -391,6 +392,18 @@ static void purrgo_stm32_display_and_banner(void)
              purrgo_boot_revision(), purrgo_boot_is_debug() ? ", Debug" : "");
 }
 
+/*
+ * Периферия перед остановом после аварийных перезапусков: то же, что делает POWER OFF
+ * (purrgo_system_power_off()), но без состояния, которого после сброса ещё нет. SD уже обесточена
+ * (purrgo_sd_park() в начале purrgo_stm32_init()).
+ */
+static void halt_power_down(void)
+{
+  purrgo_platform_sound_stop();    /* выводы излучателя в Low */
+  purrgo_gnss_hw_off();            /* EN = Low, LPUART1 выключен, PA2/PA3 в Hi-Z (без подпитки модуля через линии UART) */
+  display_eink_hat_off_after_reset();   /* аналог панели выключен принудительно, затем сон HAT */
+}
+
 void purrgo_stm32_init(void)
 {
   /*
@@ -418,8 +431,7 @@ void purrgo_stm32_init(void)
    */
   if (purrgo_wdg_boot_check())
   {
-    HAL_GPIO_WritePin(GNSS_EN_GPIO_Port, GNSS_EN_Pin, GPIO_PIN_RESET);   /* GNSS: EN = Low */
-    display_eink_hat_off_after_reset();                                  /* HAT дисплея: аналог выключен принудительно, затем сон; SD уже обесточена */
+    halt_power_down();
     purrgo_stop2_halt();
   }
 

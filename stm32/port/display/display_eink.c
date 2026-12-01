@@ -745,6 +745,14 @@ void display_eink_hat_off_after_reset(void)
 
     /* После аварийного сброса аналог мог остаться включённым (обновление прервано), библиотека об этом не знает.
      * Выключаем его принудительно, и только потом гасим линии HAT. При ошибке RST = 0 - последнее средство. */
-    (void)epd4g_force_power_off();
+    int rc = epd4g_force_power_off();
+
+    if (rc != EPD4G_OK) {
+        PURRGO_LOGW("E-Ink: forced analog off after reset failed (%d), retry\r\n", rc);
+        rc = epd4g_force_power_off();
+    }
+    if (rc != EPD4G_OK) {
+        PURRGO_LOGE("E-Ink: analog off after reset failed (%d), HAT is forced to sleep (RST = 0)\r\n", rc);
+    }
     hat_sleep("after reset");
 }

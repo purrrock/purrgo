@@ -369,6 +369,27 @@ void purrgo_gnss_init(void)
     gnss_link_begin();
 }
 
+/* EN = Low (PB0 - Push-Pull), LPUART1 выключен, PA2/PA3 -> Analog без подтяжек (Hi-Z). */
+static void gnss_lines_off(void)
+{
+    GPIO_InitTypeDef gpio = {0};
+
+    HAL_GPIO_WritePin(GNSS_EN_GPIO_Port, GNSS_EN_Pin, GPIO_PIN_RESET);
+    (void)HAL_UART_DeInit(&hlpuart1);
+
+#if !PURRGO_GNSS_OFF_TX_HIZ
+    /* Прежнее поведение: PA2 (TX в сторону модуля) в Low. PA3 (RX) остаётся Analog без подтяжки. */
+    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_2, GPIO_PIN_RESET);
+    gpio.Pin = GPIO_PIN_2;
+    gpio.Mode = GPIO_MODE_OUTPUT_PP;
+    gpio.Pull = GPIO_NOPULL;
+    gpio.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_Init(GPIOA, &gpio);
+#else
+    (void)gpio;   /* PA2 остаётся Analog: ни ток через подтяжку RXD модуля, ни подпитка через диоды */
+#endif
+}
+
 /**
  * @brief Выключить GNSS по EN.
  *
@@ -384,8 +405,6 @@ void purrgo_gnss_init(void)
  */
 void purrgo_gnss_power_off(void)
 {
-    GPIO_InitTypeDef gpio = {0};
-
     if (!gnss_powered)
     {
         return;
@@ -420,25 +439,23 @@ void purrgo_gnss_power_off(void)
     (void)HAL_UART_AbortReceive(&hlpuart1);
     gnss_rx_error_flag = false;
 
-    /* 2. EN в Low: модуль выключен (PB0 - Push-Pull). */
-    HAL_GPIO_WritePin(GNSS_EN_GPIO_Port, GNSS_EN_Pin, GPIO_PIN_RESET);
-
-    /* 3. LPUART1 выключен; PA2/PA3 -> Analog, без подтяжек (Hi-Z). */
-    (void)HAL_UART_DeInit(&hlpuart1);
-
-#if !PURRGO_GNSS_OFF_TX_HIZ
-    /* 4. Прежнее поведение: PA2 (TX в сторону модуля) в Low. PA3 (RX) остаётся Analog без подтяжки. */
-    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_2, GPIO_PIN_RESET);
-    gpio.Pin = GPIO_PIN_2;
-    gpio.Mode = GPIO_MODE_OUTPUT_PP;
-    gpio.Pull = GPIO_NOPULL;
-    gpio.Speed = GPIO_SPEED_FREQ_LOW;
-    HAL_GPIO_Init(GPIOA, &gpio);
-#else
-    (void)gpio;   /* PA2 остаётся Analog: ни ток через подтяжку RXD модуля, ни подпитка через диоды */
-#endif
+    /* 2-4. EN в Low, LPUART1 выключен, PA2/PA3 в Hi-Z. */
+    gnss_lines_off();
 
     PURRGO_LOG("GNSS: power off (EN low)\r\n");
+}
+
+/**
+ * @brief Безусловно обесточить GNSS и освободить его линии (останов после аварийных перезапусков).
+ *
+ * purrgo_gnss_power_off() до purrgo_gnss_init() ничего не делает (gnss_powered = false), а LPUART1
+ * после MX_LPUART1_UART_Init() уже включён: PA2 (TX) в High и PA3 (RX) с подтяжкой через защитные диоды
+ * подпитывают выключенный по EN модуль. Здесь EN = Low и линии UART в Hi-Z без условий.
+ */
+void purrgo_gnss_hw_off(void)
+{
+    gnss_powered = false;
+    gnss_lines_off();
 }
 
 /**
