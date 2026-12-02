@@ -1,0 +1,21 @@
+Замеры с отключенным GNSS
+
+маска 127:
+MAP 0.43 mA
+BOOKS 0.43 mA
+POWER OFF 2.84 mA
+
+маска 128:
+MAP 0.87 mA
+BOOKS 0.87 mA
+POWER OFF 0.87 mA
+
+маска 256:
+MAP 0.42 mA
+BOOKS 0.42 mA
+POWER OFF 0.42 mA
+
+маска 511:
+MAP 0.91 mA
+BOOKS 0.87 mA
+POWER OFF 2.78 mA
