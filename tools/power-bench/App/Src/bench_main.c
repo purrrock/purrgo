@@ -205,22 +205,43 @@ static void stop_until_wake(kind_t kind)
     case K_STOP2: HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI); break;
     default:      HAL_PWREx_EnterSTOP3Mode(PWR_STOPENTRY_WFI); break;
     }
+    if (__HAL_RTC_WAKEUPTIMER_GET_FLAG(&hrtc, RTC_FLAG_WUTF) != 0U) g_wake = 1U;
   }
 }
 
 /* Stop 3, Standby и Shutdown не просыпаются от RTC через EXTI/NVIC: событие RTC
- * должно прийти на линию пробуждения PWR. В STM32U5 RTC подключён как внутренний
- * источник к WKUP6 (выбор источника 3). */
-static void rtc_wakeup_line_enable(void)
+ * должно прийти на линию пробуждения PWR. В STM32U5 RTC - внутренний источник
+ * (выбор источника 3) для WKUP6/7/8. В примерах ST для RTC WUT используется
+ * PWR_WAKEUP_PIN7_HIGH_3; на случай, если WUT приходит не на WKUP6, включаем все три. */
+static void rtc_wakeup_flags_clear(void)
 {
   __HAL_PWR_CLEAR_FLAG(PWR_WAKEUP_FLAG6);
+  __HAL_PWR_CLEAR_FLAG(PWR_WAKEUP_FLAG7);
+  __HAL_PWR_CLEAR_FLAG(PWR_WAKEUP_FLAG8);
+}
+
+static void rtc_wakeup_line_enable(void)
+{
+  rtc_wakeup_flags_clear();
   HAL_PWR_EnableWakeUpPin(PWR_WAKEUP_PIN6_HIGH_3);
+  HAL_PWR_EnableWakeUpPin(PWR_WAKEUP_PIN7_HIGH_3);
+  HAL_PWR_EnableWakeUpPin(PWR_WAKEUP_PIN8_HIGH_3);
 }
 
 static void rtc_wakeup_line_disable(void)
 {
   HAL_PWR_DisableWakeUpPin(PWR_WAKEUP_PIN6);
-  __HAL_PWR_CLEAR_FLAG(PWR_WAKEUP_FLAG6);
+  HAL_PWR_DisableWakeUpPin(PWR_WAKEUP_PIN7);
+  HAL_PWR_DisableWakeUpPin(PWR_WAKEUP_PIN8);
+  rtc_wakeup_flags_clear();
+}
+
+/* Выход из Stop 3 приходит прерыванием PWR_S3WU, его нужно разрешить и обслужить
+ * (иначе МК остаётся в Stop 3). */
+void PWR_S3WU_IRQHandler(void)
+{
+  HAL_PWREx_S3WU_IRQHandler(PWR_WAKEUP_PIN1 | PWR_WAKEUP_PIN2 | PWR_WAKEUP_PIN3 | PWR_WAKEUP_PIN4 |
+                            PWR_WAKEUP_PIN5 | PWR_WAKEUP_PIN6 | PWR_WAKEUP_PIN7 | PWR_WAKEUP_PIN8);
 }
 
 static void marker_pins_for_standby(void)
@@ -315,6 +336,8 @@ void bench_run(void)
   (void)HAL_RTCEx_DeactivateWakeUpTimer(&hrtc);
   HAL_PWREx_DisablePullUpPullDownConfig();
   rtc_wakeup_line_disable();
+  HAL_NVIC_SetPriority(PWR_S3WU_IRQn, 0, 0);
+  HAL_NVIC_EnableIRQ(PWR_S3WU_IRQn);
 
   if (HAL_RTCEx_BKUPRead(&hrtc, BENCH_BKP_REG_MAGIC) != BENCH_BKP_MAGIC) {
     HAL_RTCEx_BKUPWrite(&hrtc, BENCH_BKP_REG_MAGIC, BENCH_BKP_MAGIC);
