@@ -55,6 +55,8 @@ static const step_t k_steps[] = {
   /* 25 */ {"STANDBY, RTC on LSE",                 K_STANDBY,    BENCH_CLK_4M,    0},
   /* 26 */ {"STANDBY, RTC on LSE, SRAM2 retained", K_STANDBY,    BENCH_CLK_4M,    F_SRAM2_RET},
   /* 27 */ {"SHUTDOWN, RTC on LSE",                K_SHUTDOWN,   BENCH_CLK_4M,    0},
+  /* 28 */ {"RUN loop, Flash, ICACHE on",          K_RUN_LOOP,   BENCH_CLK_80_R1, 0},
+  /* 29 */ {"SLEEP",                               K_SLEEP,      BENCH_CLK_80_R1, 0},
 };
 #define STEP_COUNT ((uint32_t)(sizeof(k_steps) / sizeof(k_steps[0])))
 
@@ -206,6 +208,21 @@ static void stop_until_wake(kind_t kind)
   }
 }
 
+/* Stop 3, Standby и Shutdown не просыпаются от RTC через EXTI/NVIC: событие RTC
+ * должно прийти на линию пробуждения PWR. В STM32U5 RTC подключён как внутренний
+ * источник к WKUP6 (выбор источника 3). */
+static void rtc_wakeup_line_enable(void)
+{
+  __HAL_PWR_CLEAR_FLAG(PWR_WAKEUP_FLAG6);
+  HAL_PWR_EnableWakeUpPin(PWR_WAKEUP_PIN6_HIGH_3);
+}
+
+static void rtc_wakeup_line_disable(void)
+{
+  HAL_PWR_DisableWakeUpPin(PWR_WAKEUP_PIN6);
+  __HAL_PWR_CLEAR_FLAG(PWR_WAKEUP_FLAG6);
+}
+
 static void marker_pins_for_standby(void)
 {
   /* MARK остаётся в High и в Standby/Shutdown (внутренний pull-up) */
@@ -246,6 +263,7 @@ static int run_step(uint32_t cycle, uint32_t idx, uint32_t next)
   if (s->kind == K_STANDBY || s->kind == K_SHUTDOWN || s->kind == K_STOP3) {
     /* Из этих режимов возможен выход через сброс: запоминаем, что делать дальше */
     bkp_arm_resume(next, cycle);
+    rtc_wakeup_line_enable();
   }
   if (s->kind == K_STANDBY) {
     if ((s->flags & F_SRAM2_RET) != 0U) HAL_PWREx_EnableSRAM2ContentStandbyRetention(PWR_SRAM2_FULL_STANDBY);
@@ -276,6 +294,7 @@ static int run_step(uint32_t cycle, uint32_t idx, uint32_t next)
   gpio_clocks(1);
   HAL_GPIO_WritePin(MARK_GPIO_Port, MARK_Pin, GPIO_PIN_RESET);
   (void)HAL_RTCEx_DeactivateWakeUpTimer(&hrtc);
+  rtc_wakeup_line_disable();
   if (is_stop) stop_ram_apply(0);
   if ((s->flags & F_FLASH_PD) != 0U) CLEAR_BIT(FLASH->ACR, FLASH_ACR_SLEEP_PD);
   (void)HAL_ICACHE_Enable();
@@ -295,6 +314,7 @@ void bench_run(void)
   /* Генерируемый MX_RTC_Init взводит WUT с нулевым счётчиком: гасим */
   (void)HAL_RTCEx_DeactivateWakeUpTimer(&hrtc);
   HAL_PWREx_DisablePullUpPullDownConfig();
+  rtc_wakeup_line_disable();
 
   if (HAL_RTCEx_BKUPRead(&hrtc, BENCH_BKP_REG_MAGIC) != BENCH_BKP_MAGIC) {
     HAL_RTCEx_BKUPWrite(&hrtc, BENCH_BKP_REG_MAGIC, BENCH_BKP_MAGIC);

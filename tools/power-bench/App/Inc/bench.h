@@ -37,6 +37,7 @@ typedef enum {
   BENCH_CLK_16_R4,     /* HSI16, Range 4 */
   BENCH_CLK_4M,        /* MSI 4 МГц, Range 4 */
   BENCH_CLK_1M,        /* MSI 1 МГц, Range 4 */
+  BENCH_CLK_80_R1,     /* PLL 80 МГц, Range 1 (для сравнения с Range 2) */
   BENCH_CLK_COUNT
 } bench_clk_id_t;
 

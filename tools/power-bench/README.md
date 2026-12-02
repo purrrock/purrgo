@@ -38,8 +38,10 @@ cmake --build build/Release
 | 22-24 | Stop 1 / 2 / 3, удерживается только SRAM1 page 1 | вход с 4 МГц, R4 |
 | 25, 26 | Standby, RTC на LSE; без / с удержанием SRAM2 | |
 | 27 | Shutdown, RTC на LSE | |
+| 28, 29 | Run (цикл Flash, ICACHE on) и Sleep | 80 МГц, R1 (для сравнения с R2) |
 
-Выход из Stop/Standby/Shutdown - по RTC wake-up timer. Номер следующего шага хранится
+Выход из Stop/Standby/Shutdown - по RTC wake-up timer. Для Stop 3, Standby и Shutdown событие RTC
+дополнительно заведено на линию пробуждения PWR WKUP6 (без этого они не просыпаются). Номер следующего шага хранится
 в backup-регистрах TAMP, поэтому цикл продолжается после сброса. Сброс кнопкой NRST
 запускает последовательность с шага 0.
 
