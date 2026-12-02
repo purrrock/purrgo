@@ -334,6 +334,89 @@ static void final_power_down(bool keep_lptim1)
     HAL_PWR_DisablePVD();
 }
 
+/*
+ * Эксперимент по току POWER OFF (по умолчанию 0 - ничего не меняется). Маска битов, которые
+ * purrgo_stop2_power_off() применяет прямо перед уходом в Stop 2 (после final_power_down()), чтобы повторить
+ * условия power-bench (все выводы в analog) на штатной прошивке. После пробуждения K1 всё равно идёт сброс МК,
+ * поэтому состояние выводов само не восстанавливается и не мешает. Только для замеров тока.
+ *
+ *     1  SD: PA4 (SD_PWR), PB10, PB12, PB13, PB14, PB15 -> analog
+ *     2  GNSS_EN (PB0) -> analog
+ *     4  HAT: PB2, PB7, PB8, PB9, PA5, PA7 -> analog
+ *     8  Alive_LED (PC13) -> analog
+ *    16  PWR_SRC (PA8) -> analog
+ *    32  K2, K3, K4 (PA1, PC14, PC15) -> analog (K1 остаётся: она будит МК)
+ *    64  зуммер (PA6, PB6) -> analog
+ *   128  питание VDDA выключено (HAL_PWREx_DisableVddA)
+ *   256  LSI выключен и LPTIM1 без автономного режима (нужна сборка с -DPURRGO_WATCHDOG=0: иначе IWDG
+ *        включит LSI сам и сбросит МК через ~25 с)
+ *
+ * Порядок замеров: 31 (все группы выводов), затем делить пополам, пока не останется одна группа.
+ * Если ток не упал даже с 31, дело не в выводах: пробовать 128, 256 и 511 (всё сразу).
+ *   cmake --preset stm32u5-release -DCMAKE_C_FLAGS=-DPURRGO_POWEROFF_RELEASE=31
+ */
+#ifndef PURRGO_POWEROFF_RELEASE
+#define PURRGO_POWEROFF_RELEASE 0
+#endif
+
+#if ((PURRGO_POWEROFF_RELEASE) & 256) && PURRGO_WATCHDOG
+#error "PURRGO_POWEROFF_RELEASE bit 256 (LSI off) requires -DPURRGO_WATCHDOG=0"
+#endif
+
+#if (PURRGO_POWEROFF_RELEASE) != 0
+static void release_analog(GPIO_TypeDef *port, uint32_t pins)
+{
+    GPIO_InitTypeDef g = {0};
+
+    g.Pin = pins;
+    g.Mode = GPIO_MODE_ANALOG;
+    g.Pull = GPIO_NOPULL;
+    HAL_GPIO_Init(port, &g);
+}
+
+static void poweroff_release_experiment(void)
+{
+    __HAL_RCC_GPIOA_CLK_ENABLE();
+    __HAL_RCC_GPIOB_CLK_ENABLE();
+    __HAL_RCC_GPIOC_CLK_ENABLE();
+
+#if ((PURRGO_POWEROFF_RELEASE) & 1)
+    release_analog(GPIOA, GPIO_PIN_4);
+    release_analog(GPIOB, GPIO_PIN_10 | GPIO_PIN_12 | GPIO_PIN_13 | GPIO_PIN_14 | GPIO_PIN_15);
+#endif
+#if ((PURRGO_POWEROFF_RELEASE) & 2)
+    release_analog(GNSS_EN_GPIO_Port, GNSS_EN_Pin);
+#endif
+#if ((PURRGO_POWEROFF_RELEASE) & 4)
+    release_analog(GPIOB, GPIO_PIN_2 | GPIO_PIN_7 | GPIO_PIN_8 | GPIO_PIN_9);
+    release_analog(GPIOA, GPIO_PIN_5 | GPIO_PIN_7);
+#endif
+#if ((PURRGO_POWEROFF_RELEASE) & 8)
+    release_analog(Alive_LED_GPIO_Port, Alive_LED_Pin);
+#endif
+#if ((PURRGO_POWEROFF_RELEASE) & 16)
+    release_analog(PWR_SRC_GPIO_Port, PWR_SRC_Pin);
+#endif
+#if ((PURRGO_POWEROFF_RELEASE) & 32)
+    release_analog(K2_GPIO_Port, K2_Pin);
+    release_analog(K3_GPIO_Port, K3_Pin);
+    release_analog(K4_GPIO_Port, K4_Pin);
+#endif
+#if ((PURRGO_POWEROFF_RELEASE) & 64)
+    release_analog(BUZZER_P_GPIO_Port, BUZZER_P_Pin);
+    release_analog(BUZZER_N_GPIO_Port, BUZZER_N_Pin);
+#endif
+#if ((PURRGO_POWEROFF_RELEASE) & 128)
+    HAL_PWREx_DisableVddA();
+#endif
+#if ((PURRGO_POWEROFF_RELEASE) & 256)
+    CLEAR_BIT(RCC->SRDAMR, RCC_SRDAMR_LPTIM1AMEN);
+    HAL_PWR_EnableBkUpAccess();
+    CLEAR_BIT(RCC->BDCR, RCC_BDCR_LSION);   /* LSION лежит в RCC_BDCR */
+#endif
+}
+#endif /* PURRGO_POWEROFF_RELEASE */
+
 void purrgo_stop2_halt(void)
 {
     PURRGO_LOG("Stop2: HALT, no wake sources (switch the batteries off and on)\r\n");
@@ -382,6 +465,9 @@ void purrgo_stop2_power_off(void)
     }
 
     final_power_down(true);   /* IWDG уже идёт: будильник LPTIM1 раз в PURRGO_WDG_STOP_KICK_MS нужен */
+#if (PURRGO_POWEROFF_RELEASE) != 0
+    poweroff_release_experiment();
+#endif
 
     for (;;)
     {
