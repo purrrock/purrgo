@@ -1,0 +1,46 @@
+=~=~=~=~=~=~=~=~=~=~=~= PuTTY log 2026.12.02 08:59:41 =~=~=~=~=~=~=~=~=~=~=~=
+
+[bench] ===== power-bench start =====
+[bench] steps: 28, step time: 10 s
+[bench] cycle 0 step 0/27: RUN loop, Flash, ICACHE on @ 160 MHz PLL, Range 1, 10 s
+[bench] cycle 0 step 1/27: RUN loop, Flash, ICACHE off @ 160 MHz PLL, Range 1, 10 s
+[bench] cycle 0 step 2/27: RUN 16 KB stream, Flash, ICACHE on @ 160 MHz PLL, Range 1, 10 s
+[bench] cycle 0 step 3/27: RUN loop, SRAM, ICACHE off @ 160 MHz PLL, Range 1, 10 s
+[bench] cycle 0 step 4/27: RUN loop, Flash, ICACHE on @ 80 MHz PLL, Range 2, 10 s
+[bench] cycle 0 step 5/27: RUN loop, Flash, ICACHE off @ 80 MHz PLL, Range 2, 10 s
+[bench] cycle 0 step 6/27: RUN 16 KB stream, Flash, ICACHE on @ 80 MHz PLL, Range 2, 10 s
+[bench] cycle 0 step 7/27: RUN loop, SRAM, ICACHE off @ 80 MHz PLL, Range 2, 10 s
+[bench] cycle 0 step 8/27: RUN loop, Flash, ICACHE on @ 16 MHz HSI, Range 2, 10 s
+[bench] cycle 0 step 9/27: RUN loop, Flash, ICACHE on @ 16 MHz HSI, Range 4, 10 s
+[bench] cycle 0 step 10/27: RUN loop, Flash, ICACHE on @ 4 MHz MSI, Range 4, 10 s
+[bench] cycle 0 step 11/27: RUN loop, Flash, ICACHE on @ 1 MHz MSI, Range 4, 10 s
+[bench] cycle 0 step 12/27: SLEEP @ 160 MHz PLL, Range 1, 10 s
+[bench] cycle 0 step 13/27: SLEEP @ 80 MHz PLL, Range 2, 10 s
+[bench] cycle 0 step 14/27: SLEEP @ 16 MHz HSI, Range 2, 10 s
+[bench] cycle 0 step 15/27: SLEEP @ 4 MHz MSI, Range 4, 10 s
+[bench] cycle 0 step 16/27: SLEEP, Flash power-down @ 4 MHz MSI, Range 4, 10 s
+[bench] cycle 0 step 17/27: SLEEP @ 1 MHz MSI, Range 4, 10 s
+[bench] cycle 0 step 18/27: STOP 0, all SRAM retained @ 4 MHz MSI, Range 4, 10 s
+[bench] cycle 0 step 19/27: STOP 1, all SRAM retained @ 4 MHz MSI, Range 4, 10 s
+[bench] cycle 0 step 20/27: STOP 2, all SRAM retained @ 4 MHz MSI, Range 4, 10 s
+[bench] cycle 0 step 21/27: STOP 3, all SRAM retained @ 4 MHz MSI, Range 4, 10 s
+
+[bench] wake-up from deep mode, resuming
+[bench] steps: 28, step time: 10 s
+[bench] cycle 0 step 22/27: STOP 1, SRAM1 page1 only @ 4 MHz MSI, Range 4, 10 s
+[bench] cycle 0 step 23/27: STOP 2, SRAM1 page1 only @ 4 MHz MSI, Range 4, 10 s
+[bench] cycle 0 step 24/27: STOP 3, SRAM1 page1 only @ 4 MHz MSI, Range 4, 10 s
+
+[bench] wake-up from deep mode, resuming
+[bench] steps: 28, step time: 10 s
+[bench] cycle 0 step 25/27: STANDBY, RTC on LSE @ 4 MHz MSI, Range 4, 10 s
+
+[bench] wake-up from deep mode, resuming
+[bench] steps: 28, step time: 10 s
+[bench] cycle 0 step 26/27: STANDBY, RTC on LSE, SRAM2 retained @ 4 MHz MSI, Range 4, 10 s
+
+[bench] wake-up from deep mode, resuming
+[bench] steps: 28, step time: 10 s
+[bench] cycle 0 step 27/27: SHUTDOWN, RTC on LSE @ 4 MHz MSI, Range 4, 10 s
+
+[bench] wake-up from deep mode, resuming
