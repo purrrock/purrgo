@@ -37,6 +37,7 @@
 static volatile bool s_running;
 static uint16_t      s_last_cnt;   /* последнее прочитанное значение счётчика */
 static uint32_t      s_epoch;      /* число переполнений счётчика (старшие 16 бит времени) */
+static volatile uint32_t s_irq_count;   /* число вызовов LPTIM1_IRQHandler() */
 
 /* Счётчик в асинхронном домене: читать, пока два чтения подряд не совпадут. */
 static uint16_t lptim_count(void)
@@ -153,6 +154,14 @@ HAL_StatusTypeDef HAL_InitTick(uint32_t TickPriority)
     s_epoch = 0U;
     s_last_cnt = lptim_count();
     s_running = true;
+
+    /*
+     * Линия NVIC LPTIM1 включена всегда, обработчик снимает флаг сравнения CC1IF. Иначе флаг, выставленный
+     * совпадением (CCR1 = 0 сразу после старта, потом на каждом переполнении счётчика), оставался бы
+     * установленным и держал запрос прерывания и тактирование домена SRD в Stop 2.
+     */
+    NVIC_ClearPendingIRQ(LPTIM1_IRQn);
+    NVIC_EnableIRQ(LPTIM1_IRQn);
     return HAL_OK;
 }
 
@@ -234,7 +243,6 @@ bool purrgo_timebase_wake_arm(uint32_t ms)
     }
 
     NVIC_ClearPendingIRQ(LPTIM1_IRQn);
-    NVIC_EnableIRQ(LPTIM1_IRQn);
 
     /*
      * Пока новое значение CCR1 синхронизировалось в домен LSI, счётчик мог
@@ -250,17 +258,21 @@ bool purrgo_timebase_wake_arm(uint32_t ms)
 
 void purrgo_timebase_wake_disarm(void)
 {
-    NVIC_DisableIRQ(LPTIM1_IRQn);
+    /* Ожидающее прерывание в NVIC не трогаем: после __enable_irq() обработчик выполнится и посчитается. */
     LPTIM1->ICR = LPTIM_ICR_CC1CF;
-    NVIC_ClearPendingIRQ(LPTIM1_IRQn);
+}
+
+uint32_t purrgo_timebase_irq_count(void)
+{
+    return s_irq_count;
 }
 
 /*
- * Линия LPTIM1 включается только на время сна при взведённом PRIMASK, обработчик
- * в штатной работе не вызывается. Он нужен, чтобы случайное прерывание не попало в
- * Default_Handler (бесконечный цикл): просто снимает флаг сравнения.
+ * Прерывание сравнения LPTIM1: будильник и случайные совпадения на переполнении счётчика (раз в 65,5 с, когда
+ * CCR1 не переставлен). Будит МК из Stop 2, дальше главный цикл снова уходит в сон. Только снимает флаг.
  */
 void LPTIM1_IRQHandler(void)
 {
     LPTIM1->ICR = LPTIM_ICR_CC1CF;
+    s_irq_count++;
 }

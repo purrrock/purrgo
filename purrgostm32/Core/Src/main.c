@@ -54,6 +54,10 @@
 #ifndef PURRGO_STAGE2_WAKE_MS
 #define PURRGO_STAGE2_WAKE_MS 0
 #endif
+/* Диагностика: каждое N-е пробуждение по будильнику - вспышка светодиода 20 мс (0 - выключено). */
+#ifndef PURRGO_STAGE2_LED_EVERY
+#define PURRGO_STAGE2_LED_EVERY 10
+#endif
 #if (PURRGO_STAGE2_WAKE_MS) > 32767
 #error "PURRGO_STAGE2_WAKE_MS must be 0..32767"
 #endif
@@ -228,6 +232,21 @@ int main(void)
       HAL_Delay(100);
       alive_led_blink(50);
     }
+#if (PURRGO_STAGE2_WAKE_MS != 0) && (PURRGO_STAGE2_LED_EVERY != 0)
+    {
+      static uint32_t s_irq_seen;
+      const uint32_t irq = purrgo_timebase_irq_count();
+
+      if (irq != s_irq_seen)
+      {
+        s_irq_seen = irq;
+        if ((irq % PURRGO_STAGE2_LED_EVERY) == 0U)
+        {
+          alive_led_blink(20);
+        }
+      }
+    }
+#endif
 
     /* При PRIMASK=1 ожидающее прерывание всё равно выводит из WFI, а флаг
      * проверяется без окна гонки между проверкой и входом в сон. */

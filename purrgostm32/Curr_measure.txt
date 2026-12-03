@@ -8,3 +8,11 @@
 0.26 mA
 С подключенной SD, HAT и GNSS (светодиод EN на GNSS потушен)
 0.53 mA
+
+Этап 2
+2а 0.50 mA
+2б 0.27 mA
+
+после purrgo-stage2b-lptim-irq.patch
+2а 0.26 mA
+2б 0.27 mA
