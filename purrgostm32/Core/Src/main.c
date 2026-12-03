@@ -23,7 +23,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "timebase.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -44,6 +44,18 @@
  */
 #ifndef PURRGO_STAGE1_ANALOG
 #define PURRGO_STAGE1_ANALOG 0
+#endif
+
+/*
+ * Этап 2: период пробуждения по будильнику LPTIM1, мс (0 - будильника нет, МК спит до кнопки или PWR_SRC;
+ * LPTIM1 при этом всё равно идёт на LSI). Максимум PURRGO_TIMEBASE_WAKE_MAX_MS.
+ * Сборка: cmake --preset Release -DCMAKE_C_FLAGS=-DPURRGO_STAGE2_WAKE_MS=1000
+ */
+#ifndef PURRGO_STAGE2_WAKE_MS
+#define PURRGO_STAGE2_WAKE_MS 0
+#endif
+#if (PURRGO_STAGE2_WAKE_MS) > 32767
+#error "PURRGO_STAGE2_WAKE_MS must be 0..32767"
 #endif
 /* USER CODE END PD */
 
@@ -180,6 +192,12 @@ int main(void)
   MX_GPIO_Init();
   MX_ICACHE_Init();
   /* USER CODE BEGIN 2 */
+  /* Таймбаза на LPTIM1 не запустилась (LSI или LPTIM1): светодиод горит постоянно, дальше не идём. */
+  if (!purrgo_timebase_ready())
+  {
+    HAL_GPIO_WritePin(Alive_LED_GPIO_Port, Alive_LED_Pin, GPIO_PIN_RESET);
+    Error_Handler();
+  }
 #if PURRGO_STAGE1_ANALOG != 0
   stage1_release();
 #endif
@@ -216,9 +234,16 @@ int main(void)
     __disable_irq();
     if ((s_key_presses == 0U) && (s_src_events == 0U))
     {
-      HAL_SuspendTick();
+#if PURRGO_STAGE2_WAKE_MS != 0
+      /* false - будильник не поставлен: спать нельзя, пройти цикл ещё раз. */
+      if (purrgo_timebase_wake_arm(PURRGO_STAGE2_WAKE_MS))
+      {
+        HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
+      }
+      purrgo_timebase_wake_disarm();
+#else
       HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
-      HAL_ResumeTick();
+#endif
     }
     __enable_irq();
   }
