@@ -23,6 +23,9 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "adc.h"
+#include "battery.h"
+#include "log.h"
 #include "timebase.h"
 /* USER CODE END Includes */
 
@@ -54,6 +57,15 @@
 #ifndef PURRGO_STAGE2_WAKE_MS
 #define PURRGO_STAGE2_WAKE_MS 0
 #endif
+/*
+ * Этап 3: период измерения батареи с выводом в лог, секунды (0 - только одно измерение при старте).
+ * Между измерениями МК спит в Stop 2: будильник LPTIM1 ставится на момент следующего измерения.
+ * Сборка: cmake --preset Release -DCMAKE_C_FLAGS=-DPURRGO_STAGE3_BATT_PERIOD_S=60
+ */
+#ifndef PURRGO_STAGE3_BATT_PERIOD_S
+#define PURRGO_STAGE3_BATT_PERIOD_S 0
+#endif
+
 /* Диагностика: каждое N-е пробуждение по будильнику - вспышка светодиода 20 мс (0 - выключено). */
 #ifndef PURRGO_STAGE2_LED_EVERY
 #define PURRGO_STAGE2_LED_EVERY 10
@@ -73,6 +85,10 @@
 /* USER CODE BEGIN PV */
 /* Число нажатий кнопок (спад на K1..K4), накопленных обработчиком EXTI. */
 static volatile uint32_t s_key_presses;
+/* Пин последнего нажатия кнопки (для лога). */
+static volatile uint16_t s_key_pin;
+/* Срок следующего измерения батареи, мс HAL_GetTick(). */
+static uint32_t s_batt_due;
 /* Число изменений уровня на PWR_SRC (PA8, ST модуля ORing): любой фронт. */
 static volatile uint32_t s_src_events;
 /* USER CODE END PV */
@@ -104,6 +120,7 @@ void HAL_GPIO_EXTI_Falling_Callback(uint16_t GPIO_Pin)
   }
   else
   {
+    s_key_pin = GPIO_Pin;
     s_key_presses++;
   }
 }
@@ -113,6 +130,34 @@ void HAL_GPIO_EXTI_Rising_Callback(uint16_t GPIO_Pin)
   if (GPIO_Pin == PWR_SRC_Pin)
   {
     s_src_events++;
+  }
+}
+
+/* Одно измерение батареи с выводом результата в лог. */
+static void battery_report(void)
+{
+  purrgo_battery_sample_t b;
+
+  if (purrgo_battery_measure(&b))
+  {
+    purrgo_log("BATT: vdda=%u mV pin=%u mV pack=%u mV (raw vref=%u bat=%u)", (unsigned)b.vdda_mv,
+               (unsigned)b.pin_mv, (unsigned)b.pack_mv, (unsigned)b.vref_raw, (unsigned)b.bat_raw);
+  }
+  else
+  {
+    purrgo_log("BATT: measurement failed");
+  }
+}
+
+static const char *key_name(uint16_t pin)
+{
+  switch (pin)
+  {
+    case K1_Pin: return "K1";
+    case K2_Pin: return "K2";
+    case K3_Pin: return "K3";
+    case K4_Pin: return "K4";
+    default:     return "K?";
   }
 }
 
@@ -207,6 +252,14 @@ int main(void)
 #endif
   /* Один длинный всплеск светодиода при старте (признак перезапуска). */
   alive_led_blink(300);
+
+  /* Этап 3: USART1 и АЦП выключены (на случай, если CubeMX вызвал MX_..._Init() сам). */
+  purrgo_log_init();
+  (void)HAL_ADC_DeInit(&hadc1);
+  purrgo_log("PurrGO stage 3: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
+  __HAL_RCC_CLEAR_RESET_FLAGS();
+  battery_report();
+  s_batt_due = HAL_GetTick() + (uint32_t)PURRGO_STAGE3_BATT_PERIOD_S * 1000U;
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -224,6 +277,7 @@ int main(void)
     {
       s_key_presses = 0U;
       alive_led_blink(50);
+      purrgo_log("KEY: %s", key_name(s_key_pin));
     }
     if (s_src_events != 0U)
     {
@@ -231,7 +285,15 @@ int main(void)
       alive_led_blink(50);
       HAL_Delay(100);
       alive_led_blink(50);
+      purrgo_log("PWR_SRC: %s", (HAL_GPIO_ReadPin(PWR_SRC_GPIO_Port, PWR_SRC_Pin) == GPIO_PIN_SET) ? "high" : "low");
     }
+#if PURRGO_STAGE3_BATT_PERIOD_S != 0
+    if ((int32_t)(HAL_GetTick() - s_batt_due) >= 0)
+    {
+      battery_report();
+      s_batt_due = HAL_GetTick() + (uint32_t)PURRGO_STAGE3_BATT_PERIOD_S * 1000U;
+    }
+#endif
 #if (PURRGO_STAGE2_WAKE_MS != 0) && (PURRGO_STAGE2_LED_EVERY != 0)
     {
       static uint32_t s_irq_seen;
@@ -253,16 +315,38 @@ int main(void)
     __disable_irq();
     if ((s_key_presses == 0U) && (s_src_events == 0U))
     {
-#if PURRGO_STAGE2_WAKE_MS != 0
-      /* false - будильник не поставлен: спать нельзя, пройти цикл ещё раз. */
-      if (purrgo_timebase_wake_arm(PURRGO_STAGE2_WAKE_MS))
+      uint32_t wake_ms = PURRGO_STAGE2_WAKE_MS;   /* 0 - без будильника */
+#if PURRGO_STAGE3_BATT_PERIOD_S != 0
+      {
+        int32_t left = (int32_t)(s_batt_due - HAL_GetTick());   /* до следующего измерения батареи, мс */
+
+        if (left < 1)
+        {
+          left = 1;
+        }
+        if ((uint32_t)left > PURRGO_TIMEBASE_WAKE_MAX_MS)
+        {
+          left = (int32_t)PURRGO_TIMEBASE_WAKE_MAX_MS;   /* дальше - несколько пробуждений подряд */
+        }
+        if ((wake_ms == 0U) || ((uint32_t)left < wake_ms))
+        {
+          wake_ms = (uint32_t)left;
+        }
+      }
+#endif
+      if (wake_ms != 0U)
+      {
+        /* false - будильник не поставлен: спать нельзя, пройти цикл ещё раз. */
+        if (purrgo_timebase_wake_arm(wake_ms))
+        {
+          HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
+        }
+        purrgo_timebase_wake_disarm();
+      }
+      else
       {
         HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
       }
-      purrgo_timebase_wake_disarm();
-#else
-      HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
-#endif
     }
     __enable_irq();
   }
