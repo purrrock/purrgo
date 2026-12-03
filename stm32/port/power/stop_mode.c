@@ -359,11 +359,56 @@ static void final_power_down(bool keep_lptim1)
 #define PURRGO_POWEROFF_RELEASE 0
 #endif
 
+/*
+ * Эксперимент по току POWER OFF, часть 2: отпускание ОТДЕЛЬНЫХ выводов (по умолчанию 0 - ничего не меняется).
+ * Группы PURRGO_POWEROFF_RELEASE слишком крупные: маска 127 дала 2.84 мА вместо 0.42, то есть какая-то линия
+ * в analog ВКЛЮЧАЕТ нагрузку (вероятнее всего SD_PWR - плавающий EN ключа - или RST дисплея), и безопасные линии
+ * из той же маски так и не были проверены отдельно. Здесь каждый бит - один вывод. Применяется там же, где
+ * PURRGO_POWEROFF_RELEASE (после final_power_down()), вместе с ним или отдельно.
+ *
+ *  бит  вывод               примечание
+ *   0   PA4  SD_PWR         РИСК: EN ключа MT9700-N плавает, ключ может включиться
+ *   1   PB13 SD SCK         безопасно (карта обесточена)
+ *   2   PB15 SD MOSI        безопасно (карта обесточена)
+ *   3   PB0  GNSS_EN        безопасно (GNSS отсоединён)
+ *   4   PB9  EINK_RST       РИСК: контроллер HAT выйдет из сброса и проснётся
+ *   5   PB7  EINK_CS        безопасно, пока RST = Low
+ *   6   PB8  EINK_DC        безопасно, пока RST = Low
+ *   7   PA5  HAT SCK        безопасно, пока RST = Low
+ *   8   PA7  HAT MOSI       безопасно, пока RST = Low
+ *   9   PC13 Alive_LED      безопасно (светодиод гаснет и при High, и в analog)
+ *  10   PA8  PWR_SRC        безопасно; главный подозреваемый: вход без подтяжки, ST модуля ORing может плавать
+ *  11   PA1  K2             безопасно
+ *  12   PC14 K3             безопасно (на PC14/PC15 ещё кварц Y1, не используется)
+ *  13   PC15 K4             безопасно
+ *  14   PA6  BUZZER_P       безопасно
+ *  15   PB6  BUZZER_N       безопасно
+ *
+ * Всё безопасное сразу: 0xFFEE. Только PA8: 0x0400. Рисковые поодиночке: 0x0001 (PA4), 0x0010 (PB9).
+ *   cmake --preset stm32u5-release -DCMAKE_C_FLAGS=-DPURRGO_POWEROFF_PINS=0x0400
+ * Между сборками выключать и включать питание (выключателем батарей), мерить POWER OFF не раньше, чем через
+ * ~30 с после входа (ток после выключения HAT и карты оседает).
+ */
+#ifndef PURRGO_POWEROFF_PINS
+#define PURRGO_POWEROFF_PINS 0
+#endif
+
+#define POWEROFF_PIN_COUNT 16U
+#if (((PURRGO_POWEROFF_PINS) >> POWEROFF_PIN_COUNT) != 0)
+#error "PURRGO_POWEROFF_PINS: bits above 15 are not defined"
+#endif
+
+#if ((PURRGO_POWEROFF_RELEASE) != 0) || ((PURRGO_POWEROFF_PINS) != 0)
+#define PURRGO_POWEROFF_EXPERIMENT 1
+#else
+#define PURRGO_POWEROFF_EXPERIMENT 0
+#endif
+
 #if ((PURRGO_POWEROFF_RELEASE) & 256) && PURRGO_WATCHDOG
 #error "PURRGO_POWEROFF_RELEASE bit 256 (LSI off) requires -DPURRGO_WATCHDOG=0"
 #endif
 
-#if (PURRGO_POWEROFF_RELEASE) != 0
+#if PURRGO_POWEROFF_EXPERIMENT
 static void release_analog(GPIO_TypeDef *port, uint32_t pins)
 {
     GPIO_InitTypeDef g = {0};
@@ -414,8 +459,43 @@ static void poweroff_release_experiment(void)
     HAL_PWR_EnableBkUpAccess();
     CLEAR_BIT(RCC->BDCR, RCC_BDCR_LSION);   /* LSION лежит в RCC_BDCR */
 #endif
+
+#if ((PURRGO_POWEROFF_PINS) != 0)
+    /* Порядок строк = номера битов PURRGO_POWEROFF_PINS (см. выше). */
+    static const struct
+    {
+        GPIO_TypeDef *port;
+        uint16_t      pin;
+    } k_pins[POWEROFF_PIN_COUNT] =
+    {
+        { SD_PWR_GPIO_Port,    SD_PWR_Pin    },   /*  0 */
+        { GPIOB,               GPIO_PIN_13   },   /*  1 SD SCK */
+        { GPIOB,               GPIO_PIN_15   },   /*  2 SD MOSI */
+        { GNSS_EN_GPIO_Port,   GNSS_EN_Pin   },   /*  3 */
+        { EINK_RST_GPIO_Port,  EINK_RST_Pin  },   /*  4 */
+        { EINK_CS_GPIO_Port,   EINK_CS_Pin   },   /*  5 */
+        { EINK_DC_GPIO_Port,   EINK_DC_Pin   },   /*  6 */
+        { GPIOA,               GPIO_PIN_5    },   /*  7 HAT SCK */
+        { GPIOA,               GPIO_PIN_7    },   /*  8 HAT MOSI */
+        { Alive_LED_GPIO_Port, Alive_LED_Pin },   /*  9 */
+        { PWR_SRC_GPIO_Port,   PWR_SRC_Pin   },   /* 10 */
+        { K2_GPIO_Port,        K2_Pin        },   /* 11 */
+        { K3_GPIO_Port,        K3_Pin        },   /* 12 */
+        { K4_GPIO_Port,        K4_Pin        },   /* 13 */
+        { BUZZER_P_GPIO_Port,  BUZZER_P_Pin  },   /* 14 */
+        { BUZZER_N_GPIO_Port,  BUZZER_N_Pin  },   /* 15 */
+    };
+
+    for (uint32_t i = 0U; i < POWEROFF_PIN_COUNT; i++)
+    {
+        if ((((uint32_t)(PURRGO_POWEROFF_PINS) >> i) & 1U) != 0U)
+        {
+            release_analog(k_pins[i].port, k_pins[i].pin);
+        }
+    }
+#endif
 }
-#endif /* PURRGO_POWEROFF_RELEASE */
+#endif /* PURRGO_POWEROFF_EXPERIMENT */
 
 void purrgo_stop2_halt(void)
 {
@@ -465,7 +545,7 @@ void purrgo_stop2_power_off(void)
     }
 
     final_power_down(true);   /* IWDG уже идёт: будильник LPTIM1 раз в PURRGO_WDG_STOP_KICK_MS нужен */
-#if (PURRGO_POWEROFF_RELEASE) != 0
+#if PURRGO_POWEROFF_EXPERIMENT
     poweroff_release_experiment();
 #endif
 
