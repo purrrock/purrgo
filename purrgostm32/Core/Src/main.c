@@ -44,7 +44,8 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-
+/* Число нажатий кнопок (спад на K1..K4), накопленных обработчиком EXTI. */
+static volatile uint32_t s_key_presses;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -55,6 +56,22 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+
+/* Alive_LED на PC13 включается низким уровнем. */
+static void alive_led_blink(uint32_t ms)
+{
+  HAL_GPIO_WritePin(Alive_LED_GPIO_Port, Alive_LED_Pin, GPIO_PIN_RESET);
+  HAL_Delay(ms);
+  HAL_GPIO_WritePin(Alive_LED_GPIO_Port, Alive_LED_Pin, GPIO_PIN_SET);
+}
+
+/* Нажатие кнопки (кнопки замыкают вход на GND, подтяжка вверх). Отпускание
+ * (Rising) игнорируется: оно тоже будит МК, но светодиодом не отмечается. */
+void HAL_GPIO_EXTI_Falling_Callback(uint16_t GPIO_Pin)
+{
+  (void)GPIO_Pin;
+  s_key_presses++;
+}
 
 /* USER CODE END 0 */
 
@@ -89,7 +106,8 @@ int main(void)
   MX_GPIO_Init();
   MX_ICACHE_Init();
   /* USER CODE BEGIN 2 */
-
+  /* Этап 0: один длинный всплеск светодиода при старте (признак перезапуска). */
+  alive_led_blink(300);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -99,6 +117,26 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    /* Этап 0: всё время в Stop 2. Будят только кнопки K1..K4 (EXTI),
+     * на каждое нажатие короткая вспышка светодиода и снова сон.
+     * После пробуждения тактирование не меняется: Stop 2 возвращается
+     * на MSIS 4 МГц, как и настроено в SystemClock_Config(). */
+    if (s_key_presses != 0U)
+    {
+      s_key_presses = 0U;
+      alive_led_blink(50);
+    }
+
+    /* При PRIMASK=1 ожидающее прерывание всё равно выводит из WFI, а флаг
+     * проверяется без окна гонки между проверкой и входом в сон. */
+    __disable_irq();
+    if (s_key_presses == 0U)
+    {
+      HAL_SuspendTick();
+      HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
+      HAL_ResumeTick();
+    }
+    __enable_irq();
   }
   /* USER CODE END 3 */
 }
