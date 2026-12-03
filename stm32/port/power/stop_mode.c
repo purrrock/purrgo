@@ -367,24 +367,26 @@ static void final_power_down(bool keep_lptim1)
  * PURRGO_POWEROFF_RELEASE (после final_power_down()), вместе с ним или отдельно.
  *
  *  бит  вывод               примечание
- *   0   PA4  SD_PWR         РИСК: EN ключа MT9700-N плавает, ключ может включиться
+ *   0   PA4  SD_PWR         замер: в analog ток не меняется
  *   1   PB13 SD SCK         безопасно (карта обесточена)
  *   2   PB15 SD MOSI        безопасно (карта обесточена)
  *   3   PB0  GNSS_EN        безопасно (GNSS отсоединён)
- *   4   PB9  EINK_RST       РИСК: контроллер HAT выйдет из сброса и проснётся
+ *   4   PB9  EINK_RST       замер: в analog ток не меняется
  *   5   PB7  EINK_CS        безопасно, пока RST = Low
  *   6   PB8  EINK_DC        безопасно, пока RST = Low
  *   7   PA5  HAT SCK        безопасно, пока RST = Low
  *   8   PA7  HAT MOSI       безопасно, пока RST = Low
  *   9   PC13 Alive_LED      безопасно (светодиод гаснет и при High, и в analog)
- *  10   PA8  PWR_SRC        безопасно; главный подозреваемый: вход без подтяжки, ST модуля ORing может плавать
+ *  10   PA8  PWR_SRC        в analog при 4.34 В на ST давал +2.4 мА (до exti_disarm()), см. ниже
  *  11   PA1  K2             безопасно
  *  12   PC14 K3             безопасно (на PC14/PC15 ещё кварц Y1, не используется)
  *  13   PC15 K4             безопасно
  *  14   PA6  BUZZER_P       безопасно
  *  15   PB6  BUZZER_N       безопасно
  *
- * Всё безопасное сразу: 0xFFEE. Только PA8: 0x0400. Рисковые поодиночке: 0x0001 (PA4), 0x0010 (PB9).
+ * Замеры 03.12: PA4 (0x0001) и PB9 (0x0010) в analog тока не меняют (0.42 мА); PA8 (0x0400) даёт +2.4 мА
+ * (2.84 мА) при 4.34 В на ST, поэтому 0xFFEE (с PA8) тоже 2.84. Все выводы кроме PA8: 0xFBFF. Только PA8: 0x0400.
+ * Линии EXTI у отпускаемых выводов гасятся (exti_disarm()): без этого переход в analog даёт ложный спад.
  *   cmake --preset stm32u5-release -DCMAKE_C_FLAGS=-DPURRGO_POWEROFF_PINS=0x0400
  * Между сборками выключать и включать питание (выключателем батарей), мерить POWER OFF не раньше, чем через
  * ~30 с после входа (ток после выключения HAT и карты оседает).
@@ -409,9 +411,36 @@ static void final_power_down(bool keep_lptim1)
 #endif
 
 #if PURRGO_POWEROFF_EXPERIMENT
+/*
+ * HAL_GPIO_Init(analog) НЕ выключает линию EXTI вывода: IMR/RTSR/FTSR остаются взведёнными, а переход
+ * "вход -> analog" для EXTI выглядит как спад. Поэтому у отпускаемых выводов линию гасим явно (только если
+ * она выбрана именно на этот порт: линия 0 принадлежит K1 (PA0), PB0 её трогать не должен).
+ */
+static void exti_disarm(GPIO_TypeDef *port, uint32_t pins)
+{
+    for (uint32_t line = 0U; line < 16U; line++)
+    {
+        if ((pins & (1UL << line)) == 0U)
+        {
+            continue;
+        }
+        const uint32_t sel = (EXTI->EXTICR[line >> 2U] >> ((line & 3U) * 8U)) & 0xFFU;
+        if (sel == GPIO_GET_INDEX(port))
+        {
+            EXTI->IMR1  &= ~(1UL << line);
+            EXTI->RTSR1 &= ~(1UL << line);
+            EXTI->FTSR1 &= ~(1UL << line);
+            EXTI->RPR1   =  (1UL << line);   /* сброс флагов записью 1 */
+            EXTI->FPR1   =  (1UL << line);
+        }
+    }
+}
+
 static void release_analog(GPIO_TypeDef *port, uint32_t pins)
 {
     GPIO_InitTypeDef g = {0};
+
+    exti_disarm(port, pins);
 
     g.Pin = pins;
     g.Mode = GPIO_MODE_ANALOG;
