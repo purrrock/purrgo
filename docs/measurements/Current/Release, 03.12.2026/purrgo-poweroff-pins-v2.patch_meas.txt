@@ -1,0 +1,9 @@
+маска 0x0400:
+MAP 0.44 mA
+BOOKS 0.42 mA
+POWER OFF 0.42 mA
+
+маска 0xFBFF:
+MAP 0.44 mA
+BOOKS 0.42 mA
+POWER OFF 0.42 mA
