@@ -33,7 +33,18 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
+/*
+ * Этап 1: поиск виновника по частям без перегенерации CubeMX. Маска групп выводов, которые сразу после
+ * MX_GPIO_Init() переводятся в analog (по умолчанию 0 - все выводы остаются как настроил CubeMX):
+ *   1  SD:    PB13 (SCK), PB15 (MOSI)
+ *   2  HAT:   PB7 (CS), PB8 (DC), PB9 (RST), PA5 (SCK), PA7 (MOSI)
+ *   4  зуммер: PA6, PB6
+ *   8  PA8 (PWR_SRC, EXTI8)
+ * Сборка: cmake --preset Release -DCMAKE_C_FLAGS=-DPURRGO_STAGE1_ANALOG=2
+ */
+#ifndef PURRGO_STAGE1_ANALOG
+#define PURRGO_STAGE1_ANALOG 0
+#endif
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -46,6 +57,8 @@
 /* USER CODE BEGIN PV */
 /* Число нажатий кнопок (спад на K1..K4), накопленных обработчиком EXTI. */
 static volatile uint32_t s_key_presses;
+/* Число изменений уровня на PWR_SRC (PA8, ST модуля ORing): любой фронт. */
+static volatile uint32_t s_src_events;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -66,12 +79,73 @@ static void alive_led_blink(uint32_t ms)
 }
 
 /* Нажатие кнопки (кнопки замыкают вход на GND, подтяжка вверх). Отпускание
- * (Rising) игнорируется: оно тоже будит МК, но светодиодом не отмечается. */
+ * (Rising) кнопок игнорируется: оно тоже будит МК, но светодиодом не отмечается. */
 void HAL_GPIO_EXTI_Falling_Callback(uint16_t GPIO_Pin)
 {
-  (void)GPIO_Pin;
-  s_key_presses++;
+  if (GPIO_Pin == PWR_SRC_Pin)
+  {
+    s_src_events++;
+  }
+  else
+  {
+    s_key_presses++;
+  }
 }
+
+void HAL_GPIO_EXTI_Rising_Callback(uint16_t GPIO_Pin)
+{
+  if (GPIO_Pin == PWR_SRC_Pin)
+  {
+    s_src_events++;
+  }
+}
+
+#if PURRGO_STAGE1_ANALOG != 0
+/* HAL_GPIO_Init(analog) линию EXTI не гасит, а переход "вход -> analog" выглядит как спад: гасим сами. */
+static void pins_analog(GPIO_TypeDef *port, uint16_t pins)
+{
+  GPIO_InitTypeDef g = {0};
+
+  for (uint32_t line = 0U; line < 16U; line++)
+  {
+    if ((pins & (1UL << line)) == 0U)
+    {
+      continue;
+    }
+    const uint32_t sel = (EXTI->EXTICR[line >> 2U] >> ((line & 3U) * 8U)) & 0xFFU;
+    if (sel == GPIO_GET_INDEX(port))
+    {
+      EXTI->IMR1  &= ~(1UL << line);
+      EXTI->RTSR1 &= ~(1UL << line);
+      EXTI->FTSR1 &= ~(1UL << line);
+      EXTI->RPR1   =  (1UL << line);
+      EXTI->FPR1   =  (1UL << line);
+    }
+  }
+  g.Pin = pins;
+  g.Mode = GPIO_MODE_ANALOG;
+  g.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(port, &g);
+}
+
+static void stage1_release(void)
+{
+#if (PURRGO_STAGE1_ANALOG) & 1
+  pins_analog(GPIOB, GPIO_PIN_13 | GPIO_PIN_15);
+#endif
+#if (PURRGO_STAGE1_ANALOG) & 2
+  pins_analog(GPIOB, GPIO_PIN_7 | GPIO_PIN_8 | GPIO_PIN_9);
+  pins_analog(GPIOA, GPIO_PIN_5 | GPIO_PIN_7);
+#endif
+#if (PURRGO_STAGE1_ANALOG) & 4
+  pins_analog(GPIOA, GPIO_PIN_6);
+  pins_analog(GPIOB, GPIO_PIN_6);
+#endif
+#if (PURRGO_STAGE1_ANALOG) & 8
+  pins_analog(PWR_SRC_GPIO_Port, PWR_SRC_Pin);
+#endif
+}
+#endif
 
 /* USER CODE END 0 */
 
@@ -106,7 +180,10 @@ int main(void)
   MX_GPIO_Init();
   MX_ICACHE_Init();
   /* USER CODE BEGIN 2 */
-  /* Этап 0: один длинный всплеск светодиода при старте (признак перезапуска). */
+#if PURRGO_STAGE1_ANALOG != 0
+  stage1_release();
+#endif
+  /* Один длинный всплеск светодиода при старте (признак перезапуска). */
   alive_led_blink(300);
   /* USER CODE END 2 */
 
@@ -117,8 +194,8 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    /* Этап 0: всё время в Stop 2. Будят только кнопки K1..K4 (EXTI),
-     * на каждое нажатие короткая вспышка светодиода и снова сон.
+    /* Всё время в Stop 2. Будят кнопки K1..K4 и смена уровня на PWR_SRC (EXTI):
+     * нажатие кнопки - одна вспышка светодиода, смена источника питания - две, затем снова сон.
      * После пробуждения тактирование не меняется: Stop 2 возвращается
      * на MSIS 4 МГц, как и настроено в SystemClock_Config(). */
     if (s_key_presses != 0U)
@@ -126,11 +203,18 @@ int main(void)
       s_key_presses = 0U;
       alive_led_blink(50);
     }
+    if (s_src_events != 0U)
+    {
+      s_src_events = 0U;
+      alive_led_blink(50);
+      HAL_Delay(100);
+      alive_led_blink(50);
+    }
 
     /* При PRIMASK=1 ожидающее прерывание всё равно выводит из WFI, а флаг
      * проверяется без окна гонки между проверкой и входом в сон. */
     __disable_irq();
-    if (s_key_presses == 0U)
+    if ((s_key_presses == 0U) && (s_src_events == 0U))
     {
       HAL_SuspendTick();
       HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);

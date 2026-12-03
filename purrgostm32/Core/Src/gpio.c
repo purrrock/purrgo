@@ -51,10 +51,11 @@ void MX_GPIO_Init(void)
   HAL_GPIO_WritePin(Alive_LED_GPIO_Port, Alive_LED_Pin, GPIO_PIN_SET);
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(SD_PWR_GPIO_Port, SD_PWR_Pin, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(GPIOA, SD_PWR_Pin|HAT_SCK_Pin|BUZZER_P_Pin|HAT_MOSI_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GNSS_EN_GPIO_Port, GNSS_EN_Pin, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(GPIOB, GNSS_EN_Pin|SD_SCK_Pin|SD_MOSI_Pin|BUZZER_N_Pin
+                          |EINK_CS_Pin|EINK_DC_Pin|EINK_RST_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin : Alive_LED_Pin */
   GPIO_InitStruct.Pin = Alive_LED_Pin;
@@ -81,41 +82,43 @@ void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : PA2 PA3 PA5 PA6
-                           PA7 PA8 PA9 PA10
+  /*Configure GPIO pins : PA2 PA3 PA9 PA10
                            PA11 PA12 PA15 */
-  GPIO_InitStruct.Pin = GPIO_PIN_2|GPIO_PIN_3|GPIO_PIN_5|GPIO_PIN_6
-                          |GPIO_PIN_7|GPIO_PIN_8|GPIO_PIN_9|GPIO_PIN_10
+  GPIO_InitStruct.Pin = GPIO_PIN_2|GPIO_PIN_3|GPIO_PIN_9|GPIO_PIN_10
                           |GPIO_PIN_11|GPIO_PIN_12|GPIO_PIN_15;
   GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
-  /*Configure GPIO pin : SD_PWR_Pin */
-  GPIO_InitStruct.Pin = SD_PWR_Pin;
+  /*Configure GPIO pins : SD_PWR_Pin HAT_SCK_Pin BUZZER_P_Pin HAT_MOSI_Pin */
+  GPIO_InitStruct.Pin = SD_PWR_Pin|HAT_SCK_Pin|BUZZER_P_Pin|HAT_MOSI_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
-  HAL_GPIO_Init(SD_PWR_GPIO_Port, &GPIO_InitStruct);
+  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
-  /*Configure GPIO pin : GNSS_EN_Pin */
-  GPIO_InitStruct.Pin = GNSS_EN_Pin;
+  /*Configure GPIO pins : GNSS_EN_Pin SD_SCK_Pin SD_MOSI_Pin BUZZER_N_Pin
+                           EINK_CS_Pin EINK_DC_Pin EINK_RST_Pin */
+  GPIO_InitStruct.Pin = GNSS_EN_Pin|SD_SCK_Pin|SD_MOSI_Pin|BUZZER_N_Pin
+                          |EINK_CS_Pin|EINK_DC_Pin|EINK_RST_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
-  HAL_GPIO_Init(GNSS_EN_GPIO_Port, &GPIO_InitStruct);
+  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : PB1 PB2 PB10 PB12
-                           PB13 PB14 PB15 PB3
-                           PB4 PB5 PB6 PB7
-                           PB8 PB9 */
-  GPIO_InitStruct.Pin = GPIO_PIN_1|GPIO_PIN_2|GPIO_PIN_10|GPIO_PIN_12
-                          |GPIO_PIN_13|GPIO_PIN_14|GPIO_PIN_15|GPIO_PIN_3
-                          |GPIO_PIN_4|GPIO_PIN_5|GPIO_PIN_6|GPIO_PIN_7
-                          |GPIO_PIN_8|GPIO_PIN_9;
+  /*Configure GPIO pins : V_MAIN_BAT_Pin EINK_BUSY_Pin Detect_SD_Pin SD_CS_Pin
+                           SD_MISO_Pin PB3 PB4 PB5 */
+  GPIO_InitStruct.Pin = V_MAIN_BAT_Pin|EINK_BUSY_Pin|Detect_SD_Pin|SD_CS_Pin
+                          |SD_MISO_Pin|GPIO_PIN_3|GPIO_PIN_4|GPIO_PIN_5;
   GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : PWR_SRC_Pin */
+  GPIO_InitStruct.Pin = PWR_SRC_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING_FALLING;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(PWR_SRC_GPIO_Port, &GPIO_InitStruct);
 
   /* EXTI interrupt init*/
   HAL_NVIC_SetPriority(EXTI0_IRQn, 0, 0);
@@ -123,6 +126,9 @@ void MX_GPIO_Init(void)
 
   HAL_NVIC_SetPriority(EXTI1_IRQn, 0, 0);
   HAL_NVIC_EnableIRQ(EXTI1_IRQn);
+
+  HAL_NVIC_SetPriority(EXTI8_IRQn, 0, 0);
+  HAL_NVIC_EnableIRQ(EXTI8_IRQn);
 
   HAL_NVIC_SetPriority(EXTI14_IRQn, 0, 0);
   HAL_NVIC_EnableIRQ(EXTI14_IRQn);

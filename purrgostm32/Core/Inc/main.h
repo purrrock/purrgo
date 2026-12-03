@@ -73,8 +73,39 @@ void Error_Handler(void);
 #define K2_EXTI_IRQn EXTI1_IRQn
 #define SD_PWR_Pin GPIO_PIN_4
 #define SD_PWR_GPIO_Port GPIOA
+#define HAT_SCK_Pin GPIO_PIN_5
+#define HAT_SCK_GPIO_Port GPIOA
+#define BUZZER_P_Pin GPIO_PIN_6
+#define BUZZER_P_GPIO_Port GPIOA
+#define HAT_MOSI_Pin GPIO_PIN_7
+#define HAT_MOSI_GPIO_Port GPIOA
 #define GNSS_EN_Pin GPIO_PIN_0
 #define GNSS_EN_GPIO_Port GPIOB
+#define V_MAIN_BAT_Pin GPIO_PIN_1
+#define V_MAIN_BAT_GPIO_Port GPIOB
+#define EINK_BUSY_Pin GPIO_PIN_2
+#define EINK_BUSY_GPIO_Port GPIOB
+#define Detect_SD_Pin GPIO_PIN_10
+#define Detect_SD_GPIO_Port GPIOB
+#define SD_CS_Pin GPIO_PIN_12
+#define SD_CS_GPIO_Port GPIOB
+#define SD_SCK_Pin GPIO_PIN_13
+#define SD_SCK_GPIO_Port GPIOB
+#define SD_MISO_Pin GPIO_PIN_14
+#define SD_MISO_GPIO_Port GPIOB
+#define SD_MOSI_Pin GPIO_PIN_15
+#define SD_MOSI_GPIO_Port GPIOB
+#define PWR_SRC_Pin GPIO_PIN_8
+#define PWR_SRC_GPIO_Port GPIOA
+#define PWR_SRC_EXTI_IRQn EXTI8_IRQn
+#define BUZZER_N_Pin GPIO_PIN_6
+#define BUZZER_N_GPIO_Port GPIOB
+#define EINK_CS_Pin GPIO_PIN_7
+#define EINK_CS_GPIO_Port GPIOB
+#define EINK_DC_Pin GPIO_PIN_8
+#define EINK_DC_GPIO_Port GPIOB
+#define EINK_RST_Pin GPIO_PIN_9
+#define EINK_RST_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
 
