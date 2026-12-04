@@ -24,4 +24,4 @@
 			3.3		d8edb01										SD									0.26 mA
 			3.4		362af48										SD									0.26 mA
 			3.4		362af48			-DPURRGO_STAGE2_WAKE_MS=1000 SD									0.26 mA
-			3.5a			
+			3.5a	df09b04										SD									0.41 mA
