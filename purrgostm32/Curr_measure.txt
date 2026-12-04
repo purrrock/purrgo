@@ -24,4 +24,7 @@
 			3.3		d8edb01										SD									0.26 mA
 			3.4		362af48										SD									0.26 mA
 			3.4		362af48			-DPURRGO_STAGE2_WAKE_MS=1000 SD									0.26 mA
-			3.5a	df09b04										SD									0.41 mA
+			3.5a	df09b04			-DPURRGO_STEP35_RESTORE=0	SD									0.42 mA			HSI, VDDA и мультиплексор (как сгенерировал CubeMX), АЦП выключен
+			3.5a	df09b04			-DPURRGO_STEP35_RESTORE=1	SD									0.42 mA			HSI выключен
+			3.5a	df09b04			-DPURRGO_STEP35_RESTORE=3	SD									0.42 mA			HSI выключен, VDDA изолирован
+			3.5a	df09b04			-DPURRGO_STEP35_RESTORE=7	SD									0.26 mA			то же и мультиплексор возвращён (мультиплексор ADC/DAC в CCIPR3 на значение после сброса (HCLK))
