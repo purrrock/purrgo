@@ -13,3 +13,5 @@ git worktree add --detach ../temp-check a1b2c3d
 Удалите временный каталог после проверки. Вернитесь в основной репозиторий и корректно удалите рабочее дерево:
 git worktree remove ../temp-check
 (Если в процессе проверки во временной папке появились неотслеживаемые файлы или изменения, добавьте флаг --force)
+
+cmake --preset Release -DCMAKE_C_FLAGS="-DPURRGO_DUMP_CLK=1 -DPURRGO_STAGE2_WAKE_MS=1000"

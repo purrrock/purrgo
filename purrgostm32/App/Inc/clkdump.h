@@ -9,7 +9,7 @@
  * лишний раз).
  *
  * Что смотреть (правило 7 Plan.md): RCC_CR (HSION/HSIKERON/MSIKERON), CCIPR1..3 (источники kernel clock),
- * *ENR (тактирование блоков, которые включил не наш код).
+ * PWR_CR1/VOSR/SVMCR (режим питания, масштаб, мониторы PVD/AVM), *ENR (тактирование блоков, которые включил не наш код).
  */
 #ifndef PURRGO_CLKDUMP_H
 #define PURRGO_CLKDUMP_H
