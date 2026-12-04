@@ -106,10 +106,10 @@ void MX_GPIO_Init(void)
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : V_MAIN_BAT_Pin EINK_BUSY_Pin Detect_SD_Pin SD_CS_Pin
-                           SD_MISO_Pin PB3 PB4 PB5 */
-  GPIO_InitStruct.Pin = V_MAIN_BAT_Pin|EINK_BUSY_Pin|Detect_SD_Pin|SD_CS_Pin
-                          |SD_MISO_Pin|GPIO_PIN_3|GPIO_PIN_4|GPIO_PIN_5;
+  /*Configure GPIO pins : EINK_BUSY_Pin Detect_SD_Pin SD_CS_Pin SD_MISO_Pin
+                           PB3 PB4 PB5 */
+  GPIO_InitStruct.Pin = EINK_BUSY_Pin|Detect_SD_Pin|SD_CS_Pin|SD_MISO_Pin
+                          |GPIO_PIN_3|GPIO_PIN_4|GPIO_PIN_5;
   GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
