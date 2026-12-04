@@ -84,6 +84,17 @@
 #define purrgo_log(...) ((void)0)
 #endif
 
+/*
+ * Этап 3, поиск лишних 0.16 мА: состояние вывода PB5 (GNSS_PWR, EN ключа MT9700-N) после MX_GPIO_Init().
+ *   0 - как настроил CubeMX (Output PP, Low: ключ выключен);
+ *   1 - Analog (Hi-Z, как в прошивке этапа 2, где PB5 не настраивался);
+ *   2 - Output PP, High (ключ включён).
+ * Сборка: cmake --preset Release -DCMAKE_C_FLAGS=-DPURRGO_STAGE3_GNSS_PWR=1
+ */
+#ifndef PURRGO_STAGE3_GNSS_PWR
+#define PURRGO_STAGE3_GNSS_PWR 0
+#endif
+
 /* Диагностика: каждое N-е пробуждение по будильнику - вспышка светодиода 20 мс (0 - выключено). */
 #ifndef PURRGO_STAGE2_LED_EVERY
 #define PURRGO_STAGE2_LED_EVERY 10
@@ -317,6 +328,18 @@ int main(void)
   }
 #if PURRGO_STAGE1_ANALOG != 0
   stage1_release();
+#endif
+#if PURRGO_STAGE3_GNSS_PWR == 1
+  {
+    GPIO_InitTypeDef g = {0};
+
+    g.Pin = GNSS_PWR_Pin;
+    g.Mode = GPIO_MODE_ANALOG;
+    g.Pull = GPIO_NOPULL;
+    HAL_GPIO_Init(GNSS_PWR_GPIO_Port, &g);
+  }
+#elif PURRGO_STAGE3_GNSS_PWR == 2
+  HAL_GPIO_WritePin(GNSS_PWR_GPIO_Port, GNSS_PWR_Pin, GPIO_PIN_SET);
 #endif
   /* USART1 и АЦП после генерируемой инициализации выключаем сразу: между сообщениями лога и измерениями батареи они
    * обесточены (purrgo_log() и purrgo_battery_measure() включают их сами). */
