@@ -304,6 +304,9 @@ int main(void)
   purrgo_log_init();
   (void)HAL_ADC_DeInit(&hadc1);
   HAL_PWREx_DisableVddA();
+  /* CubeMX включает HSI16 в SystemClock_Config() (он нужен АЦП как тактовый сигнал), а выключенным в Stop 2 он не
+   * становится: около 0.16 мА. Дальше HSI включает и выключает только purrgo_battery_measure(). */
+  __HAL_RCC_HSI_DISABLE();
 
   /* Один длинный всплеск светодиода при старте (признак перезапуска). */
   alive_led_blink(300);

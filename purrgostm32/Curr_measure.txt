@@ -44,3 +44,7 @@ cmake --preset Release -DCMAKE_C_FLAGS="-DPURRGO_STAGE3_NO_LOG=1"
 
 cmake --preset Release -DCMAKE_C_FLAGS="-DPURRGO_STAGE3_NO_BATT=1 -DPURRGO_STAGE3_NO_LOG=1"
 0.42 mA
+
+После purrgo-stage3-hsi-off.patch
+0.50 mA
+0.27 mA

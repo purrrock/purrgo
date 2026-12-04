@@ -52,6 +52,17 @@ static bool adc_read_average(uint32_t channel, uint32_t *out_avg)
     return ok;
 }
 
+/* Включить HSI16 и дождаться готовности (несколько мкс; по таймауту 5 мс АЦП всё равно запускается). */
+static void hsi_on(void)
+{
+    const uint32_t t0 = HAL_GetTick();
+
+    __HAL_RCC_HSI_ENABLE();
+    while ((READ_BIT(RCC->CR, RCC_CR_HSIRDY) == 0U) && ((HAL_GetTick() - t0) < 5U))
+    {
+    }
+}
+
 bool purrgo_battery_measure(purrgo_battery_sample_t *out)
 {
     uint32_t vref_raw = 0U;
@@ -60,7 +71,8 @@ bool purrgo_battery_measure(purrgo_battery_sample_t *out)
 
     __HAL_RCC_PWR_CLK_ENABLE();
     HAL_PWREx_EnableVddA();          /* снять изоляцию VDDA: без неё аналоговые блоки не работают */
-    MX_ADC1_Init();                  /* HAL_ADC_Init: регулятор АЦП, тактирование ADC12 (HSI16), PB1 в analog */
+    hsi_on();                        /* тактовый сигнал АЦП (ADCDACSEL = HSI16), в Stop 2 HSI должен быть выключен */
+    MX_ADC1_Init();                  /* HAL_ADC_Init: регулятор АЦП, тактирование ADC12, PB1 в analog */
 
     if (HAL_ADCEx_Calibration_Start(&hadc1, ADC_CALIB_OFFSET_LINEARITY, ADC_SINGLE_ENDED) == HAL_OK)
     {
@@ -69,6 +81,7 @@ bool purrgo_battery_measure(purrgo_battery_sample_t *out)
     }
 
     (void)HAL_ADC_DeInit(&hadc1);    /* регулятор АЦП и тактирование ADC12 выключены */
+    __HAL_RCC_HSI_DISABLE();
     HAL_PWREx_DisableVddA();
 
     if (!ok)
