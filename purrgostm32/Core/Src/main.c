@@ -75,6 +75,8 @@
 /* USER CODE BEGIN PV */
 /* Число нажатий кнопок (спад на K1..K4), накопленных обработчиком EXTI. */
 static volatile uint32_t s_key_presses;
+/* Пин последнего нажатия кнопки (для лога). */
+static volatile uint16_t s_key_pin;
 /* Число изменений уровня на PWR_SRC (PA8, ST модуля ORing): любой фронт. */
 static volatile uint32_t s_src_events;
 /* USER CODE END PV */
@@ -106,6 +108,7 @@ void HAL_GPIO_EXTI_Falling_Callback(uint16_t GPIO_Pin)
   }
   else
   {
+    s_key_pin = GPIO_Pin;
     s_key_presses++;
   }
 }
@@ -115,6 +118,18 @@ void HAL_GPIO_EXTI_Rising_Callback(uint16_t GPIO_Pin)
   if (GPIO_Pin == PWR_SRC_Pin)
   {
     s_src_events++;
+  }
+}
+
+static const char *key_name(uint16_t pin)
+{
+  switch (pin)
+  {
+    case K1_Pin: return "K1";
+    case K2_Pin: return "K2";
+    case K3_Pin: return "K3";
+    case K4_Pin: return "K4";
+    default:     return "K?";
   }
 }
 
@@ -232,15 +247,28 @@ int main(void)
      * на MSIS 4 МГц, как и настроено в SystemClock_Config(). */
     if (s_key_presses != 0U)
     {
+      __disable_irq();
+      const uint32_t presses = s_key_presses;
+      const uint16_t pin = s_key_pin;
       s_key_presses = 0U;
+      __enable_irq();
+
       alive_led_blink(50);
+      /* Шаг 3.4: в лог идёт последняя нажатая кнопка и число нажатий, накопленных с прошлого раза. */
+      purrgo_log("KEY: %s (presses=%lu)", key_name(pin), (unsigned long)presses);
     }
     if (s_src_events != 0U)
     {
+      __disable_irq();
+      const uint32_t events = s_src_events;
       s_src_events = 0U;
+      __enable_irq();
+
       alive_led_blink(50);
       HAL_Delay(100);
       alive_led_blink(50);
+      purrgo_log("PWR_SRC: %s (events=%lu)", (HAL_GPIO_ReadPin(PWR_SRC_GPIO_Port, PWR_SRC_Pin) == GPIO_PIN_SET) ? "high" : "low",
+                 (unsigned long)events);
     }
 #if (PURRGO_STAGE2_WAKE_MS != 0) && (PURRGO_STAGE2_LED_EVERY != 0)
     {
@@ -253,6 +281,7 @@ int main(void)
         if ((irq % PURRGO_STAGE2_LED_EVERY) == 0U)
         {
           alive_led_blink(20);
+          purrgo_log("WAKE: alarm irq=%lu", (unsigned long)irq);   /* метка пробуждения по будильнику */
         }
       }
     }
