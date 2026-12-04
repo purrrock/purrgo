@@ -18,7 +18,9 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "adc.h"
 #include "icache.h"
+#include "usart.h"
 #include "gpio.h"
 
 /* Private includes ----------------------------------------------------------*/
@@ -234,12 +236,17 @@ int main(void)
   SystemClock_Config();
 
   /* USER CODE BEGIN SysInit */
-
+  /* Генерируемые ниже MX_ADC1_Init() и MX_USART1_UART_Init() запускаются при старте: для АЦП нужно снять изоляцию VDDA
+   * (после теста ниже изоляция возвращается). */
+  __HAL_RCC_PWR_CLK_ENABLE();
+  HAL_PWREx_EnableVddA();
   /* USER CODE END SysInit */
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
   MX_ICACHE_Init();
+  MX_USART1_UART_Init();
+  MX_ADC1_Init();
   /* USER CODE BEGIN 2 */
   /* Таймбаза на LPTIM1 не запустилась (LSI или LPTIM1): светодиод горит постоянно, дальше не идём. */
   if (!purrgo_timebase_ready())
@@ -250,12 +257,15 @@ int main(void)
 #if PURRGO_STAGE1_ANALOG != 0
   stage1_release();
 #endif
+  /* USART1 и АЦП после генерируемой инициализации выключаем сразу: между сообщениями лога и измерениями батареи они
+   * обесточены (purrgo_log() и purrgo_battery_measure() включают их сами). */
+  purrgo_log_init();
+  (void)HAL_ADC_DeInit(&hadc1);
+  HAL_PWREx_DisableVddA();
+
   /* Один длинный всплеск светодиода при старте (признак перезапуска). */
   alive_led_blink(300);
 
-  /* Этап 3: USART1 и АЦП выключены (на случай, если CubeMX вызвал MX_..._Init() сам). */
-  purrgo_log_init();
-  (void)HAL_ADC_DeInit(&hadc1);
   purrgo_log("PurrGO stage 3: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
   __HAL_RCC_CLEAR_RESET_FLAGS();
   battery_report();
