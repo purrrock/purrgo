@@ -25,6 +25,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "battery.h"
 #include "clkdump.h"
 #include "log.h"
 #include "timebase.h"
@@ -241,8 +242,26 @@ int main(void)
   alive_led_blink(300);
 
   /* Шаг 3.3: одна строка в лог при старте (причина сброса), затем флаги сброса очищаются. */
-  purrgo_log("PurrGO 3.3: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
+  purrgo_log("PurrGO 3.6: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
   __HAL_RCC_CLEAR_RESET_FLAGS();
+
+  /* Шаг 3.6: одно измерение батарей при старте (АЦП включается и полностью выключается внутри). */
+  {
+    purrgo_battery_t batt;
+
+    if (purrgo_battery_measure(&batt))
+    {
+      purrgo_log("BATT: vdda=%u mV vref_raw=%u pin_raw=%u pin=%u mV pack=%u mV", (unsigned)batt.vdda_mv,
+                 (unsigned)batt.vrefint_raw, (unsigned)batt.pin_raw, (unsigned)batt.pin_mv, (unsigned)batt.pack_mv);
+    }
+    else
+    {
+      purrgo_log("BATT: measurement failed");
+    }
+    /* Контроль правила 7: после DeInit мультиплексор ADC/DAC должен остаться HCLK (биты 14:12 = 000). */
+    purrgo_log("BATT: CCIPR3=0x%08lX ADCDACSEL=%lu", (unsigned long)RCC->CCIPR3,
+               (unsigned long)((RCC->CCIPR3 & RCC_CCIPR3_ADCDACSEL) >> RCC_CCIPR3_ADCDACSEL_Pos));
+  }
   /* USER CODE END 2 */
 
   /* Infinite loop */

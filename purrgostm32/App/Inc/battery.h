@@ -1,0 +1,35 @@
+/*
+ * Измерение напряжения батарей (шаг 3.6): ADC1_IN16 (PB1, V_MAIN_BAT) с опорой по VREFINT.
+ *
+ * АЦП включается только на время измерения: purrgo_battery_measure() делает HAL_ADC_Init (через генерируемый
+ * HAL_ADC_MspInit: тактирование ADC12, мультиплексор ADC/DAC = HCLK, PB1 в analog), калибровку, измерения и
+ * HAL_ADC_DeInit. Между вызовами АЦП тока не потребляет. Тактирование АЦП - HCLK = 4 МГц от MSIS, HSI не нужен
+ * (правило 7 в Plan.md).
+ *
+ * Вызывать нельзя из прерываний: опрос блокирующий и опирается на HAL_GetTick().
+ */
+#ifndef PURRGO_BATTERY_H
+#define PURRGO_BATTERY_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/* Делитель на PB1: 1 МОм + 1 МОм (PurrGO_STM32U585_PINOUT.md), коэффициент 2. */
+#define PURRGO_BATT_DIV_RATIO 2U
+
+typedef struct
+{
+  uint16_t vrefint_raw;   /* среднее по VREFINT, отсчёты 14 бит */
+  uint16_t pin_raw;       /* среднее по PB1, отсчёты 14 бит */
+  uint16_t vdda_mv;       /* VDDA по VREFINT и заводской калибровке, мВ */
+  uint16_t pin_mv;        /* напряжение на PB1, мВ */
+  uint16_t pack_mv;       /* напряжение батарей (pin_mv * PURRGO_BATT_DIV_RATIO), мВ */
+} purrgo_battery_t;
+
+/*
+ * Одно измерение. true - out заполнен. false - сбой (инициализация, калибровка, преобразование или VDDA вне
+ * 2000..3600 мВ), out не определён. После вызова АЦП в любом случае выключен (HAL_ADC_DeInit).
+ */
+bool purrgo_battery_measure(purrgo_battery_t *out);
+
+#endif /* PURRGO_BATTERY_H */
