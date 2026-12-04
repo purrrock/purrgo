@@ -25,6 +25,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "clkdump.h"
 #include "log.h"
 #include "timebase.h"
 /* USER CODE END Includes */
@@ -58,17 +59,9 @@
 #define PURRGO_STAGE2_WAKE_MS 0
 #endif
 /*
- * Шаг 3.5: CubeMX для ADC1 сам включил HSI16 в SystemClock_Config(), выбрал его источником тактирования ADC и
- * добавил HAL_PWREx_EnableVddA() в HAL_MspInit(). Что из этого вернуть назад после генерируемого MX_ADC1_Init()
- * и HAL_ADC_DeInit(), задаётся маской (по умолчанию 0: только HAL_ADC_DeInit()):
- *   1 - выключить HSI16 (__HAL_RCC_HSI_DISABLE);
- *   2 - вернуть изоляцию VDDA (HAL_PWREx_DisableVddA);
- *   4 - вернуть мультиплексор ADC/DAC в CCIPR3 на значение после сброса (HCLK).
- * Сборка: cmake --preset Release -DCMAKE_C_FLAGS=-DPURRGO_STEP35_RESTORE=3
+ * Шаг 3.5e: -DPURRGO_DUMP_CLK=1 - дамп RCC/PWR перед каждым Stop 2 в лог (см. App/Inc/clkdump.h). По умолчанию выключен.
+ * Сборка: cmake --preset Release -DCMAKE_C_FLAGS=-DPURRGO_DUMP_CLK=1
  */
-#ifndef PURRGO_STEP35_RESTORE
-#define PURRGO_STEP35_RESTORE 0
-#endif
 
 /* Диагностика: каждое N-е пробуждение по будильнику - вспышка светодиода 20 мс (0 - выключено). */
 #ifndef PURRGO_STAGE2_LED_EVERY
@@ -235,15 +228,6 @@ int main(void)
   /* Шаг 3.5: так же сразу выключаем АЦП, включённый генерируемым MX_ADC1_Init() (регулятор АЦП, тактирование ADC12,
    * PB1 снова в analog). */
   (void)HAL_ADC_DeInit(&hadc1);
-#if (PURRGO_STEP35_RESTORE) & 1
-  __HAL_RCC_HSI_DISABLE();
-#endif
-#if (PURRGO_STEP35_RESTORE) & 2
-  HAL_PWREx_DisableVddA();
-#endif
-#if (PURRGO_STEP35_RESTORE) & 4
-  CLEAR_BIT(RCC->CCIPR3, RCC_CCIPR3_ADCDACSEL);
-#endif
   /* Таймбаза на LPTIM1 не запустилась (LSI или LPTIM1): светодиод горит постоянно, дальше не идём. */
   if (!purrgo_timebase_ready())
   {
@@ -268,6 +252,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    purrgo_clkdump_report();   /* шаг 3.5e: снимок, сделанный перед последним сном (пусто, если флаг выключен) */
     /* Всё время в Stop 2. Будят кнопки K1..K4 и смена уровня на PWR_SRC (EXTI):
      * нажатие кнопки - одна вспышка светодиода, смена источника питания - две, затем снова сон.
      * После пробуждения тактирование не меняется: Stop 2 возвращается
@@ -323,10 +308,12 @@ int main(void)
       /* false - будильник не поставлен: спать нельзя, пройти цикл ещё раз. */
       if (purrgo_timebase_wake_arm(PURRGO_STAGE2_WAKE_MS))
       {
+        purrgo_clkdump_snapshot();
         HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
       }
       purrgo_timebase_wake_disarm();
 #else
+      purrgo_clkdump_snapshot();
       HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
 #endif
     }

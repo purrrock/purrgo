@@ -28,5 +28,5 @@
 			3.5		df09b04			-DPURRGO_STEP35_RESTORE=1	SD									0.42 mA			HSI выключен
 			3.5		df09b04			-DPURRGO_STEP35_RESTORE=3	SD									0.42 mA			HSI выключен, VDDA изолирован
 			3.5		df09b04			-DPURRGO_STEP35_RESTORE=7	SD									0.26 mA			то же и мультиплексор возвращён (мультиплексор ADC/DAC в CCIPR3 на значение после сброса (HCLK))
-			3.5b	dc4ffc4			-DPURRGO_STEP35_RESTORE=4	SD									0.26 mA	
-			3.5b	dc4ffc4			-DPURRGO_STEP35_RESTORE=0	SD									0.26 mA			мультиплексор «ADC1,4 DAC1» с HSI на HCLK
+			3.5c	dc4ffc4			-DPURRGO_STEP35_RESTORE=4	SD									0.26 mA	
+			3.5c	dc4ffc4			-DPURRGO_STEP35_RESTORE=0	SD									0.26 mA			мультиплексор «ADC1,4 DAC1» с HSI на HCLK
