@@ -1,26 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2200" height="1700" viewBox="0 0 2200 1700">
+<svg xmlns="http://www.w3.org/2000/svg" width="2200" height="1700" viewBox="0 0 2200 1700" xmlns:c2pa="http://c2pa.org/manifest">
 <rect width="2200" height="1700" fill="#ffffff"/>
 <path d="M 170 458 L 187 458" fill="none" stroke="#b71c1c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M 235 458 L 285 458" fill="none" stroke="#b71c1c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M 385 458 L 430 458" fill="none" stroke="#b71c1c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M 550 458 L 695 458 A 5 5 0 0 1 705 458 L 723 458 A 5 5 0 0 1 733 458 L 760 458" fill="none" stroke="#b71c1c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 235 458 L 290 458" fill="none" stroke="#b71c1c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 420 458 L 480 458" fill="none" stroke="#b71c1c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 620 458 L 695 458 A 5 5 0 0 1 705 458 L 723 458 A 5 5 0 0 1 733 458 L 760 458" fill="none" stroke="#b71c1c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 355 230 L 355 418" fill="none" stroke="#d84315" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M 250 458 L 250 480" fill="none" stroke="#6d4c41" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M 250 526 L 250 560" fill="none" stroke="#6d4c41" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M 250 560 L 250 575" fill="none" stroke="#6d4c41" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M 250 560 L 330 560 L 330 580" fill="none" stroke="#6d4c41" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 250 560 L 305 560 L 305 580" fill="none" stroke="#6d4c41" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M 760 560 L 705 560 A 5 5 0 0 0 695 560 L 445 560 A 5 5 0 0 0 435 560 L 250 560" fill="none" stroke="#6d4c41" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M 760 764 L 489 764 A 5 5 0 0 0 479 764 L 467 764 A 5 5 0 0 0 457 764 L 445 764 A 5 5 0 0 0 435 764 L 420 764 A 5 5 0 0 0 410 764 L 300 764" fill="none" stroke="#c2185b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M 760 798 L 489 798 A 5 5 0 0 0 479 798 L 467 798 A 5 5 0 0 0 457 798 L 445 798 A 5 5 0 0 0 435 798 L 420 798 A 5 5 0 0 0 410 798 L 300 798" fill="none" stroke="#c2185b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M 760 594 L 705 594 A 5 5 0 0 0 695 594 L 445 594 A 5 5 0 0 0 435 594 L 415 594 L 415 832 L 300 832" fill="none" stroke="#ef6c00" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M 240 192 L 262 192 L 262 418 L 285 418" fill="none" stroke="#d84315" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M 385 418 L 410 418 L 410 150 L 695 150 A 5 5 0 0 1 705 150 L 723 150 A 5 5 0 0 1 733 150 L 1365 150 L 1365 526 L 1340 526" fill="none" stroke="#827717" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 760 764 L 489 764 A 5 5 0 0 0 479 764 L 467 764 A 5 5 0 0 0 457 764 L 445 764 A 5 5 0 0 0 435 764 L 429 764 A 5 5 0 0 0 419 764 L 230 764" fill="none" stroke="#c2185b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 760 798 L 489 798 A 5 5 0 0 0 479 798 L 467 798 A 5 5 0 0 0 457 798 L 445 798 A 5 5 0 0 0 435 798 L 429 798 A 5 5 0 0 0 419 798 L 230 798" fill="none" stroke="#c2185b" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 760 594 L 705 594 A 5 5 0 0 0 695 594 L 445 594 A 5 5 0 0 0 435 594 L 424 594 L 424 832 L 230 832" fill="none" stroke="#ef6c00" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M 1180 250 L 1180 330" fill="none" stroke="#455a64" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M 1240 250 L 1240 330" fill="none" stroke="#455a64" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M 1280 250 L 1280 330" fill="none" stroke="#222" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M 1340 390 L 1360 390 A 5 5 0 0 1 1370 390 L 1520 390" fill="none" stroke="#2e7d32" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M 1340 424 L 1360 424 A 5 5 0 0 1 1370 424 L 1520 424" fill="none" stroke="#2e7d32" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M 1340 458 L 1360 458 A 5 5 0 0 1 1370 458 L 1520 458" fill="none" stroke="#2e7d32" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
-<path d="M 1340 492 L 1360 492 A 5 5 0 0 1 1370 492 L 1520 492" fill="none" stroke="#2e7d32" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1340 390 L 1520 390" fill="none" stroke="#2e7d32" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1340 424 L 1520 424" fill="none" stroke="#2e7d32" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1340 458 L 1520 458" fill="none" stroke="#2e7d32" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1340 492 L 1520 492" fill="none" stroke="#2e7d32" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M 760 492 L 728 492 L 728 130 L 1600 130 L 1600 350" fill="none" stroke="#66bb6a" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M 1340 560 L 1520 560" fill="none" stroke="#6a1b9a" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M 1340 594 L 1520 594" fill="none" stroke="#6a1b9a" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
@@ -95,10 +94,11 @@
 <text x="808" y="700" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="start" fill="#90a4ae">10</text>
 <text x="824" y="700" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.5" text-anchor="start" fill="#263238" font-weight="bold">PA5</text>
 <text x="868" y="700" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="start" fill="#455a64">SPI1_SCK</text>
-<line x1="760" y1="730" x2="800" y2="730" stroke="#9e9e9e" stroke-width="1.6" stroke-linecap="round"/>
-<circle cx="760" cy="730" r="4" fill="#bdbdbd" stroke="#fff" stroke-width="1"/>
+<line x1="760" y1="730" x2="800" y2="730" stroke="#00796b" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="760" cy="730" r="4" fill="#00796b" stroke="#fff" stroke-width="1"/>
 <text x="808" y="734" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="start" fill="#90a4ae">11</text>
-<text x="824" y="734" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.5" text-anchor="start" fill="#9e9e9e" font-weight="bold">PA4</text>
+<text x="824" y="734" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.5" text-anchor="start" fill="#263238" font-weight="bold">PA4</text>
+<text x="868" y="734" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="start" fill="#455a64">SD_PWR</text>
 <line x1="760" y1="764" x2="800" y2="764" stroke="#c2185b" stroke-width="1.6" stroke-linecap="round"/>
 <circle cx="760" cy="764" r="4" fill="#c2185b" stroke="#fff" stroke-width="1"/>
 <text x="808" y="768" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="start" fill="#90a4ae">12</text>
@@ -162,11 +162,11 @@
 <text x="1292" y="496" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="end" fill="#90a4ae">4</text>
 <text x="1276" y="496" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.5" text-anchor="end" fill="#263238" font-weight="bold">PB15</text>
 <text x="1232" y="496" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="end" fill="#455a64">SPI2_MOSI</text>
-<line x1="1300" y1="526" x2="1340" y2="526" stroke="#827717" stroke-width="1.6" stroke-linecap="round"/>
-<circle cx="1340" cy="526" r="4" fill="#827717" stroke="#fff" stroke-width="1"/>
+<line x1="1300" y1="526" x2="1340" y2="526" stroke="#00796b" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="1340" cy="526" r="4" fill="#00796b" stroke="#fff" stroke-width="1"/>
 <text x="1292" y="530" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="end" fill="#90a4ae">5</text>
 <text x="1276" y="530" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.5" text-anchor="end" fill="#263238" font-weight="bold">PA8</text>
-<text x="1232" y="530" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="end" fill="#455a64">PWR_SRC  EXTI8</text>
+<text x="1232" y="530" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="end" fill="#455a64">PWR_SRC</text>
 <line x1="1300" y1="560" x2="1340" y2="560" stroke="#6a1b9a" stroke-width="1.6" stroke-linecap="round"/>
 <circle cx="1340" cy="560" r="4" fill="#6a1b9a" stroke="#fff" stroke-width="1"/>
 <text x="1292" y="564" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="end" fill="#90a4ae">6</text>
@@ -197,10 +197,11 @@
 <circle cx="1340" cy="764" r="4" fill="#bdbdbd" stroke="#fff" stroke-width="1"/>
 <text x="1292" y="768" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="end" fill="#90a4ae">12</text>
 <text x="1276" y="768" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.5" text-anchor="end" fill="#9e9e9e" font-weight="bold">PB4</text>
-<line x1="1300" y1="798" x2="1340" y2="798" stroke="#9e9e9e" stroke-width="1.6" stroke-linecap="round"/>
-<circle cx="1340" cy="798" r="4" fill="#bdbdbd" stroke="#fff" stroke-width="1"/>
+<line x1="1300" y1="798" x2="1340" y2="798" stroke="#00796b" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="1340" cy="798" r="4" fill="#00796b" stroke="#fff" stroke-width="1"/>
 <text x="1292" y="802" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="end" fill="#90a4ae">13</text>
-<text x="1276" y="802" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.5" text-anchor="end" fill="#9e9e9e" font-weight="bold">PB5</text>
+<text x="1276" y="802" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.5" text-anchor="end" fill="#263238" font-weight="bold">PB5</text>
+<text x="1232" y="802" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="end" fill="#455a64">GNSS_PWR</text>
 <line x1="1300" y1="832" x2="1340" y2="832" stroke="#e65100" stroke-width="1.6" stroke-linecap="round"/>
 <circle cx="1340" cy="832" r="4" fill="#e65100" stroke="#fff" stroke-width="1"/>
 <text x="1292" y="836" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="end" fill="#90a4ae">14</text>
@@ -255,58 +256,66 @@
 <line x1="60" y1="518" x2="80" y2="518" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
 <line x1="64" y1="522" x2="76" y2="522" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
 <line x1="68" y1="526" x2="72" y2="526" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<rect x="176" y="428" width="70" height="50" rx="6" fill="none" stroke="#f57f17" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="176" y="428" width="70" height="50" rx="6" fill="none" stroke="#333" stroke-width="1.2"/>
 <circle cx="190" cy="458" r="3" fill="#fff" stroke="#333" stroke-width="1.5"/>
 <circle cx="232" cy="458" r="3" fill="#fff" stroke="#333" stroke-width="1.5"/>
 <line x1="190" y1="458" x2="226" y2="442" stroke="#333" stroke-width="1.8" stroke-linecap="round"/>
-<text x="211" y="472" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="middle" fill="#f57f17" font-weight="bold">SW1</text>
-<text x="211" y="424" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#f57f17" font-weight="bold">выключатель</text>
-<rect x="285" y="396" width="100" height="114" rx="6" fill="#e8f5e9" stroke="#333" stroke-width="1.8"/>
-<text x="335.0" y="409" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="middle" fill="#222" font-weight="bold">ORing LM66200</text>
-<text x="335.0" y="454" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#555">WeAct</text>
-<text x="291" y="432" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#222" font-weight="bold">VI2</text>
-<text x="291" y="472" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#222" font-weight="bold">VI1</text>
-<text x="379" y="472" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="end" fill="#222" font-weight="bold">VO</text>
-<text x="379" y="432" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="end" fill="#222" font-weight="bold">ST</text>
-<text x="335.0" y="492" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9" text-anchor="middle" fill="#555">ON не подкл.</text>
-<text x="319" y="505" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#222" font-weight="bold">G</text>
-<line x1="310" y1="510" x2="310" y2="520" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="310" y1="520" x2="310" y2="528" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="300" y1="528" x2="320" y2="528" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="304" y1="532" x2="316" y2="532" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="308" y1="536" x2="312" y2="536" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<rect x="430" y="428" width="120" height="60" rx="6" fill="#fff8e1" stroke="#333" stroke-width="1.8"/>
-<text x="490" y="450" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="13" text-anchor="middle" fill="#222" font-weight="bold">TPS63802</text>
-<text x="490" y="466" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="middle" fill="#555">buck-boost, 3,3 В</text>
-<text x="437" y="480" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#222" font-weight="bold">VIN</text>
-<text x="543" y="480" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="end" fill="#222" font-weight="bold">VOUT</text>
-<text x="490" y="499" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#222" font-weight="bold">GND</text>
-<line x1="490" y1="488" x2="490" y2="504" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="490" y1="504" x2="490" y2="512" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="480" y1="512" x2="500" y2="512" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="484" y1="516" x2="496" y2="516" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="488" y1="520" x2="492" y2="520" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<circle cx="408" cy="458" r="3.5" fill="#b71c1c" stroke="#fff" stroke-width="1"/>
-<line x1="408" y1="458" x2="408" y2="479.0" stroke="#f57f17" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="398" y1="479.0" x2="418" y2="479.0" stroke="#f57f17" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="398" y1="485.0" x2="418" y2="485.0" stroke="#f57f17" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="408" y1="485.0" x2="408" y2="506" stroke="#f57f17" stroke-width="1.8" stroke-linecap="round"/>
-<text x="395" y="478.0" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" text-anchor="end" fill="#f57f17" font-weight="bold">+</text>
-<line x1="408" y1="506" x2="408" y2="514" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="398" y1="514" x2="418" y2="514" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="402" y1="518" x2="414" y2="518" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="406" y1="522" x2="410" y2="522" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<text x="416" y="422" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="start" fill="#f57f17" font-weight="bold">C1 220 мкФ</text>
-<circle cx="600" cy="458" r="3.5" fill="#b71c1c" stroke="#fff" stroke-width="1"/>
-<line x1="600" y1="458" x2="600" y2="475.0" stroke="#f57f17" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="590" y1="475.0" x2="610" y2="475.0" stroke="#f57f17" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="590" y1="481.0" x2="610" y2="481.0" stroke="#f57f17" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="600" y1="481.0" x2="600" y2="498" stroke="#f57f17" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="600" y1="498" x2="600" y2="506" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="590" y1="506" x2="610" y2="506" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="594" y1="510" x2="606" y2="510" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="598" y1="514" x2="602" y2="514" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<text x="612" y="484" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.5" text-anchor="start" fill="#f57f17" font-weight="bold">C2 47…100 мкФ</text>
+<text x="211" y="472" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="middle" fill="#222" font-weight="bold">SW1</text>
+<text x="211" y="424" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#222" font-weight="bold">выключатель</text>
+<rect x="290" y="418" width="130" height="74" rx="6" fill="#e8eaf6" stroke="#333" stroke-width="1.8"/>
+<text x="355" y="450" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.5" text-anchor="middle" fill="#222" font-weight="bold">LM66200</text>
+<text x="355" y="464" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#555">ORing</text>
+<text x="355" y="477" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9" text-anchor="middle" fill="#777">ON: NC</text>
+<circle cx="290" cy="458" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
+<circle cx="420" cy="458" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
+<circle cx="355" cy="418" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
+<circle cx="335" cy="492" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
+<circle cx="395" cy="492" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
+<text x="297" y="452" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#222" font-weight="bold">VI1</text>
+<text x="413" y="452" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="end" fill="#222" font-weight="bold">VO</text>
+<text x="355" y="431" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="middle" fill="#222" font-weight="bold">VI2</text>
+<text x="335" y="486" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="middle" fill="#222" font-weight="bold">ST</text>
+<text x="395" y="486" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="middle" fill="#222" font-weight="bold">G</text>
+<line x1="395" y1="492" x2="395" y2="500" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="385" y1="500" x2="405" y2="500" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="389" y1="504" x2="401" y2="504" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="393" y1="508" x2="397" y2="508" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="335" y1="492" x2="335" y2="512" stroke="#00796b" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="335,512 327,503 275.7,503 275.7,521 327,521" fill="#e0f2f1" stroke="#00796b" stroke-width="1.5"/>
+<text x="301.35" y="515.5" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#004d40" font-weight="bold">PWR_SRC</text>
+<rect x="480" y="428" width="140" height="60" rx="6" fill="#fff8e1" stroke="#333" stroke-width="1.8"/>
+<text x="550" y="450" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="13" text-anchor="middle" fill="#222" font-weight="bold">TPS63802</text>
+<text x="550" y="466" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="middle" fill="#555">buck-boost, Vout 3,3 В</text>
+<text x="487" y="480" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#222" font-weight="bold">VIN</text>
+<text x="613" y="480" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="end" fill="#222" font-weight="bold">VOUT</text>
+<text x="515" y="499" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#222" font-weight="bold">GND</text>
+<line x1="515" y1="488" x2="515" y2="504" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="515" y1="504" x2="515" y2="512" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="505" y1="512" x2="525" y2="512" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="509" y1="516" x2="521" y2="516" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="513" y1="520" x2="517" y2="520" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<text x="367" y="300" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="start" fill="#d84315" font-weight="bold">5V</text>
+<circle cx="450" cy="458" r="3.5" fill="#b71c1c" stroke="#fff" stroke-width="1"/>
+<line x1="450" y1="458" x2="450" y2="479.0" stroke="#333" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="440" y1="479.0" x2="460" y2="479.0" stroke="#333" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="440" y1="485.0" x2="460" y2="485.0" stroke="#333" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="450" y1="485.0" x2="450" y2="506" stroke="#333" stroke-width="1.8" stroke-linecap="round"/>
+<text x="437" y="478.0" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" text-anchor="end" fill="#333" font-weight="bold">+</text>
+<line x1="450" y1="506" x2="450" y2="514" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="440" y1="514" x2="460" y2="514" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="444" y1="518" x2="456" y2="518" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="448" y1="522" x2="452" y2="522" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<text x="462" y="512" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="start" fill="#333" font-weight="bold">C1 220 мкФ</text>
+<circle cx="650" cy="458" r="3.5" fill="#b71c1c" stroke="#fff" stroke-width="1"/>
+<line x1="650" y1="458" x2="650" y2="475.0" stroke="#f57f17" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="640" y1="475.0" x2="660" y2="475.0" stroke="#f57f17" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="640" y1="481.0" x2="660" y2="481.0" stroke="#f57f17" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="650" y1="481.0" x2="650" y2="498" stroke="#f57f17" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="650" y1="498" x2="650" y2="506" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="640" y1="506" x2="660" y2="506" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="644" y1="510" x2="656" y2="510" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="648" y1="514" x2="652" y2="514" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<text x="640" y="518" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="end" fill="#f57f17" font-weight="bold">C2 47…100 мкФ</text>
 <circle cx="250" cy="458" r="3.5" fill="#b71c1c" stroke="#fff" stroke-width="1"/>
 <rect x="242" y="480" width="16" height="46" rx="2" fill="#fff" stroke="#333" stroke-width="1.5"/>
 <text x="236" y="507.0" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="end" fill="#222">1 МΩ</text>
@@ -318,78 +327,94 @@
 <line x1="240" y1="644" x2="260" y2="644" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
 <line x1="244" y1="648" x2="256" y2="648" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
 <line x1="248" y1="652" x2="252" y2="652" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="318" y1="580" x2="342" y2="580" stroke="#6d4c41" stroke-width="2" stroke-linecap="round"/>
-<line x1="318" y1="587" x2="342" y2="587" stroke="#6d4c41" stroke-width="2" stroke-linecap="round"/>
-<line x1="330" y1="587" x2="330" y2="636" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="330" y1="636" x2="330" y2="644" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="320" y1="644" x2="340" y2="644" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="324" y1="648" x2="336" y2="648" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="328" y1="652" x2="332" y2="652" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<text x="346" y="586" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="start" fill="#222">100 нФ</text>
+<line x1="293" y1="580" x2="317" y2="580" stroke="#6d4c41" stroke-width="2" stroke-linecap="round"/>
+<line x1="293" y1="587" x2="317" y2="587" stroke="#6d4c41" stroke-width="2" stroke-linecap="round"/>
+<line x1="305" y1="587" x2="305" y2="636" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="305" y1="636" x2="305" y2="644" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="295" y1="644" x2="315" y2="644" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="299" y1="648" x2="311" y2="648" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="303" y1="652" x2="307" y2="652" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<text x="321" y="586" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.5" text-anchor="start" fill="#222">100 нФ</text>
 <line x1="760" y1="424" x2="746" y2="424" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
 <line x1="746" y1="424" x2="746" y2="432" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
 <line x1="736" y1="432" x2="756" y2="432" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
 <line x1="740" y1="436" x2="752" y2="436" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
 <line x1="744" y1="440" x2="748" y2="440" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
 <text x="752" y="394" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="end" fill="#9e9e9e">NC</text>
-<rect x="40" y="672" width="260" height="218" rx="6" fill="#fff" stroke="#333" stroke-width="1.8"/>
+<rect x="40" y="672" width="190" height="218" rx="6" fill="#fff" stroke="#333" stroke-width="1.8"/>
 <text x="54" y="694" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="13.5" text-anchor="start" fill="#222" font-weight="bold">GNSS G10A F30</text>
 <text x="54" y="710" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.5" text-anchor="start" fill="#555">Quescan, UBX / NMEA</text>
-<circle cx="300" cy="700" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
-<text x="292" y="704" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" text-anchor="end" fill="#222" font-weight="bold">2  VCC</text>
-<circle cx="300" cy="732" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
-<text x="292" y="736" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" text-anchor="end" fill="#222" font-weight="bold">5  GND</text>
-<circle cx="300" cy="764" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
-<text x="292" y="768" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" text-anchor="end" fill="#222" font-weight="bold">3  TX (T)</text>
-<circle cx="300" cy="798" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
-<text x="292" y="802" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" text-anchor="end" fill="#222" font-weight="bold">4  RX (R)</text>
-<circle cx="300" cy="832" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
-<text x="292" y="836" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" text-anchor="end" fill="#222" font-weight="bold">6  EN (E)</text>
-<circle cx="300" cy="866" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
-<text x="292" y="870" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" text-anchor="end" fill="#222" font-weight="bold">1  1PPS</text>
-<text x="306" y="870" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="start" fill="#9e9e9e">NC</text>
-<line x1="300" y1="700" x2="392" y2="700" stroke="#b71c1c" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="300" y1="732" x2="392" y2="732" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="326" y1="700" x2="326" y2="713.0" stroke="#f57f17" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="316" y1="713.0" x2="336" y2="713.0" stroke="#f57f17" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="316" y1="719.0" x2="336" y2="719.0" stroke="#f57f17" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="326" y1="719.0" x2="326" y2="732" stroke="#f57f17" stroke-width="1.8" stroke-linecap="round"/>
-<circle cx="326" cy="700" r="3" fill="#b71c1c" stroke="#fff" stroke-width="1"/>
-<circle cx="326" cy="732" r="3" fill="#222" stroke="#fff" stroke-width="1"/>
-<line x1="362" y1="700" x2="362" y2="713.0" stroke="#f57f17" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="352" y1="713.0" x2="372" y2="713.0" stroke="#f57f17" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="352" y1="719.0" x2="372" y2="719.0" stroke="#f57f17" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="362" y1="719.0" x2="362" y2="732" stroke="#f57f17" stroke-width="1.8" stroke-linecap="round"/>
-<circle cx="362" cy="700" r="3" fill="#b71c1c" stroke="#fff" stroke-width="1"/>
-<circle cx="362" cy="732" r="3" fill="#222" stroke="#fff" stroke-width="1"/>
-<line x1="392" y1="700" x2="392" y2="686" stroke="#b71c1c" stroke-width="1.8" stroke-linecap="round"/>
-<polygon points="386,686 398,686 392,678" fill="#b71c1c"/>
-<text x="392" y="673" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="middle" fill="#b71c1c" font-weight="bold">3V3</text>
-<line x1="392" y1="732" x2="392" y2="740" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="382" y1="740" x2="402" y2="740" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="386" y1="744" x2="398" y2="744" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<line x1="390" y1="748" x2="394" y2="748" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
-<text x="305" y="693" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#f57f17" font-weight="bold">C3 10 мкФ</text>
-<text x="318" y="749" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#f57f17" font-weight="bold">C4 100 нФ</text>
-<rect x="52" y="748" width="154" height="66" rx="5" fill="none" stroke="#f57f17" stroke-width="1.3" stroke-dasharray="5 4"/>
-<text x="58" y="762" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#f57f17">Опция: ключ MT9700-N</text>
-<text x="58" y="776" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#f57f17">на VCC GNSS (EN ключа</text>
-<text x="58" y="790" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#f57f17">← PB0), если EN модуля</text>
-<text x="58" y="804" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#f57f17">не выключает GNSS</text>
-<rect x="40" y="150" width="200" height="86" rx="6" fill="#fff" stroke="#333" stroke-width="1.8"/>
-<text x="140" y="174" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.5" text-anchor="middle" fill="#222" font-weight="bold">Отдельный USB-C 5 В</text>
-<text x="140" y="192" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="middle" fill="#555">питание (повербанк)</text>
-<text x="140" y="210" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="middle" fill="#f57f17">CC1, CC2 → 5,1 кОм на GND</text>
-<text x="140" y="226" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="middle" fill="#b71c1c" font-weight="bold">Li-FeS2 вынимать перед USB</text>
-<circle cx="240" cy="192" r="4" fill="#d84315" stroke="#fff" stroke-width="1"/>
-<text x="248" y="184" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="start" fill="#d84315" font-weight="bold">5V</text>
-<text x="420" y="141" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.5" text-anchor="start" fill="#827717" font-weight="bold">ST → PA8 (PWR_SRC, EXTI8)</text>
-<text x="420" y="166" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.5" text-anchor="start" fill="#827717">High — батареи (VI1), Low — 5 В (VI2)</text>
-<rect x="780" y="170" width="240" height="80" rx="6" fill="#fff" stroke="#b71c1c" stroke-width="1.6" stroke-dasharray="7 5"/>
-<text x="900" y="194" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.5" text-anchor="middle" fill="#b71c1c" font-weight="bold">USB-C платы</text>
-<text x="900" y="212" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="middle" fill="#555">только прошивка / DFU</text>
-<text x="900" y="230" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#b71c1c" font-weight="bold">питание не подавать: LDO платы</text>
-<text x="900" y="244" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#b71c1c" font-weight="bold">включится параллельно TPS63802</text>
+<circle cx="230" cy="700" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
+<text x="222" y="704" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" text-anchor="end" fill="#222" font-weight="bold">2  VCC</text>
+<circle cx="230" cy="732" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
+<text x="222" y="736" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" text-anchor="end" fill="#222" font-weight="bold">5  GND</text>
+<circle cx="230" cy="764" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
+<text x="222" y="768" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" text-anchor="end" fill="#222" font-weight="bold">3  TX (T)</text>
+<circle cx="230" cy="798" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
+<text x="222" y="802" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" text-anchor="end" fill="#222" font-weight="bold">4  RX (R)</text>
+<circle cx="230" cy="832" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
+<text x="222" y="836" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" text-anchor="end" fill="#222" font-weight="bold">6  EN (E)</text>
+<circle cx="230" cy="866" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
+<text x="222" y="870" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" text-anchor="end" fill="#222" font-weight="bold">1  1PPS</text>
+<text x="236" y="870" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="start" fill="#9e9e9e">NC</text>
+<text x="54" y="822" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#777" font-style="italic">EN: High только</text>
+<text x="54" y="836" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#777" font-style="italic">при VCC (PB5)</text>
+<line x1="230" y1="700" x2="305" y2="700" stroke="#b71c1c" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="230" y1="732" x2="340" y2="732" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="252" y1="700" x2="252" y2="713.0" stroke="#f57f17" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="242" y1="713.0" x2="262" y2="713.0" stroke="#f57f17" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="242" y1="719.0" x2="262" y2="719.0" stroke="#f57f17" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="252" y1="719.0" x2="252" y2="732" stroke="#f57f17" stroke-width="1.8" stroke-linecap="round"/>
+<circle cx="252" cy="700" r="3" fill="#b71c1c" stroke="#fff" stroke-width="1"/>
+<circle cx="252" cy="732" r="3" fill="#222" stroke="#fff" stroke-width="1"/>
+<line x1="280" y1="700" x2="280" y2="713.0" stroke="#f57f17" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="270" y1="713.0" x2="290" y2="713.0" stroke="#f57f17" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="270" y1="719.0" x2="290" y2="719.0" stroke="#f57f17" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="280" y1="719.0" x2="280" y2="732" stroke="#f57f17" stroke-width="1.8" stroke-linecap="round"/>
+<circle cx="280" cy="700" r="3" fill="#b71c1c" stroke="#fff" stroke-width="1"/>
+<circle cx="280" cy="732" r="3" fill="#222" stroke="#fff" stroke-width="1"/>
+<text x="236" y="693" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#f57f17" font-weight="bold">C3 10 мкФ</text>
+<text x="236" y="749" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#f57f17" font-weight="bold">C4 100 нФ</text>
+<rect x="305" y="684" width="70" height="32" rx="4" fill="#fffde7" stroke="#333" stroke-width="1.6"/>
+<text x="340" y="704" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="middle" fill="#222" font-weight="bold">MT9700-N</text>
+<text x="300" y="680" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="end" fill="#222" font-weight="bold">Q1</text>
+<circle cx="305" cy="700" r="3.5" fill="#333" stroke="#fff" stroke-width="1"/>
+<circle cx="375" cy="700" r="3.5" fill="#333" stroke="#fff" stroke-width="1"/>
+<circle cx="340" cy="684" r="3.5" fill="#333" stroke="#fff" stroke-width="1"/>
+<circle cx="340" cy="716" r="3.5" fill="#333" stroke="#fff" stroke-width="1"/>
+<line x1="375" y1="700" x2="398" y2="700" stroke="#b71c1c" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="398" y1="700" x2="398" y2="686" stroke="#b71c1c" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="392,686 404,686 398,678" fill="#b71c1c"/>
+<text x="398" y="673" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="middle" fill="#b71c1c" font-weight="bold">3V3</text>
+<line x1="340" y1="716" x2="340" y2="732" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<circle cx="340" cy="732" r="3" fill="#222" stroke="#fff" stroke-width="1"/>
+<line x1="340" y1="732" x2="340" y2="740" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="330" y1="740" x2="350" y2="740" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="334" y1="744" x2="346" y2="744" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="338" y1="748" x2="342" y2="748" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="340" y1="684" x2="340" y2="604" stroke="#00796b" stroke-width="1.8" stroke-linecap="round"/>
+<circle cx="340" cy="640" r="3" fill="#00796b" stroke="#fff" stroke-width="1"/>
+<line x1="340" y1="640" x2="364" y2="640" stroke="#00796b" stroke-width="1.5" stroke-linecap="round"/>
+<rect x="364" y="634" width="30" height="12" rx="2" fill="#fff" stroke="#333" stroke-width="1.4"/>
+<line x1="394" y1="640" x2="398" y2="640" stroke="#333" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="398" y1="640" x2="398" y2="646" stroke="#333" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="398" y1="646" x2="398" y2="654" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="388" y1="654" x2="408" y2="654" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="392" y1="658" x2="404" y2="658" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="396" y1="662" x2="400" y2="662" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<text x="380" y="628" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#222" font-weight="bold">R3 1 МΩ</text>
+<polygon points="340,604 348,595 405.2,595 405.2,613 348,613" fill="#e0f2f1" stroke="#00796b" stroke-width="1.5"/>
+<text x="376.6" y="607.5" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#004d40" font-weight="bold">GNSS_PWR</text>
+<rect x="40" y="130" width="330" height="100" rx="8" fill="#fff" stroke="#333" stroke-width="1.8"/>
+<text x="205" y="152" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.5" text-anchor="middle" fill="#222" font-weight="bold">Отдельный USB-C (только питание)</text>
+<text x="205" y="172" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="middle" fill="#222">5 V → VI2 ORing LM66200</text>
+<text x="205" y="190" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#555">CC1, CC2 → 5,1 кΩ → GND на разъёме</text>
+<text x="205" y="214" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="middle" fill="#b71c1c" font-weight="bold">Li-FeS2 вынимать перед подключением 5 V!</text>
+<circle cx="355" cy="230" r="4" fill="#d84315" stroke="#fff" stroke-width="1"/>
+<rect x="780" y="170" width="240" height="80" rx="6" fill="#fafafa" stroke="#9e9e9e" stroke-width="1.4" stroke-dasharray="5 4"/>
+<text x="900" y="194" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.5" text-anchor="middle" fill="#757575" font-weight="bold">USB-C платы</text>
+<text x="900" y="212" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="middle" fill="#757575">только прошивка / DFU</text>
+<text x="900" y="230" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#757575">питание не подавать (LDO платы)</text>
 <rect x="1130" y="170" width="210" height="80" rx="6" fill="#fff" stroke="#333" stroke-width="1.8"/>
 <text x="1235" y="194" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12.5" text-anchor="middle" fill="#222" font-weight="bold">ST-LINK (SWD)</text>
 <text x="1235" y="212" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="middle" fill="#555">прошивка / отладка</text>
@@ -410,8 +435,8 @@
 <circle cx="1520" cy="492" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
 <text x="1528" y="496" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" text-anchor="start" fill="#222" font-weight="bold">CMD / DI</text>
 <text x="1690" y="462" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.5" text-anchor="start" fill="#888" font-style="italic">DAT1, DAT2 — не подключены</text>
-<text x="1690" y="484" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="start" fill="#888" font-style="italic">SD_PWR (PA4): MT9700-N между</text>
-<text x="1690" y="497" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="start" fill="#888" font-style="italic">3V3 и VCC модуля, пин не занят</text>
+<text x="1690" y="484" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="start" fill="#888" font-style="italic">питание карты — через ключ Q2</text>
+<text x="1690" y="497" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10" text-anchor="start" fill="#888" font-style="italic">(WeAct MT9700-N, 3V3 → VCC)</text>
 <circle cx="1600" cy="350" r="4" fill="#66bb6a" stroke="#fff" stroke-width="1"/>
 <text x="1600" y="366" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" text-anchor="middle" fill="#222" font-weight="bold">CD</text>
 <circle cx="1900" cy="420" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
@@ -436,21 +461,33 @@
 <line x1="1944" y1="482" x2="1956" y2="482" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
 <line x1="1948" y1="486" x2="1952" y2="486" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
 <text x="1915" y="508" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#f57f17" font-weight="bold">C7 10 мкФ · C8 100 нФ</text>
-<rect x="1968" y="402" width="76" height="36" rx="4" fill="#fffde7" stroke="#f57f17" stroke-width="1.5" stroke-dasharray="5 4"/>
+<rect x="1968" y="402" width="76" height="36" rx="4" fill="#fffde7" stroke="#333" stroke-width="1.6"/>
 <text x="2006" y="424" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#222" font-weight="bold">MT9700-N</text>
-<text x="2006" y="396" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#f57f17" font-weight="bold">Q2 (опц.)</text>
+<text x="2006" y="396" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#222" font-weight="bold">Q2</text>
 <line x1="2044" y1="420" x2="2074" y2="420" stroke="#b71c1c" stroke-width="1.8" stroke-linecap="round"/>
 <line x1="2074" y1="420" x2="2074" y2="406" stroke="#b71c1c" stroke-width="1.8" stroke-linecap="round"/>
 <polygon points="2068,406 2080,406 2074,398" fill="#b71c1c"/>
 <text x="2074" y="393" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11" text-anchor="middle" fill="#b71c1c" font-weight="bold">3V3</text>
-<line x1="2006" y1="438" x2="2006" y2="452" stroke="#f57f17" stroke-width="1.5" stroke-linecap="round"/>
-<text x="1975" y="466" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#f57f17">EN ← PA4 (SD_PWR)</text>
+<line x1="1984" y1="438" x2="1984" y2="446" stroke="#222" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="1984" y1="446" x2="1984" y2="454" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="1974" y1="454" x2="1994" y2="454" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="1978" y1="458" x2="1990" y2="458" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="1982" y1="462" x2="1986" y2="462" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<line x1="2016" y1="438" x2="2016" y2="452" stroke="#00796b" stroke-width="1.5" stroke-linecap="round"/>
+<polygon points="2016,452 2024,443 2069.4,443 2069.4,461 2024,461" fill="#e0f2f1" stroke="#00796b" stroke-width="1.5"/>
+<text x="2046.7" y="455.5" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#004d40" font-weight="bold">SD_PWR</text>
 <circle cx="1900" cy="462" r="4" fill="#333" stroke="#fff" stroke-width="1"/>
 <text x="1892" y="466" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="12" text-anchor="end" fill="#222" font-weight="bold">GND</text>
 <line x1="1900" y1="462" x2="1900" y2="470" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
 <line x1="1890" y1="470" x2="1910" y2="470" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
 <line x1="1894" y1="474" x2="1906" y2="474" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
 <line x1="1898" y1="478" x2="1902" y2="478" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
+<polygon points="760,730 752,721 706.6,721 706.6,739 752,739" fill="#e0f2f1" stroke="#00796b" stroke-width="1.5"/>
+<text x="729.3" y="733.5" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#004d40" font-weight="bold">SD_PWR</text>
+<polygon points="1340,526 1348,517 1399.3,517 1399.3,535 1348,535" fill="#e0f2f1" stroke="#00796b" stroke-width="1.5"/>
+<text x="1373.65" y="529.5" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#004d40" font-weight="bold">PWR_SRC</text>
+<polygon points="1340,798 1348,789 1405.2,789 1405.2,807 1348,807" fill="#e0f2f1" stroke="#00796b" stroke-width="1.5"/>
+<text x="1376.6" y="801.5" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#004d40" font-weight="bold">GNSS_PWR</text>
 <text x="1380" y="124" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#66bb6a">Detect_SD (PB10 → CD)</text>
 <rect x="1520" y="545" width="380" height="120" rx="6" fill="#fff" stroke="#333" stroke-width="1.8"/>
 <text x="1890" y="565" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="13.5" text-anchor="end" fill="#222" font-weight="bold">USB-UART адаптер PL2303TA</text>
@@ -591,37 +628,37 @@
 <line x1="688" y1="1616" x2="692" y2="1616" stroke="#222" stroke-width="1.8" stroke-linecap="round"/>
 <text x="676" y="1573" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="end" fill="#f57f17" font-weight="bold">C5 10 мкФ</text>
 <text x="676" y="1589" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="9.5" text-anchor="end" fill="#f57f17" font-weight="bold">C6 100 нФ</text>
-<rect x="1450" y="1330" width="700" height="345" rx="8" fill="#fff" stroke="#b0bec5" stroke-width="1.2"/>
-<text x="1466" y="1356" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="14" text-anchor="start" fill="#222" font-weight="bold">Цвета сигналов</text>
-<line x1="1466" y1="1374" x2="1500" y2="1374" stroke="#1565c0" stroke-width="3.5" stroke-linecap="round"/>
-<text x="1510" y="1378" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">SPI1 (E-Ink): PA5 SCK, PA7 MOSI</text>
-<line x1="1466" y1="1394" x2="1500" y2="1394" stroke="#00838f" stroke-width="3.5" stroke-linecap="round"/>
-<text x="1510" y="1398" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">E-Ink: PB7 CS, PB8 DC, PB9 RST, PB2 BUSY</text>
-<line x1="1466" y1="1414" x2="1500" y2="1414" stroke="#2e7d32" stroke-width="3.5" stroke-linecap="round"/>
-<text x="1510" y="1418" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">SPI2 (microSD): PB12 CS, PB13 SCK, PB14 MISO, PB15 MOSI</text>
-<line x1="1466" y1="1434" x2="1500" y2="1434" stroke="#66bb6a" stroke-width="3.5" stroke-linecap="round"/>
-<text x="1510" y="1438" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">PB10 Detect_SD (CD)</text>
-<line x1="1466" y1="1454" x2="1500" y2="1454" stroke="#c2185b" stroke-width="3.5" stroke-linecap="round"/>
-<text x="1510" y="1458" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">LPUART1 (GNSS): PA2 TX, PA3 RX</text>
-<line x1="1466" y1="1474" x2="1500" y2="1474" stroke="#ef6c00" stroke-width="3.5" stroke-linecap="round"/>
-<text x="1510" y="1478" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">PB0 GNSS_EN</text>
-<line x1="1466" y1="1494" x2="1500" y2="1494" stroke="#6a1b9a" stroke-width="3.5" stroke-linecap="round"/>
-<text x="1510" y="1498" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">USART1 (отладка): PA9 TX, PA10 RX</text>
-<line x1="1466" y1="1514" x2="1500" y2="1514" stroke="#ad1457" stroke-width="3.5" stroke-linecap="round"/>
-<text x="1510" y="1518" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">кнопки K1…K4: PA0, PA1, PC14, PC15 (Pull-up, EXTI)</text>
-<line x1="1466" y1="1534" x2="1500" y2="1534" stroke="#e65100" stroke-width="3.5" stroke-linecap="round"/>
-<text x="1510" y="1538" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">пьезо: PA6 / PB6 (TIM16_CH1 / CH1N)</text>
-<line x1="1466" y1="1554" x2="1500" y2="1554" stroke="#6d4c41" stroke-width="3.5" stroke-linecap="round"/>
-<text x="1510" y="1558" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">PB1 V_MAIN_BAT (делитель 1 МΩ + 1 МΩ, 100 нФ)</text>
-<line x1="1466" y1="1574" x2="1500" y2="1574" stroke="#827717" stroke-width="3.5" stroke-linecap="round"/>
-<text x="1510" y="1578" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">PA8 PWR_SRC ← ST модуля ORing LM66200 (EXTI)</text>
-<line x1="1466" y1="1594" x2="1500" y2="1594" stroke="#b71c1c" stroke-width="3.5" stroke-linecap="round"/>
-<text x="1510" y="1598" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">3V3 / BAT+ / VO ORing</text>
-<line x1="1466" y1="1614" x2="1500" y2="1614" stroke="#d84315" stroke-width="3.5" stroke-linecap="round"/>
-<text x="1510" y="1618" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">5 V (отдельный USB-C → VI2 ORing)</text>
-<line x1="1466" y1="1634" x2="1500" y2="1634" stroke="#f57f17" stroke-width="3.5" stroke-linecap="round"/>
-<text x="1510" y="1638" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">рекомендуется (не из PINOUT): C1…C8, SW1, Q2 и ключ GNSS — пунктир</text>
-<text x="1466" y="1666" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.5" text-anchor="start" fill="#666">Пересечения проводов без соединения показаны «мостиками». Земля — по символам GND.</text>
+<rect x="1450" y="1285" width="700" height="390" rx="8" fill="#fff" stroke="#b0bec5" stroke-width="1.2"/>
+<text x="1466" y="1311" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="14" text-anchor="start" fill="#222" font-weight="bold">Цвета сигналов</text>
+<line x1="1466" y1="1329" x2="1500" y2="1329" stroke="#1565c0" stroke-width="3.5" stroke-linecap="round"/>
+<text x="1510" y="1333" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">SPI1 (E-Ink): PA5 SCK, PA7 MOSI</text>
+<line x1="1466" y1="1349" x2="1500" y2="1349" stroke="#00838f" stroke-width="3.5" stroke-linecap="round"/>
+<text x="1510" y="1353" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">E-Ink: PB7 CS, PB8 DC, PB9 RST, PB2 BUSY</text>
+<line x1="1466" y1="1369" x2="1500" y2="1369" stroke="#2e7d32" stroke-width="3.5" stroke-linecap="round"/>
+<text x="1510" y="1373" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">SPI2 (microSD): PB12 CS, PB13 SCK, PB14 MISO, PB15 MOSI</text>
+<line x1="1466" y1="1389" x2="1500" y2="1389" stroke="#66bb6a" stroke-width="3.5" stroke-linecap="round"/>
+<text x="1510" y="1393" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">PB10 Detect_SD (CD)</text>
+<line x1="1466" y1="1409" x2="1500" y2="1409" stroke="#c2185b" stroke-width="3.5" stroke-linecap="round"/>
+<text x="1510" y="1413" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">LPUART1 (GNSS): PA2 TX, PA3 RX</text>
+<line x1="1466" y1="1429" x2="1500" y2="1429" stroke="#ef6c00" stroke-width="3.5" stroke-linecap="round"/>
+<text x="1510" y="1433" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">PB0 GNSS_EN</text>
+<line x1="1466" y1="1449" x2="1500" y2="1449" stroke="#6a1b9a" stroke-width="3.5" stroke-linecap="round"/>
+<text x="1510" y="1453" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">USART1 (отладка): PA9 TX, PA10 RX</text>
+<line x1="1466" y1="1469" x2="1500" y2="1469" stroke="#ad1457" stroke-width="3.5" stroke-linecap="round"/>
+<text x="1510" y="1473" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">кнопки K1…K4: PA0, PA1, PC14, PC15 (Pull-up, EXTI)</text>
+<line x1="1466" y1="1489" x2="1500" y2="1489" stroke="#e65100" stroke-width="3.5" stroke-linecap="round"/>
+<text x="1510" y="1493" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">пьезо: PA6 / PB6 (TIM16_CH1 / CH1N)</text>
+<line x1="1466" y1="1509" x2="1500" y2="1509" stroke="#6d4c41" stroke-width="3.5" stroke-linecap="round"/>
+<text x="1510" y="1513" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">PB1 V_MAIN_BAT (делитель 1 МΩ + 1 МΩ, 100 нФ)</text>
+<line x1="1466" y1="1529" x2="1500" y2="1529" stroke="#b71c1c" stroke-width="3.5" stroke-linecap="round"/>
+<text x="1510" y="1533" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">3V3 / BAT+</text>
+<line x1="1466" y1="1549" x2="1500" y2="1549" stroke="#d84315" stroke-width="3.5" stroke-linecap="round"/>
+<text x="1510" y="1553" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">5 V (USB-C)</text>
+<line x1="1466" y1="1569" x2="1500" y2="1569" stroke="#00796b" stroke-width="3.5" stroke-linecap="round"/>
+<text x="1510" y="1573" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">PB5 GNSS_PWR, PA4 SD_PWR, PA8 PWR_SRC (метки с одним именем соединены)</text>
+<line x1="1466" y1="1589" x2="1500" y2="1589" stroke="#f57f17" stroke-width="3.5" stroke-linecap="round"/>
+<text x="1510" y="1593" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="11.5" text-anchor="start" fill="#222">рекомендуется (не из PINOUT): C2…C8 — оранжевые</text>
+<text x="1466" y="1621" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="10.5" text-anchor="start" fill="#666">Пересечения проводов без соединения показаны «мостиками». Земля — по символам GND.</text>
 <text x="40" y="52" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="28" text-anchor="start" fill="#263238" font-weight="bold">PurrGO — схема подключения</text>
-<text x="40" y="80" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="13" text-anchor="start" fill="#546e7a">STM32U585CIU6 (WeAct CoreBoard V3.1) · GNSS · E-Ink HAT · microSD · пьезо · питание</text>
-</svg>
+<text x="40" y="80" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" font-size="13" text-anchor="start" fill="#546e7a">STM32U585CIU6 (WeAct CoreBoard V3.1) · GNSS · E-Ink HAT · microSD · пьезо · питание (3×AA / USB-C 5 V, LM66200, TPS63802)</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo3ZDIyMjFjMS1mMjI5LTRiM2QtYmFkZC04YjYzYmZkMTVjYmUAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaI2itXJF1eY9iDYiVi+onpMAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDozZmVjNTQwNS1hMWUyLTQ3M2QtODIyMC1mNDM1NDkzZjNkMDFscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNovXUYP+r52JKqym6XdQk4HQAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgg1ee6msQXnNgWK3+XuI56++0ihk1X7niExqbNLW/yGA2kZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaNW0qg8k5tSe3X5e0E0ltWUAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRKAAAAAAAAAAAAAGRoYXNoWCBd/jGMXhmsA02UNWhffMDlrZzcn+8GnuXvRIs//87FbGRuYW1lbmp1bWJmIG1hbmlmZXN0amV4Y2x1c2lvbnOBomVzdGFydBoAAUjaZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjdkMjIyMWMxLWYyMjktNGIzZC1iYWRkLThiNjNiZmQxNWNiZS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjZkZGNlNDIzLTllMzAtNDVhNy1hZTJlLTMyNzA5MGJiMTRiZXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCDV57qaxBec2BYrf5e4jnr77SKGTVfueITGps0tb/IYDaJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggVfaQ34pV0ZjvGT+MWBY4PRPapTlgOn+8EuA0Mk8dLv2iY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggMeQYTB/qJQ7/otHdH2+7dFi0Z8j6jX2I5+nFnGG6RJV0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQOS5FBIyp5rewvPMp4jHg3ZWkFXZmsZ+bmt+QeLdH18KuaLTH1U3IKy7ZtWWr8rEKmszpzCqO+2VeCusmknbQqQ=</c2pa:manifest></metadata></svg>

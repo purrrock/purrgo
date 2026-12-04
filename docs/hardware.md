@@ -447,7 +447,7 @@ Automatic Output = Disable, Break = Disable; PA6 = `TIM16_CH1`, PB6 = `TIM16_CH1
 ### ORing LM66200
 
 Батареи и 5V сводятся модулем ORing LM66200 (WeAct ORing Module V1, идеальный диод на два входа, 2.5 А) перед TPS63802: открыт вход, на
-котором напряжение выше, обратный ток в источники блокируется. Подключение (схема - `wiring/purrgo_wiring.png`, таблица - в
+котором напряжение выше, обратный ток в источники блокируется. Подключение (схема - `docs/wiring/purrgo_wiring.png`, таблица - в
 [`PINOUT`](../PurrGO_STM32U585_PINOUT.md)): VI1 - BAT+ после выключателя SW1, VI2 - 5 V отдельного USB-C, VO - VIN TPS63802, ON не
 подключается, ST - PA8.
 

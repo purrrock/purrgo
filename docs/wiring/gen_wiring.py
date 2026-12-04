@@ -80,19 +80,37 @@ C_ADC = "#6d4c41"
 C_PWR = "#b71c1c"
 C_5V = "#d84315"
 C_SWD = "#455a64"
-C_ST = "#827717"    # ST модуля ORing -> PA8 (PWR_SRC)
 C_GND = "#222"
 C_REC = "#f57f17"   # рекомендуемые детали (не из PINOUT)
 
 
-def cap_v(x, y0, y1, plus=False):
+C_CTL = "#00796b"   # управляющие сигналы питания (PB5, PA4, PA8)
+
+
+def cap_v(x, y0, y1, plus=False, color=None):
+    c = color or C_REC
     m = (y0 + y1) / 2
-    line(x, y0, x, m - 3, C_REC, 1.8)
-    line(x - 10, m - 3, x + 10, m - 3, C_REC, 2.6)
-    line(x - 10, m + 3, x + 10, m + 3, C_REC, 2.6)
-    line(x, m + 3, x, y1, C_REC, 1.8)
+    line(x, y0, x, m - 3, c, 1.8)
+    line(x - 10, m - 3, x + 10, m - 3, c, 2.6)
+    line(x - 10, m + 3, x + 10, m + 3, c, 2.6)
+    line(x, m + 3, x, y1, c, 1.8)
     if plus:
-        text(x - 13, m - 4, "+", 12, "end", "bold", C_REC)
+        text(x - 13, m - 4, "+", 12, "end", "bold", c)
+
+
+def tag(x, y, label, color, d="r"):
+    """метка цепи (соединение по имени); остриё в точке (x,y)"""
+    w = len(label) * 5.9 + 10
+    if d == "r":
+        pts = [(x, y), (x + 8, y - 9), (x + 8 + w, y - 9), (x + 8 + w, y + 9), (x + 8, y + 9)]
+        tx = x + 8 + w / 2
+    else:
+        pts = [(x, y), (x - 8, y - 9), (x - 8 - w, y - 9), (x - 8 - w, y + 9), (x - 8, y + 9)]
+        tx = x - 8 - w / 2
+    p = " ".join(f"{a},{b}" for a, b in pts)
+    out.append(f'<polygon points="{p}" fill="#e0f2f1" stroke="{color}" stroke-width="1.5"/>')
+    text(tx, y + 3.5, label, 9.5, "middle", "bold", "#004d40")
+
 
 # ---------- плата ----------
 BX0, BX1, BY0, BY1 = 800, 1300, 330, 1070
@@ -114,7 +132,7 @@ P1 = [  # (номер, вывод, функция, цвет или None)
     (8, "PA7", "SPI1_MOSI", C_SPI1),
     (9, "PA6", "BUZZER_P  TIM16_CH1", C_BUZ),
     (10, "PA5", "SPI1_SCK", C_SPI1),
-    (11, "PA4", "", None),
+    (11, "PA4", "SD_PWR", C_CTL),
     (12, "PA3", "LPUART1_RX", C_GNSS),
     (13, "PA2", "LPUART1_TX", C_GNSS),
     (14, "PA1", "K2", C_BTN),
@@ -130,7 +148,7 @@ P2 = [
     (2, "PB13", "SPI2_SCK", C_SPI2),
     (3, "PB14", "SPI2_MISO", C_SPI2),
     (4, "PB15", "SPI2_MOSI", C_SPI2),
-    (5, "PA8", "PWR_SRC  EXTI8", C_ST),
+    (5, "PA8", "PWR_SRC", C_CTL),
     (6, "PA9", "USART1_TX", C_DBG),
     (7, "PA10", "USART1_RX", C_DBG),
     (8, "PA11", "", None),
@@ -138,7 +156,7 @@ P2 = [
     (10, "PA15", "", None),
     (11, "PB3", "", None),
     (12, "PB4", "", None),
-    (13, "PB5", "", None),
+    (13, "PB5", "GNSS_PWR", C_CTL),
     (14, "PB6", "BUZZER_N  TIM16_CH1N", C_BUZ),
     (15, "PB7", "EINK_CS", C_EINK),
     (16, "PB8", "EINK_DC", C_EINK),
@@ -191,7 +209,6 @@ text(1280, BY0 + 14, "GND", 10, "middle", "bold", "#263238")
 
 # ---------- питание (слева сверху) ----------
 y3 = Y(3)
-# батарейный отсек
 rect(40, y3 - 34, 130, 68, "#fff", "#333", 1.8, 6)
 text(105, y3 - 12, "Батарейный", 12, "middle", "bold")
 text(105, y3 + 3, "отсек 3×AA", 12, "middle", "bold")
@@ -201,52 +218,58 @@ text(48, y3 - 14, "−", 14, "start", "bold")
 dot(170, y3, 4, C_PWR)
 line(70, y3 + 34, 70, y3 + 52, C_GND, 1.8)
 gnd(70, y3 + 52)
-# выключатель SW1 (рекомендуется)
+# выключатель SW1
 sw_a, sw_b = 190, 232
-rect(176, y3 - 30, 70, 50, "none", C_REC, 1.4, 6, "5 4")
+rect(176, y3 - 30, 70, 50, "none", "#333", 1.2, 6)
 out.append(f'<circle cx="{sw_a}" cy="{y3}" r="3" fill="#fff" stroke="#333" stroke-width="1.5"/>')
 out.append(f'<circle cx="{sw_b}" cy="{y3}" r="3" fill="#fff" stroke="#333" stroke-width="1.5"/>')
 line(sw_a, y3, sw_b - 6, y3 - 16, "#333", 1.8)
-text(211, y3 + 14, "SW1", 11, "middle", "bold", C_REC)
-text(211, y3 - 34, "выключатель", 9.5, "middle", "bold", C_REC)
-# ORing LM66200 (WeAct): VI1 = батареи (после SW1), VI2 = 5 В отдельного USB-C, VO -> VIN TPS63802
-OX0, OX1 = 285, 385
-rect(OX0, y3 - 62, OX1 - OX0, 114, "#e8f5e9", "#333", 1.8, 6)
-text((OX0 + OX1) / 2, y3 - 49, "ORing LM66200", 10, "middle", "bold")
-text((OX0 + OX1) / 2, y3 - 4, "WeAct", 9.5, "middle", "normal", "#555")
-text(OX0 + 6, y3 - 26, "VI2", 9.5, "start", "bold")
-text(OX0 + 6, y3 + 14, "VI1", 9.5, "start", "bold")
-text(OX1 - 6, y3 + 14, "VO", 9.5, "end", "bold")
-text(OX1 - 6, y3 - 26, "ST", 9.5, "end", "bold")
-text((OX0 + OX1) / 2, y3 + 34, "ON не подкл.", 9, "middle", "normal", "#555")
-text(OX0 + 25 + 9, y3 + 47, "G", 9.5, "start", "bold")
-line(OX0 + 25, y3 + 52, OX0 + 25, y3 + 62, C_GND, 1.8)
-gnd(OX0 + 25, y3 + 62)
+text(211, y3 + 14, "SW1", 11, "middle", "bold")
+text(211, y3 - 34, "выключатель", 9.5, "middle", "bold")
+# ORing LM66200
+LMX0, LMX1 = 290, 420
+LMY0, LMY1 = y3 - 40, y3 + 34
+rect(LMX0, LMY0, LMX1 - LMX0, LMY1 - LMY0, "#e8eaf6", "#333", 1.8, 6)
+text(355, y3 - 8, "LM66200", 12.5, "middle", "bold")
+text(355, y3 + 6, "ORing", 9.5, "middle", "normal", "#555")
+text(355, y3 + 19, "ON: NC", 9, "middle", "normal", "#777")
+for (px_, py_) in ((LMX0, y3), (LMX1, y3), (355, LMY0), (335, LMY1), (395, LMY1)):
+    dot(px_, py_, 4, "#333")
+text(LMX0 + 7, y3 - 6, "VI1", 9.5, "start", "bold")
+text(LMX1 - 7, y3 - 6, "VO", 9.5, "end", "bold")
+text(355, LMY0 + 13, "VI2", 10, "middle", "bold")
+text(335, LMY1 - 6, "ST", 10, "middle", "bold")
+text(395, LMY1 - 6, "G", 10, "middle", "bold")
+gnd(395, LMY1)
+line(335, LMY1, 335, 512, C_CTL, 1.8)
+tag(335, 512, "PWR_SRC", C_CTL, "l")
 # TPS63802
-rect(430, y3 - 30, 120, 60, "#fff8e1", "#333", 1.8, 6)
-text(490, y3 - 8, "TPS63802", 13, "middle", "bold")
-text(490, y3 + 8, "buck-boost, 3,3 В", 10, "middle", "normal", "#555")
-text(437, y3 + 22, "VIN", 9.5, "start", "bold")
-text(543, y3 + 22, "VOUT", 9.5, "end", "bold")
-text(490, y3 + 41, "GND", 9.5, "middle", "bold")
-line(490, y3 + 30, 490, y3 + 46, C_GND, 1.8)
-gnd(490, y3 + 46)
+rect(480, y3 - 30, 140, 60, "#fff8e1", "#333", 1.8, 6)
+text(550, y3 - 8, "TPS63802", 13, "middle", "bold")
+text(550, y3 + 8, "buck-boost, Vout 3,3 В", 10, "middle", "normal", "#555")
+text(487, y3 + 22, "VIN", 9.5, "start", "bold")
+text(613, y3 + 22, "VOUT", 9.5, "end", "bold")
+text(515, y3 + 41, "GND", 9.5, "middle", "bold")
+line(515, y3 + 30, 515, y3 + 46, C_GND, 1.8)
+gnd(515, y3 + 46)
 # провода питания
 wire("BAT+ sw", C_PWR, [(170, y3), (sw_a - 3, y3)], 3)
-wire("BAT+ vin", C_PWR, [(sw_b + 3, y3), (OX0, y3)], 3)
-wire("ORing VO", C_PWR, [(OX1, y3), (430, y3)], 3)
-wire("3V3", C_PWR, [(550, y3), (PX_L, y3)], 3)
-# C1: 220 мкФ на выходе ORing (вход TPS63802)
-dot(408, y3, 3.5, C_PWR)
-cap_v(408, y3, y3 + 48, True)
-gnd(408, y3 + 48)
-text(416, y3 - 36, "C1 220 мкФ", 10, "start", "bold", C_REC)
-# C2: объём на шине 3V3
-dot(600, y3, 3.5, C_PWR)
-cap_v(600, y3, y3 + 40)
-gnd(600, y3 + 40)
-text(612, y3 + 26, "C2 47…100 мкФ", 10.5, "start", "bold", C_REC)
-# делитель батареи на АЦП (после выключателя, на стороне VI1: батарея измеряется и при 5 В)
+wire("BAT+ vi1", C_PWR, [(sw_b + 3, y3), (LMX0, y3)], 3)
+wire("LM VO", C_PWR, [(LMX1, y3), (480, y3)], 3)
+wire("3V3", C_PWR, [(620, y3), (PX_L, y3)], 3)
+wire("USB 5V", C_5V, [(355, 230), (355, LMY0)], 3)
+text(367, 300, "5V", 11, "start", "bold", C_5V)
+# C1: 220 мкФ у входа TPS63802 (по PINOUT)
+dot(450, y3, 3.5, C_PWR)
+cap_v(450, y3, y3 + 48, True, "#333")
+gnd(450, y3 + 48)
+text(462, y3 + 54, "C1 220 мкФ", 10, "start", "bold", "#333")
+# C2: объём на шине 3V3 (рекомендуется)
+dot(650, y3, 3.5, C_PWR)
+cap_v(650, y3, y3 + 40)
+gnd(650, y3 + 40)
+text(640, y3 + 60, "C2 47…100 мкФ", 9.5, "end", "bold", C_REC)
+# делитель батареи на АЦП: BAT+ после SW1, до ORing
 DIVX = 250
 dot(DIVX, y3, 3.5, C_PWR)
 wire("BAT+ tap", C_ADC, [(DIVX, y3), (DIVX, 480)], 2.2)
@@ -257,12 +280,12 @@ wire("div2", C_ADC, [(DIVX, 560), (DIVX, 575)], 2.2)
 resistor_v(DIVX, 575, 46, "1 МΩ", True)
 line(DIVX, 621, DIVX, 636, C_GND, 1.8)
 gnd(DIVX, 636)
-wire("div cap", C_ADC, [(DIVX, 560), (330, 560), (330, 580)], 2.2)
-line(318, 580, 342, 580, C_ADC, 2)
-line(318, 587, 342, 587, C_ADC, 2)
-line(330, 587, 330, 636, C_GND, 1.8)
-gnd(330, 636)
-text(346, 586, "100 нФ", 11)
+wire("div cap", C_ADC, [(DIVX, 560), (305, 560), (305, 580)], 2.2)
+line(293, 580, 317, 580, C_ADC, 2)
+line(293, 587, 317, 587, C_ADC, 2)
+line(305, 587, 305, 636, C_GND, 1.8)
+gnd(305, 636)
+text(321, 586, "100 нФ", 10.5)
 wire("V_MAIN_BAT", C_ADC, [(PX_L, Y(6)), (DIVX, Y(6))], 2.2)
 # земля платы
 line(PX_L, Y(2), PX_L - 14, Y(2), C_GND, 1.8)
@@ -271,7 +294,7 @@ gnd(PX_L - 14, Y(2) - 0)
 text(PX_L - 8, Y(1) + 4, "NC", 10, "end", "normal", "#9e9e9e")
 
 # ---------- GNSS (слева) ----------
-GX1 = 300
+GX1 = 230
 GY0, GY1 = 672, 890
 rect(40, GY0, GX1 - 40, GY1 - GY0, "#fff", "#333", 1.8, 6)
 text(54, GY0 + 22, "GNSS G10A F30", 13.5, "start", "bold")
@@ -282,45 +305,54 @@ for nm, y in rows:
     dot(GX1, y, 4, "#333")
     text(GX1 - 8, y + 4, names[nm], 12, "end", "bold")
 text(GX1 + 6, 866 + 4, "NC", 10, "start", "normal", "#9e9e9e")
-# развязка питания GNSS: C3 10 мкФ + C4 100 нФ
-line(GX1, 700, 392, 700, C_PWR, 1.8)
-line(GX1, 732, 392, 732, C_GND, 1.8)
-for cx in (326, 362):
-    cap_v(cx, 700, 732)
-    for yy in (700, 732):
-        dot(cx, yy, 3, C_PWR if yy == 700 else C_GND)
-flag33(392, 700)
-gnd(392, 732)
-text(305, 693, "C3 10 мкФ", 9.5, "start", "bold", C_REC)
-text(318, 749, "C4 100 нФ", 9.5, "start", "bold", C_REC)
-# опция: ключ питания GNSS
-rect(52, 748, 154, 66, "none", C_REC, 1.3, 5, "5 4")
-for i, t in enumerate(("Опция: ключ MT9700-N", "на VCC GNSS (EN ключа", "← PB0), если EN модуля", "не выключает GNSS")):
-    text(58, 762 + i * 14, t, 9.5, "start", "normal", C_REC)
+text(54, 822, "EN: High только", 9.5, "start", "normal", "#777", True)
+text(54, 836, "при VCC (PB5)", 9.5, "start", "normal", "#777", True)
 wire("GNSS_TX", C_GNSS, [(PX_L, Y(12)), (GX1, Y(12))])
 wire("GNSS_RX", C_GNSS, [(PX_L, Y(13)), (GX1, Y(13))])
-wire("GNSS_EN", C_GEN, [(PX_L, Y(7)), (415, Y(7)), (415, Y(14)), (GX1, Y(14))])
+wire("GNSS_EN", C_GEN, [(PX_L, Y(7)), (424, Y(7)), (424, Y(14)), (GX1, Y(14))])
+# питание GNSS через ключ Q1 (MT9700-N): VI <- 3V3, VO -> VCC модуля
+line(GX1, 700, 305, 700, C_PWR, 1.8)
+line(GX1, 732, 340, 732, C_GND, 1.8)
+for cx in (252, 280):
+    cap_v(cx, 700, 732)
+    dot(cx, 700, 3, C_PWR)
+    dot(cx, 732, 3, C_GND)
+text(236, 693, "C3 10 мкФ", 9.5, "start", "bold", C_REC)
+text(236, 749, "C4 100 нФ", 9.5, "start", "bold", C_REC)
+rect(305, 684, 70, 32, "#fffde7", "#333", 1.6, 4)
+text(340, 704, "MT9700-N", 10, "middle", "bold")
+text(300, 680, "Q1", 9.5, "end", "bold")
+for (px_, py_) in ((305, 700), (375, 700), (340, 684), (340, 716)):
+    dot(px_, py_, 3.5, "#333")
+line(375, 700, 398, 700, C_PWR, 1.8)
+flag33(398, 700)
+line(340, 716, 340, 732, C_GND, 1.8)
+dot(340, 732, 3, C_GND)
+gnd(340, 732)
+# EN ключа <- PB5 (метка), pull-down 1 МОм
+line(340, 684, 340, 604, C_CTL, 1.8)
+dot(340, 640, 3, C_CTL)
+line(340, 640, 364, 640, C_CTL, 1.5)
+rect(364, 634, 30, 12, "#fff", "#333", 1.4, 2)
+line(394, 640, 398, 640, "#333", 1.5)
+line(398, 640, 398, 646, "#333", 1.5)
+gnd(398, 646)
+text(380, 628, "R3 1 МΩ", 9.5, "middle", "bold")
+tag(340, 604, "GNSS_PWR", C_CTL, "r")
 
-# ---------- отдельный USB-C 5 В (слева сверху) -> VI2 ORing ----------
-rect(40, 150, 200, 86, "#fff", "#333", 1.8, 6)
-text(140, 174, "Отдельный USB-C 5 В", 12.5, "middle", "bold")
-text(140, 192, "питание (повербанк)", 11, "middle", "normal", "#555")
-text(140, 210, "CC1, CC2 → 5,1 кОм на GND", 10, "middle", "normal", C_REC)
-text(140, 226, "Li-FeS2 вынимать перед USB", 10, "middle", "bold", "#b71c1c")
-dot(240, 192, 4, C_5V)
-wire("5V VI2", C_5V, [(240, 192), (262, 192), (262, y3 - 40), (OX0, y3 - 40)], 3)
-text(248, 184, "5V", 11, "start", "bold", C_5V)
-# ST ORing -> PA8 (сверху над платой, справа заходит на P2.5)
-wire("ORing ST", C_ST, [(OX1, y3 - 40), (410, y3 - 40), (410, 150), (1365, 150), (1365, Y(5)), (PX_R, Y(5))], 2.2)
-text(420, 141, "ST → PA8 (PWR_SRC, EXTI8)", 10.5, "start", "bold", C_ST)
-text(420, 166, "High — батареи (VI1), Low — 5 В (VI2)", 10.5, "start", "normal", C_ST)
+# ---------- отдельный USB-C для питания (слева сверху) ----------
+rect(40, 130, 330, 100, "#fff", "#333", 1.8, 8)
+text(205, 152, "Отдельный USB-C (только питание)", 12.5, "middle", "bold")
+text(205, 172, "5 V → VI2 ORing LM66200", 11, "middle")
+text(205, 190, "CC1, CC2 → 5,1 кΩ → GND на разъёме", 10.5, "middle", "normal", "#555")
+text(205, 214, "Li-FeS2 вынимать перед подключением 5 V!", 11, "middle", "bold", "#b71c1c")
+dot(355, 230, 4, C_5V)
 
-# ---------- USB-C 5V и ST-LINK (над платой) ----------
-rect(780, 170, 240, 80, "#fff", "#b71c1c", 1.6, 6, "7 5")
-text(900, 194, "USB-C платы", 12.5, "middle", "bold", "#b71c1c")
-text(900, 212, "только прошивка / DFU", 11.5, "middle", "normal", "#555")
-text(900, 230, "питание не подавать: LDO платы", 10.5, "middle", "bold", "#b71c1c")
-text(900, 244, "включится параллельно TPS63802", 10.5, "middle", "bold", "#b71c1c")
+# ---------- USB-C платы и ST-LINK (над платой) ----------
+rect(780, 170, 240, 80, "#fafafa", "#9e9e9e", 1.4, 6, "5 4")
+text(900, 194, "USB-C платы", 12.5, "middle", "bold", "#757575")
+text(900, 212, "только прошивка / DFU", 11.5, "middle", "normal", "#757575")
+text(900, 230, "питание не подавать (LDO платы)", 10.5, "middle", "normal", "#757575")
 
 rect(1130, 170, 210, 80, "#fff", "#333", 1.8, 6)
 text(1235, 194, "ST-LINK (SWD)", 12.5, "middle", "bold")
@@ -342,8 +374,8 @@ for nm, y in sd_rows:
     text(SX0 + 8, y + 4, nm, 12, "start", "bold")
     wire(nm, C_SPI2, [(PX_R, y), (SX0, y)])
 text(SX0 + 170, 462, "DAT1, DAT2 — не подключены", 10.5, "start", "normal", "#888", True)
-text(SX0 + 170, 484, "SD_PWR (PA4): MT9700-N между", 10, "start", "normal", "#888", True)
-text(SX0 + 170, 497, "3V3 и VCC модуля, пин не занят", 10, "start", "normal", "#888", True)
+text(SX0 + 170, 484, "питание карты — через ключ Q2", 10, "start", "normal", "#888", True)
+text(SX0 + 170, 497, "(WeAct MT9700-N, 3V3 → VCC)", 10, "start", "normal", "#888", True)
 dot(1600, SY0, 4, C_SDCD)
 text(1600, SY0 + 16, "CD", 12, "middle", "bold")
 dot(SX1, 420, 4, "#333")
@@ -354,16 +386,22 @@ for cx in (1925, 1950):
     cap_v(cx, 420, 470)
     gnd(cx, 470)
 text(1915, 508, "C7 10 мкФ · C8 100 нФ", 9.5, "start", "bold", C_REC)
-rect(1968, 402, 76, 36, "#fffde7", C_REC, 1.5, 4, "5 4")
+rect(1968, 402, 76, 36, "#fffde7", "#333", 1.6, 4)
 text(2006, 424, "MT9700-N", 10.5, "middle", "bold")
-text(2006, 396, "Q2 (опц.)", 9.5, "middle", "bold", C_REC)
+text(2006, 396, "Q2", 9.5, "middle", "bold")
 line(2044, 420, 2074, 420, C_PWR, 1.8)
 flag33(2074, 420)
-line(2006, 438, 2006, 452, C_REC, 1.5)
-text(1975, 466, "EN ← PA4 (SD_PWR)", 9.5, "start", "normal", C_REC)
+line(1984, 438, 1984, 446, C_GND, 1.5)
+gnd(1984, 446)
+line(2016, 438, 2016, 452, C_CTL, 1.5)
+tag(2016, 452, "SD_PWR", C_CTL, "r")
 dot(SX1, 462, 4, "#333")
 text(SX1 - 8, 466, "GND", 12, "end", "bold")
 gnd(SX1, 462)
+# метки управляющих сигналов питания на выводах платы
+tag(PX_L, Y(11), "SD_PWR", C_CTL, "l")
+tag(PX_R, Y(5), "PWR_SRC", C_CTL, "r")
+tag(PX_R, Y(13), "GNSS_PWR", C_CTL, "r")
 # CD: верхняя трасса
 wire("Detect_SD", C_SDCD, [(PX_L, Y(4)), (728, Y(4)), (728, 130), (1600, 130), (1600, SY0)])
 text(1380, 124, "Detect_SD (PB10 → CD)", 10.5, "middle", "normal", C_SDCD, False, True)
@@ -472,8 +510,8 @@ text(676, 1573, "C5 10 мкФ", 9.5, "end", "bold", C_REC)
 text(676, 1589, "C6 100 нФ", 9.5, "end", "bold", C_REC)
 
 # ---------- легенда ----------
-LX, LY = 1450, 1330
-rect(LX, LY, 700, 345, "#fff", "#b0bec5", 1.2, 8)
+LX, LY = 1450, 1285
+rect(LX, LY, 700, 390, "#fff", "#b0bec5", 1.2, 8)
 text(LX + 16, LY + 26, "Цвета сигналов", 14, "start", "bold")
 legend = [
     (C_SPI1, "SPI1 (E-Ink): PA5 SCK, PA7 MOSI"),
@@ -486,10 +524,10 @@ legend = [
     (C_BTN, "кнопки K1…K4: PA0, PA1, PC14, PC15 (Pull-up, EXTI)"),
     (C_BUZ, "пьезо: PA6 / PB6 (TIM16_CH1 / CH1N)"),
     (C_ADC, "PB1 V_MAIN_BAT (делитель 1 МΩ + 1 МΩ, 100 нФ)"),
-    (C_ST, "PA8 PWR_SRC ← ST модуля ORing LM66200 (EXTI)"),
-    (C_PWR, "3V3 / BAT+ / VO ORing"),
-    (C_5V, "5 V (отдельный USB-C → VI2 ORing)"),
-    (C_REC, "рекомендуется (не из PINOUT): C1…C8, SW1, Q2 и ключ GNSS — пунктир"),
+    (C_PWR, "3V3 / BAT+"),
+    (C_5V, "5 V (USB-C)"),
+    (C_CTL, "PB5 GNSS_PWR, PA4 SD_PWR, PA8 PWR_SRC (метки с одним именем соединены)"),
+    (C_REC, "рекомендуется (не из PINOUT): C2…C8 — оранжевые"),
 ]
 for i, (c, t) in enumerate(legend):
     yy = LY + 48 + i * 20
@@ -500,7 +538,7 @@ text(LX + 16, LY + 48 + len(legend) * 20 + 8, "Пересечения прово
 
 # ---------- заголовок ----------
 text(40, 52, "PurrGO — схема подключения", 28, "start", "bold", "#263238")
-text(40, 80, "STM32U585CIU6 (WeAct CoreBoard V3.1) · GNSS · E-Ink HAT · microSD · пьезо · питание", 13, "start",
+text(40, 80, "STM32U585CIU6 (WeAct CoreBoard V3.1) · GNSS · E-Ink HAT · microSD · пьезо · питание (3×AA / USB-C 5 V, LM66200, TPS63802)", 13, "start",
      "normal", "#546e7a")
 
 # ---------- трассировка проводов с «мостиками» ----------
