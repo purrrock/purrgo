@@ -171,6 +171,25 @@ static void diag_dump(void)
 
 #endif /* !PURRGO_STAGE3_NO_LOG */
 
+#if !PURRGO_STAGE3_NO_LOG
+/* Расширенный дамп: питание, прерывания, отладка, LPTIM1. Печатается после старта и после каждого периодического
+ * измерения, чтобы сравнить состояние до и после первого измерения в цикле. */
+static void diag_dump2(const char *tag)
+{
+  const uint32_t cr1 = PWR->CR1, cr2 = PWR->CR2, cr3 = PWR->CR3, vosr = PWR->VOSR, svmsr = PWR->SVMSR, sr = PWR->SR;
+  const uint32_t imr = EXTI->IMR1, rpr = EXTI->RPR1, fpr = EXTI->FPR1, ispr0 = NVIC->ISPR[0], ispr1 = NVIC->ISPR[1];
+  const uint32_t lpisr = LPTIM1->ISR, lpdier = LPTIM1->DIER, lpcr = LPTIM1->CR, dbg = DBGMCU->CR;
+
+  purrgo_log("DUMP2[%s] PWR CR1=%08lX CR2=%08lX CR3=%08lX VOSR=%08lX SVMSR=%08lX SR=%08lX", tag, (unsigned long)cr1,
+             (unsigned long)cr2, (unsigned long)cr3, (unsigned long)vosr, (unsigned long)svmsr, (unsigned long)sr);
+  purrgo_log("DUMP2[%s] EXTI IMR1=%08lX RPR1=%08lX FPR1=%08lX NVIC ISPR0=%08lX ISPR1=%08lX", tag, (unsigned long)imr,
+             (unsigned long)rpr, (unsigned long)fpr, (unsigned long)ispr0, (unsigned long)ispr1);
+  purrgo_log("DUMP2[%s] LPTIM1 ISR=%08lX DIER=%08lX CR=%08lX DBGMCU_CR=%08lX", tag, (unsigned long)lpisr,
+             (unsigned long)lpdier, (unsigned long)lpcr, (unsigned long)dbg);
+}
+
+#endif /* !PURRGO_STAGE3_NO_LOG */
+
 /* Одно измерение батареи с выводом результата в лог. */
 static void battery_report(void)
 {
@@ -316,6 +335,7 @@ int main(void)
   battery_report();
 #if !PURRGO_STAGE3_NO_LOG
   diag_dump();
+  diag_dump2("boot");
 #endif
   s_batt_due = HAL_GetTick() + (uint32_t)PURRGO_STAGE3_BATT_PERIOD_S * 1000U;
   /* USER CODE END 2 */
@@ -349,6 +369,10 @@ int main(void)
     if ((int32_t)(HAL_GetTick() - s_batt_due) >= 0)
     {
       battery_report();
+#if !PURRGO_STAGE3_NO_LOG
+      diag_dump();
+      diag_dump2("loop");
+#endif
       s_batt_due = HAL_GetTick() + (uint32_t)PURRGO_STAGE3_BATT_PERIOD_S * 1000U;
     }
 #endif
