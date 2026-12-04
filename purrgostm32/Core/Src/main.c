@@ -68,6 +68,22 @@
 #define PURRGO_STAGE3_BATT_PERIOD_S 0
 #endif
 
+/*
+ * Этап 3, поиск лишних 0.16 мА (по частям, сборка с -DPURRGO_STAGE3_NO_BATT=1 и/или -DPURRGO_STAGE3_NO_LOG=1):
+ *   NO_BATT - измерения батареи не делаются (АЦП после старта не включается);
+ *   NO_LOG  - в UART ничего не выводится (USART1 после старта не включается).
+ * При обоих флагах остаются только генерируемые MX_ADC1_Init()/MX_USART1_UART_Init(), снятие и возврат изоляции VDDA.
+ */
+#ifndef PURRGO_STAGE3_NO_BATT
+#define PURRGO_STAGE3_NO_BATT 0
+#endif
+#ifndef PURRGO_STAGE3_NO_LOG
+#define PURRGO_STAGE3_NO_LOG 0
+#endif
+#if PURRGO_STAGE3_NO_LOG
+#define purrgo_log(...) ((void)0)
+#endif
+
 /* Диагностика: каждое N-е пробуждение по будильнику - вспышка светодиода 20 мс (0 - выключено). */
 #ifndef PURRGO_STAGE2_LED_EVERY
 #define PURRGO_STAGE2_LED_EVERY 10
@@ -135,9 +151,32 @@ void HAL_GPIO_EXTI_Rising_Callback(uint16_t GPIO_Pin)
   }
 }
 
+#if !PURRGO_STAGE3_NO_LOG
+/* Состояние тактирования, питания и портов перед сном: значения читаются до вывода, затем идёт вывод в лог. */
+static void diag_dump(void)
+{
+  const uint32_t rcc_cr = RCC->CR, ahb1 = RCC->AHB1ENR, ahb2a = RCC->AHB2ENR1, ahb2b = RCC->AHB2ENR2;
+  const uint32_t ahb3 = RCC->AHB3ENR, apb1a = RCC->APB1ENR1, apb1b = RCC->APB1ENR2, apb2 = RCC->APB2ENR;
+  const uint32_t apb3 = RCC->APB3ENR, cc1 = RCC->CCIPR1, cc2 = RCC->CCIPR2, cc3 = RCC->CCIPR3;
+  const uint32_t svmcr = PWR->SVMCR, ma = GPIOA->MODER, mb = GPIOB->MODER, mc = GPIOC->MODER;
+
+  purrgo_log("DUMP RCC_CR=%08lX AHB1=%08lX AHB2_1=%08lX AHB2_2=%08lX AHB3=%08lX", (unsigned long)rcc_cr,
+             (unsigned long)ahb1, (unsigned long)ahb2a, (unsigned long)ahb2b, (unsigned long)ahb3);
+  purrgo_log("DUMP APB1_1=%08lX APB1_2=%08lX APB2=%08lX APB3=%08lX", (unsigned long)apb1a, (unsigned long)apb1b,
+             (unsigned long)apb2, (unsigned long)apb3);
+  purrgo_log("DUMP CCIPR1=%08lX CCIPR2=%08lX CCIPR3=%08lX SVMCR=%08lX", (unsigned long)cc1, (unsigned long)cc2,
+             (unsigned long)cc3, (unsigned long)svmcr);
+  purrgo_log("DUMP MODER A=%08lX B=%08lX C=%08lX", (unsigned long)ma, (unsigned long)mb, (unsigned long)mc);
+}
+
+#endif /* !PURRGO_STAGE3_NO_LOG */
+
 /* Одно измерение батареи с выводом результата в лог. */
 static void battery_report(void)
 {
+#if PURRGO_STAGE3_NO_BATT
+  return;
+#endif
   purrgo_battery_sample_t b;
 
   if (purrgo_battery_measure(&b))
@@ -151,6 +190,7 @@ static void battery_report(void)
   }
 }
 
+#if !PURRGO_STAGE3_NO_LOG
 static const char *key_name(uint16_t pin)
 {
   switch (pin)
@@ -162,6 +202,8 @@ static const char *key_name(uint16_t pin)
     default:     return "K?";
   }
 }
+
+#endif /* !PURRGO_STAGE3_NO_LOG */
 
 #if PURRGO_STAGE1_ANALOG != 0
 /* HAL_GPIO_Init(analog) линию EXTI не гасит, а переход "вход -> analog" выглядит как спад: гасим сами. */
@@ -269,6 +311,9 @@ int main(void)
   purrgo_log("PurrGO stage 3: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
   __HAL_RCC_CLEAR_RESET_FLAGS();
   battery_report();
+#if !PURRGO_STAGE3_NO_LOG
+  diag_dump();
+#endif
   s_batt_due = HAL_GetTick() + (uint32_t)PURRGO_STAGE3_BATT_PERIOD_S * 1000U;
   /* USER CODE END 2 */
 
