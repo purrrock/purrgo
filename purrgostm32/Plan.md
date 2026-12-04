@@ -131,7 +131,7 @@
   `CLEAR_BIT(RCC->CCIPR3, RCC_CCIPR3_ADCDACSEL)` после `HAL_ADC_DeInit()`, HSI и VDDA как сгенерировал CubeMX).
   Замер. Ожидание 0.26 мА (если 0.26, то HSI и VDDA в CubeMX-виде тока не добавляют; если 0.42 или промежуточное,
   значит вклад даёт и что-то из HSI/VDDA, тогда замеры 5 и 6).
-- [ ] **3.5c Мультиплексор ADC/DAC = HCLK в CubeMX.** Только Clock Configuration (мультиплексор «ADC1,4 DAC1» на HCLK
+- [x] **3.5c Мультиплексор ADC/DAC = HCLK в CubeMX.** Только Clock Configuration (мультиплексор «ADC1,4 DAC1» на HCLK
   вместо HSI), регенерация. В diff ожидаем: в `HAL_ADC_MspInit()` `RCC_ADCDACCLKSOURCE_HCLK`, возможно исчезает
   `HSIState = RCC_HSI_ON`. `ClockPrescaler` остаётся `ADC_CLOCK_ASYNC_DIV1` (ADC будет тактироваться HCLK = 4 МГц,
   для измерения батареи достаточно). Код с `PURRGO_STEP35_RESTORE=0`. Замер. Ожидание 0.26 мА. Это постоянное
