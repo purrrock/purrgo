@@ -92,9 +92,9 @@
 
 - [x] **3.0 Контроль.** Откат к `d009445`, прошить, замер. Ожидание 0.26 мА. Записать в журнал. Подключено: ничего
   (GNSS отсоединён, PB5 к ключу не подключён).
-- [ ] **3.1 Стек 0x800.** Только `Minimum Stack Size = 0x800` в CubeMX Project Manager, регенерация, проверка diff
+- [x] **3.1 Стек 0x800.** Только `Minimum Stack Size = 0x800` в CubeMX Project Manager, регенерация, проверка diff
   (должно поменяться только значение в `.ioc` и, возможно, `.ld`/`CMakeLists`), замер. Ожидание 0.26 мА.
-- [ ] **3.2 USART1 в CubeMX.** Включить USART1 (Asynchronous, PA9 TX, PA10 RX, 115200 8N1, Data direction Transmit Only,
+- [x] **3.2 USART1 в CubeMX.** Включить USART1 (Asynchronous, PA9 TX, PA10 RX, 115200 8N1, Data direction Transmit Only,
   тактирование PCLK2), **не** ставить «Do Not Generate Function Call» (иначе CubeMX не создаёт `usart.c`/`usart.h`).
   В коде сразу после генерируемого `MX_USART1_UART_Init()` вызвать `HAL_UART_DeInit(&huart1)`. Лога ещё нет.
   Diff сгенерированного кода на проверку. Замер. Ожидание 0.26 мА.

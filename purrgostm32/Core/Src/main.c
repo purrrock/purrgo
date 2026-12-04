@@ -24,6 +24,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "log.h"
 #include "timebase.h"
 /* USER CODE END Includes */
 
@@ -212,6 +213,10 @@ int main(void)
 #endif
   /* Один длинный всплеск светодиода при старте (признак перезапуска). */
   alive_led_blink(300);
+
+  /* Шаг 3.3: одна строка в лог при старте (причина сброса), затем флаги сброса очищаются. */
+  purrgo_log("PurrGO 3.3: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
+  __HAL_RCC_CLEAR_RESET_FLAGS();
   /* USER CODE END 2 */
 
   /* Infinite loop */
