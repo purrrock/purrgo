@@ -98,19 +98,20 @@
   тактирование PCLK2), **не** ставить «Do Not Generate Function Call» (иначе CubeMX не создаёт `usart.c`/`usart.h`).
   В коде сразу после генерируемого `MX_USART1_UART_Init()` вызвать `HAL_UART_DeInit(&huart1)`. Лога ещё нет.
   Diff сгенерированного кода на проверку. Замер. Ожидание 0.26 мА.
-- [ ] **3.3 `purrgo_log()`.** Модуль `App/Src/log.c` + `App/Inc/log.h` (USART1 включается на время вывода строки и
+- [x] **3.3 `purrgo_log()`.** Модуль `App/Src/log.c` + `App/Inc/log.h` (USART1 включается на время вывода строки и
   выключается через `HAL_UART_DeInit`). Один вывод при старте (`boot`, причина сброса). Замер с отсоединённым
   USB-UART. Ожидание 0.26 мА. Лог читается отдельным запуском с адаптером.
-- [ ] **3.4 События в лог.** Нажатия кнопок, смена PA8 (`PWR_SRC`), метка пробуждения по будильнику. Замер. Ожидание
+- [x] **3.4 События в лог.** Нажатия кнопок, смена PA8 (`PWR_SRC`), метка пробуждения по будильнику. Замер. Ожидание
   0.26 мА (кроме коротких всплесков при событиях).
-- [ ] **3.5 ADC1 в CubeMX.** ADC1_IN16 (PB1, `V_MAIN_BAT`), Vrefint, 14 бит, мультиплексор ADC/DAC = HSI16 (SYSCLK
-  4 МГц не годится: по даташиту fADC не ниже 5 МГц). Регенерация. **Отдельно проверить diff:** `HSIState = RCC_HSI_ON`
-  в `SystemClock_Config()`, `HAL_PWREx_EnableVddA()` в `HAL_MspInit()`, новые `adc.c`/`adc.h`. В коде сразу после
-  генерируемых вызовов: `HAL_ADC_DeInit(&hadc1)`, `HAL_PWREx_DisableVddA()`, `__HAL_RCC_HSI_DISABLE()`. Измерений ещё
-  нет. Замер. Ожидание 0.26 мА. **Если здесь 0.42 мА, виновник найден** (шаг только включает ADC в CubeMX и
-  сразу его выключает): тогда дробим шаг: 3.6a ADC без мультиплексора на HSI, 3.6b ADC без `HAL_PWREx_EnableVddA`
-  в `HAL_MspInit`, 3.6c без вызова `MX_ADC1_Init()` (код измерения вызывает его сам).
-- [ ] **3.6 Измерение батареи один раз при старте.** Модуль `App/Src/battery.c` + `battery.h`: включить VDDA и HSI,
+
+- [ ] **3.5a ADC1 в CubeMX.** PB1 = ADC1_IN16 + Vrefint, мультиплексор ADC/DAC по умолчанию (HSI не трогаем), Vdda
+  в PWR не включаем. В коде после генерируемого MX_ADC1_Init() сразу HAL_ADC_DeInit(&hadc1). Замер. Ожидание 0.26 мА.
+- [ ] **3.5b Мультиплексор ADC = HSI16.** Только Clock Configuration. В diff ожидаем HSIState = RCC_HSI_ON в
+  SystemClock_Config(). В коде после SystemClock_Config() и инициализации: __HAL_RCC_HSI_DISABLE(). Замер. Ожидание 0.26 мА.
+- [ ] **3.5c Изоляция VDDA.** Только PWR → Vdda (isolation). В diff ожидаем HAL_PWREx_EnableVddA() в HAL_MspInit().
+  В коде после HAL_ADC_DeInit(): HAL_PWREx_DisableVddA(). Замер. Ожидание 0.26 мА.
+  
+  - [ ] **3.6 Измерение батареи один раз при старте.** Модуль `App/Src/battery.c` + `battery.h`: включить VDDA и HSI,
   `MX_ADC1_Init`, калибровка, VREFINT + IN16 (по 16 отсчётов), `HAL_ADC_DeInit`, выключить HSI и VDDA. Один вызов при
   старте с выводом в лог. Замер. Ожидание 0.26 мА.
 - [ ] **3.7 Периодическое измерение.** Флаг `-DPURRGO_STAGE3_BATT_PERIOD_S=60`: измерение и лог раз в минуту.
