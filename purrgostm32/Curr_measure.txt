@@ -16,3 +16,13 @@
 после purrgo-stage2b-lptim-irq.patch
 2а 0.26 mA
 2б 0.27 mA
+
+после purrgo-stage3-fix-init.patch
+
+3а 0.42 mA
+3б 0.42 mA
+
+[301] PurrGO stage 3: boot, RCC_CSR=0x0C004400
+[312] BATT: vdda=3338 mV pin=2243 mV pack=4486 mV (raw vref=5884 bat=11010)
+[60328] BATT: vdda=3337 mV pin=2246 mV pack=4492 mV (raw vref=5886 bat=11026)
+
