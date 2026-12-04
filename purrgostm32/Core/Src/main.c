@@ -57,6 +57,19 @@
 #ifndef PURRGO_STAGE2_WAKE_MS
 #define PURRGO_STAGE2_WAKE_MS 0
 #endif
+/*
+ * Шаг 3.5: CubeMX для ADC1 сам включил HSI16 в SystemClock_Config(), выбрал его источником тактирования ADC и
+ * добавил HAL_PWREx_EnableVddA() в HAL_MspInit(). Что из этого вернуть назад после генерируемого MX_ADC1_Init()
+ * и HAL_ADC_DeInit(), задаётся маской (по умолчанию 0: только HAL_ADC_DeInit()):
+ *   1 - выключить HSI16 (__HAL_RCC_HSI_DISABLE);
+ *   2 - вернуть изоляцию VDDA (HAL_PWREx_DisableVddA);
+ *   4 - вернуть мультиплексор ADC/DAC в CCIPR3 на значение после сброса (HCLK).
+ * Сборка: cmake --preset Release -DCMAKE_C_FLAGS=-DPURRGO_STEP35_RESTORE=3
+ */
+#ifndef PURRGO_STEP35_RESTORE
+#define PURRGO_STEP35_RESTORE 0
+#endif
+
 /* Диагностика: каждое N-е пробуждение по будильнику - вспышка светодиода 20 мс (0 - выключено). */
 #ifndef PURRGO_STAGE2_LED_EVERY
 #define PURRGO_STAGE2_LED_EVERY 10
@@ -219,6 +232,18 @@ int main(void)
   /* Шаг 3.2: USART1 включён генерируемым MX_USART1_UART_Init(), лога ещё нет: сразу выключаем (тактирование USART1
    * отключено, PA9 и PA10 снова в analog). */
   (void)HAL_UART_DeInit(&huart1);
+  /* Шаг 3.5: так же сразу выключаем АЦП, включённый генерируемым MX_ADC1_Init() (регулятор АЦП, тактирование ADC12,
+   * PB1 снова в analog). */
+  (void)HAL_ADC_DeInit(&hadc1);
+#if (PURRGO_STEP35_RESTORE) & 1
+  __HAL_RCC_HSI_DISABLE();
+#endif
+#if (PURRGO_STEP35_RESTORE) & 2
+  HAL_PWREx_DisableVddA();
+#endif
+#if (PURRGO_STEP35_RESTORE) & 4
+  CLEAR_BIT(RCC->CCIPR3, RCC_CCIPR3_ADCDACSEL);
+#endif
   /* Таймбаза на LPTIM1 не запустилась (LSI или LPTIM1): светодиод горит постоянно, дальше не идём. */
   if (!purrgo_timebase_ready())
   {
