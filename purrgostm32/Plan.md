@@ -126,7 +126,7 @@
   CubeMX. В коде после генерируемого `MX_ADC1_Init()` сразу `HAL_ADC_DeInit(&hadc1)`. Результат: **0.42 мА** (ожидали
   0.26). Диагностика маской `PURRGO_STEP35_RESTORE`: 1 и 3 дают 0.42, 7 даёт 0.26. Виновник: `ADCDACSEL = HSI16`
   (см. «Выводы»).
-- [ ] **3.5b Подтверждающий замер, только мультиплексор.** Без правок CubeMX:
+- [x] **3.5b Подтверждающий замер, только мультиплексор.** Без правок CubeMX:
   `cmake --preset Release -DCMAKE_C_FLAGS=-DPURRGO_STEP35_RESTORE=4` (в коде только
   `CLEAR_BIT(RCC->CCIPR3, RCC_CCIPR3_ADCDACSEL)` после `HAL_ADC_DeInit()`, HSI и VDDA как сгенерировал CubeMX).
   Замер. Ожидание 0.26 мА (если 0.26, то HSI и VDDA в CubeMX-виде тока не добавляют; если 0.42 или промежуточное,
