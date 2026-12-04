@@ -31,5 +31,5 @@
 			3.5c	dc4ffc4			-DPURRGO_STEP35_RESTORE=4	SD									0.26 mA	
 			3.5c	dc4ffc4			-DPURRGO_STEP35_RESTORE=0	SD									0.26 mA			мультиплексор «ADC1,4 DAC1» с HSI на HCLK
 			3.5e	62bc73f	-DPURRGO_DUMP_CLK=1 -DPURRGO_STAGE2_WAKE_MS=1000	SD					0.26 mA			дамп тактирования, CCIPR3=0x0400, HSI выключен
-			3.6		2ef20bb			-DPURRGO_DUMP_CLK=1 -DPURRGO_STAGE2_WAKE_MS=1000	SD			0.27 mA	
-			3.6		2ef20bb										SD									0.27 mA	
+			3.6		79dabf5			-DPURRGO_DUMP_CLK=1 -DPURRGO_STAGE2_WAKE_MS=1000	SD			0.27 mA	
+			3.6		79dabf5										SD									0.27 mA	

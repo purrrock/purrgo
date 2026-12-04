@@ -77,7 +77,9 @@ static bool measure_adc_on(purrgo_battery_t *out)
 
   out->vdda_mv = (uint16_t)vdda_mv;
   out->pin_mv  = (uint16_t)pin_mv;
-  out->pack_mv = (uint16_t)(pin_mv * PURRGO_BATT_DIV_RATIO);
+  const uint64_t pack_mv = (uint64_t)pin_mv * (PURRGO_BATT_DIV_R_TOP_OHM + PURRGO_BATT_DIV_R_BOTTOM_OHM) /
+                           PURRGO_BATT_DIV_R_BOTTOM_OHM * PURRGO_BATT_CAL_PERMILLE / 1000U;
+  out->pack_mv = (uint16_t)pack_mv;
   return true;
 }
 

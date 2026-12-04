@@ -68,6 +68,29 @@
 #ifndef PURRGO_STAGE2_LED_EVERY
 #define PURRGO_STAGE2_LED_EVERY 10
 #endif
+/*
+ * Шаг 3.7: период измерения батареи, с (0 - только измерение при старте). Каждые N секунд МК просыпается по
+ * будильнику LPTIM1 (не реже раза в PURRGO_STAGE3_WAKE_CAP_MS), измеряет батарею и пишет строку в лог.
+ * Сборка: cmake --preset Release -DCMAKE_C_FLAGS=-DPURRGO_STAGE3_BATT_PERIOD_S=60
+ */
+#ifndef PURRGO_STAGE3_BATT_PERIOD_S
+#define PURRGO_STAGE3_BATT_PERIOD_S 0
+#endif
+/* 1 - после каждого измерения строка в лог (UART), 0 - измерение без лога (чтобы отделить цену АЦП от цены UART). */
+#ifndef PURRGO_STAGE3_BATT_LOG
+#define PURRGO_STAGE3_BATT_LOG 1
+#endif
+/* Будильник не длиннее этого (мс): между вызовами HAL_GetTick() должно проходить меньше 60 с (timebase.h). */
+#define PURRGO_STAGE3_WAKE_CAP_MS 30000U
+#if (PURRGO_STAGE3_BATT_PERIOD_S) > 3600
+#error "PURRGO_STAGE3_BATT_PERIOD_S must be 0..3600"
+#endif
+/* Будильник нужен, если задан STAGE2_WAKE_MS или период измерения батареи. */
+#if (PURRGO_STAGE2_WAKE_MS != 0) || (PURRGO_STAGE3_BATT_PERIOD_S != 0)
+#define PURRGO_WAKE_ENABLED 1
+#else
+#define PURRGO_WAKE_ENABLED 0
+#endif
 #if (PURRGO_STAGE2_WAKE_MS) > 32767
 #error "PURRGO_STAGE2_WAKE_MS must be 0..32767"
 #endif
@@ -87,6 +110,10 @@ static volatile uint32_t s_key_presses;
 static volatile uint16_t s_key_pin;
 /* Число изменений уровня на PWR_SRC (PA8, ST модуля ORing): любой фронт. */
 static volatile uint32_t s_src_events;
+#if PURRGO_STAGE3_BATT_PERIOD_S != 0
+/* Момент следующего измерения батареи (HAL_GetTick, мс). */
+static uint32_t s_batt_due_ms;
+#endif
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -188,6 +215,62 @@ static void stage1_release(void)
 }
 #endif
 
+#if PURRGO_STAGE3_BATT_PERIOD_S != 0
+/* Шаг 3.7: одно измерение батареи с замером длительности; в лог - если PURRGO_STAGE3_BATT_LOG. */
+static void battery_report(const char *tag)
+{
+  purrgo_battery_t batt;
+  const uint32_t t0 = HAL_GetTick();
+  const bool ok = purrgo_battery_measure(&batt);
+  const uint32_t dt = HAL_GetTick() - t0;
+
+#if PURRGO_STAGE3_BATT_LOG
+  if (ok)
+  {
+    purrgo_log("BATT %s: vdda=%u mV vref_raw=%u pin_raw=%u pin=%u mV pack=%u mV (%lu ms)", tag, (unsigned)batt.vdda_mv,
+               (unsigned)batt.vrefint_raw, (unsigned)batt.pin_raw, (unsigned)batt.pin_mv, (unsigned)batt.pack_mv,
+               (unsigned long)dt);
+  }
+  else
+  {
+    purrgo_log("BATT %s: measurement failed (%lu ms)", tag, (unsigned long)dt);
+  }
+#else
+  (void)ok;
+  (void)dt;
+  (void)tag;
+#endif
+}
+#endif
+
+#if PURRGO_WAKE_ENABLED
+/* Через сколько мс будить МК: ближайшее из PURRGO_STAGE2_WAKE_MS и срока измерения батареи, 1..CAP. */
+static uint32_t next_wake_ms(void)
+{
+  uint32_t ms = PURRGO_STAGE3_WAKE_CAP_MS;
+
+#if PURRGO_STAGE2_WAKE_MS != 0
+  ms = PURRGO_STAGE2_WAKE_MS;
+#endif
+#if PURRGO_STAGE3_BATT_PERIOD_S != 0
+  {
+    const int32_t rem = (int32_t)(s_batt_due_ms - HAL_GetTick());
+    const uint32_t rem_ms = (rem < 1) ? 1U : (uint32_t)rem;
+
+    if (rem_ms < ms)
+    {
+      ms = rem_ms;
+    }
+    if (ms > PURRGO_STAGE3_WAKE_CAP_MS)
+    {
+      ms = PURRGO_STAGE3_WAKE_CAP_MS;
+    }
+  }
+#endif
+  return ms;
+}
+#endif
+
 /* USER CODE END 0 */
 
 /**
@@ -242,26 +325,32 @@ int main(void)
   alive_led_blink(300);
 
   /* Шаг 3.3: одна строка в лог при старте (причина сброса), затем флаги сброса очищаются. */
-  purrgo_log("PurrGO 3.6: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
+  purrgo_log("PurrGO 3.7: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
   __HAL_RCC_CLEAR_RESET_FLAGS();
 
-  /* Шаг 3.6: одно измерение батарей при старте (АЦП включается и полностью выключается внутри). */
+  /* Шаг 3.6: одно измерение батарей при старте (АЦП включается и полностью выключается внутри). Строка лога нужна
+   * всегда, поэтому при старте PURRGO_STAGE3_BATT_LOG не действует. */
   {
     purrgo_battery_t batt;
+    const uint32_t t0 = HAL_GetTick();
 
     if (purrgo_battery_measure(&batt))
     {
-      purrgo_log("BATT: vdda=%u mV vref_raw=%u pin_raw=%u pin=%u mV pack=%u mV", (unsigned)batt.vdda_mv,
-                 (unsigned)batt.vrefint_raw, (unsigned)batt.pin_raw, (unsigned)batt.pin_mv, (unsigned)batt.pack_mv);
+      purrgo_log("BATT boot: vdda=%u mV vref_raw=%u pin_raw=%u pin=%u mV pack=%u mV (%lu ms)", (unsigned)batt.vdda_mv,
+                 (unsigned)batt.vrefint_raw, (unsigned)batt.pin_raw, (unsigned)batt.pin_mv, (unsigned)batt.pack_mv,
+                 (unsigned long)(HAL_GetTick() - t0));
     }
     else
     {
-      purrgo_log("BATT: measurement failed");
+      purrgo_log("BATT boot: measurement failed");
     }
     /* Контроль правила 7: после DeInit мультиплексор ADC/DAC должен остаться HCLK (биты 14:12 = 000). */
     purrgo_log("BATT: CCIPR3=0x%08lX ADCDACSEL=%lu", (unsigned long)RCC->CCIPR3,
                (unsigned long)((RCC->CCIPR3 & RCC_CCIPR3_ADCDACSEL) >> RCC_CCIPR3_ADCDACSEL_Pos));
   }
+#if PURRGO_STAGE3_BATT_PERIOD_S != 0
+  s_batt_due_ms = HAL_GetTick() + (PURRGO_STAGE3_BATT_PERIOD_S * 1000U);
+#endif
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -318,14 +407,27 @@ int main(void)
     }
 #endif
 
+#if PURRGO_STAGE3_BATT_PERIOD_S != 0
+    /* Шаг 3.7: пора ли измерять батарею (разность в знаковой арифметике переживает переполнение счётчика). */
+    if ((int32_t)(HAL_GetTick() - s_batt_due_ms) >= 0)
+    {
+      s_batt_due_ms += PURRGO_STAGE3_BATT_PERIOD_S * 1000U;
+      if ((int32_t)(HAL_GetTick() - s_batt_due_ms) >= 0)
+      {
+        s_batt_due_ms = HAL_GetTick() + PURRGO_STAGE3_BATT_PERIOD_S * 1000U;   /* сильно опоздали: не догоняем */
+      }
+      battery_report("periodic");
+    }
+#endif
+
     /* При PRIMASK=1 ожидающее прерывание всё равно выводит из WFI, а флаг
      * проверяется без окна гонки между проверкой и входом в сон. */
     __disable_irq();
     if ((s_key_presses == 0U) && (s_src_events == 0U))
     {
-#if PURRGO_STAGE2_WAKE_MS != 0
+#if PURRGO_WAKE_ENABLED
       /* false - будильник не поставлен: спать нельзя, пройти цикл ещё раз. */
-      if (purrgo_timebase_wake_arm(PURRGO_STAGE2_WAKE_MS))
+      if (purrgo_timebase_wake_arm(next_wake_ms()))
       {
         purrgo_clkdump_snapshot();
         HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
