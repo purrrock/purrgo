@@ -353,7 +353,13 @@ void purrgo_sd_power_off(void)
     (void)sd_spi_sync(&s_card);    /* не снимать питание посреди записи блока */
   }
   sd_spi_deinit(&s_card);
+  /* Парковка линий (старый sd_power.c, SD_PINS_PARKED), пока ключ ещё включён: SCK и MOSI выходами в Low, MISO и CS в
+   * Analog (CS в High запитал бы обесточенную карту через подтяжку DAT3 на модуле). Выводы переходят из AF в GPIO,
+   * поэтому сначала выключается SPI2. */
   spi_close();
+  pin_output(SD_SCK_GPIO_Port, SD_SCK_Pin, GPIO_PIN_RESET);
+  pin_output(SD_MOSI_GPIO_Port, SD_MOSI_Pin, GPIO_PIN_RESET);
+  pin_analog(SD_MISO_GPIO_Port, SD_MISO_Pin);
   pin_analog(SD_CS_GPIO_Port, SD_CS_Pin);
   pin_analog(Detect_SD_GPIO_Port, Detect_SD_Pin);   /* подтяжка PB10 подпитывала бы обесточенную карту */
   HAL_GPIO_WritePin(SD_PWR_GPIO_Port, SD_PWR_Pin, GPIO_PIN_RESET);
