@@ -51,7 +51,7 @@ void MX_GPIO_Init(void)
   HAL_GPIO_WritePin(Alive_LED_GPIO_Port, Alive_LED_Pin, GPIO_PIN_SET);
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GPIOA, SD_PWR_Pin|HAT_SCK_Pin|BUZZER_P_Pin|HAT_MOSI_Pin, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(GPIOA, SD_PWR_Pin|BUZZER_P_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOB, GNSS_EN_Pin|GNSS_PWR_Pin|BUZZER_N_Pin|EINK_CS_Pin
@@ -82,8 +82,8 @@ void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : SD_PWR_Pin HAT_SCK_Pin BUZZER_P_Pin HAT_MOSI_Pin */
-  GPIO_InitStruct.Pin = SD_PWR_Pin|HAT_SCK_Pin|BUZZER_P_Pin|HAT_MOSI_Pin;
+  /*Configure GPIO pins : SD_PWR_Pin BUZZER_P_Pin */
+  GPIO_InitStruct.Pin = SD_PWR_Pin|BUZZER_P_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;

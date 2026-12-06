@@ -320,6 +320,7 @@ int main(void)
   MX_ADC1_Init();
   MX_LPUART1_UART_Init();
   MX_SPI2_Init();
+  MX_SPI1_Init();
   /* USER CODE BEGIN 2 */
   /* Шаг 3.2: USART1 включён генерируемым MX_USART1_UART_Init(), лога ещё нет: сразу выключаем (тактирование USART1
    * отключено, PA9 и PA10 снова в analog). */

@@ -77,8 +77,8 @@ void Error_Handler(void);
 #define HAT_SCK_GPIO_Port GPIOA
 #define BUZZER_P_Pin GPIO_PIN_6
 #define BUZZER_P_GPIO_Port GPIOA
-#define HAT_MOSI_Pin GPIO_PIN_7
-#define HAT_MOSI_GPIO_Port GPIOA
+#define HA_MOSI_Pin GPIO_PIN_7
+#define HA_MOSI_GPIO_Port GPIOA
 #define GNSS_EN_Pin GPIO_PIN_0
 #define GNSS_EN_GPIO_Port GPIOB
 #define V_MAIN_BAT_Pin GPIO_PIN_1
