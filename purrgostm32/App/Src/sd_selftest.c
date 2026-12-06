@@ -15,6 +15,28 @@
 
 #define TEST_FILE "0:/PG_STEP52.TXT"
 
+/*
+ * Диагностика роста тока после шага 5.2 (+0.43 мА после выключения карты). Подключается на время поиска (правило 6):
+ *   -DPURRGO_STAGE5_SD_DIAG=1  только purrgo_sd_power_on() / purrgo_sd_power_off(): включение, инициализация карты
+ *                              (CMD0...CMD16), выключение; без FatFs, чтения и записи файла;
+ *   -DPURRGO_STAGE5_SD_DIAG=2  только SD_PWR = High на 300 мс и обратно в Low, SPI2 и линии не трогаются;
+ *   0 (по умолчанию)           полный тест, как раньше.
+ * Во всех режимах до и после теста в лог идёт состояние портов A и B (MODER, PUPDR, ODR, OSPEEDR) и SPI2/RCC.
+ */
+#ifndef PURRGO_STAGE5_SD_DIAG
+#define PURRGO_STAGE5_SD_DIAG 0
+#endif
+
+static void log_state(const char *tag)
+{
+  purrgo_log("SD state %s: A MODER=%08lX PUPDR=%08lX ODR=%04lX | B MODER=%08lX PUPDR=%08lX ODR=%04lX OSPEEDR=%08lX", tag,
+             (unsigned long)GPIOA->MODER, (unsigned long)GPIOA->PUPDR, (unsigned long)GPIOA->ODR,
+             (unsigned long)GPIOB->MODER, (unsigned long)GPIOB->PUPDR, (unsigned long)GPIOB->ODR,
+             (unsigned long)GPIOB->OSPEEDR);
+  purrgo_log("SD state %s: CCIPR1=%08lX APB1ENR1=%08lX AHB2ENR1=%08lX SPI2: CR1=%08lX", tag, (unsigned long)RCC->CCIPR1,
+             (unsigned long)RCC->APB1ENR1, (unsigned long)RCC->AHB2ENR1, (unsigned long)SPI2->CR1);
+}
+
 static FATFS s_fs;
 static FIL s_file;
 
@@ -41,6 +63,14 @@ void purrgo_sd_selftest(void)
   UINT n = 0U;
   unsigned long run = 0UL;
 
+  log_state("before");
+#if PURRGO_STAGE5_SD_DIAG == 2
+  HAL_GPIO_WritePin(SD_PWR_GPIO_Port, SD_PWR_Pin, GPIO_PIN_SET);
+  HAL_Delay(300);
+  HAL_GPIO_WritePin(SD_PWR_GPIO_Port, SD_PWR_Pin, GPIO_PIN_RESET);
+  log_state("after");
+  return;
+#endif
   const uint32_t t0 = HAL_GetTick();
   if (!purrgo_sd_power_on())
   {
@@ -50,6 +80,12 @@ void purrgo_sd_selftest(void)
   }
   const uint32_t t_on = HAL_GetTick();
   purrgo_log("SD test: card ready in %lu ms, Detect_SD=%d", (unsigned long)(t_on - t0), purrgo_sd_detect_level());
+#if PURRGO_STAGE5_SD_DIAG == 1
+  purrgo_sd_power_off();
+  purrgo_sd_log_pins();
+  log_state("after");
+  return;
+#endif
 
   FRESULT fr = f_mount(&s_fs, "0:", 1);
   if (fr != FR_OK)
@@ -115,6 +151,7 @@ off:
                (unsigned long)(HAL_GetTick() - t0));
   }
   purrgo_sd_log_pins();
+  log_state("after");
 }
 
 #endif /* PURRGO_STAGE5_SD_TEST */
