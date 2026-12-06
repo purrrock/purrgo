@@ -1,0 +1,283 @@
+/*
+ * Шаг 4.4: приём NMEA и определение типа старта GNSS. См. gnss_probe.h.
+ */
+#include "gnss_probe.h"
+
+#include "main.h"
+#include "usart.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#define PROBE_RING_SIZE   512U   /* степень двойки */
+#define PROBE_LINE_MAX    96U
+#define PROBE_FIELDS_MAX  16U
+
+static purrgo_gnss_probe_t s_res;
+static uint32_t s_t0_ms;
+static volatile bool s_running;
+
+/* Кольцо: производитель - прерывание приёма, потребитель - основной цикл. */
+static uint8_t s_ring[PROBE_RING_SIZE];
+static volatile uint32_t s_head;
+static volatile uint32_t s_tail;
+static uint8_t s_rx_byte;
+
+/* Сборка строки. */
+static char s_line[PROBE_LINE_MAX];
+static uint32_t s_line_len;
+static bool s_in_line;
+
+/* ------------------------------ приём ------------------------------------ */
+
+/* PA2 (TX): CubeMX настраивает обе линии, а передатчик не нужен. Hi-Z, чтобы не драйвить вход модуля. */
+static void tx_line_hiz(void)
+{
+  GPIO_InitTypeDef g = {0};
+
+  g.Pin = GPIO_PIN_2;
+  g.Mode = GPIO_MODE_ANALOG;
+  g.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(GPIOA, &g);
+}
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+  if (huart->Instance != LPUART1)
+  {
+    return;
+  }
+
+  if (s_res.bytes == 0U)
+  {
+    s_res.t_byte_ms = HAL_GetTick() - s_t0_ms;
+  }
+  s_res.bytes++;
+
+  const uint32_t next = (s_head + 1U) & (PROBE_RING_SIZE - 1U);
+  if (next == s_tail)
+  {
+    s_res.ring_lost++;
+  }
+  else
+  {
+    s_ring[s_head] = s_rx_byte;
+    s_head = next;
+  }
+  if (s_running)
+  {
+    (void)HAL_UART_Receive_IT(&hlpuart1, &s_rx_byte, 1U);
+  }
+}
+
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+  if (huart->Instance != LPUART1)
+  {
+    return;
+  }
+  s_res.rx_errors++;
+  /* Неблокирующая ошибка приём не прерывает; если прервала - запустить снова. */
+  if (s_running && (hlpuart1.RxState == HAL_UART_STATE_READY))
+  {
+    (void)HAL_UART_Receive_IT(&hlpuart1, &s_rx_byte, 1U);
+  }
+}
+
+void purrgo_gnss_probe_start(uint32_t t0_ms)
+{
+  memset(&s_res, 0, sizeof s_res);
+  s_res.t_byte_ms = PURRGO_PROBE_NEVER;
+  s_res.t_nmea_ms = PURRGO_PROBE_NEVER;
+  s_res.t_date_ms = PURRGO_PROBE_NEVER;
+  s_res.t_fix_ms = PURRGO_PROBE_NEVER;
+  s_t0_ms = t0_ms;
+  s_head = 0U;
+  s_tail = 0U;
+  s_line_len = 0U;
+  s_in_line = false;
+
+  MX_LPUART1_UART_Init();
+  tx_line_hiz();
+  s_running = true;
+  (void)HAL_UART_Receive_IT(&hlpuart1, &s_rx_byte, 1U);
+}
+
+void purrgo_gnss_probe_stop(void)
+{
+  s_running = false;
+  (void)HAL_UART_Abort(&hlpuart1);
+  (void)HAL_UART_DeInit(&hlpuart1);   /* MspDeInit: тактирование отключено, PA2 и PA3 в analog */
+}
+
+/* ------------------------------ разбор NMEA ------------------------------ */
+
+static uint8_t hex_val(char c)
+{
+  if ((c >= '0') && (c <= '9'))
+  {
+    return (uint8_t)(c - '0');
+  }
+  if ((c >= 'A') && (c <= 'F'))
+  {
+    return (uint8_t)(c - 'A' + 10);
+  }
+  if ((c >= 'a') && (c <= 'f'))
+  {
+    return (uint8_t)(c - 'a' + 10);
+  }
+  return 0xFFU;
+}
+
+/* Разделить строку по запятым на месте; возвращает число полей. */
+static uint32_t split_fields(char *s, char *f[], uint32_t max)
+{
+  uint32_t n = 0U;
+
+  f[n++] = s;
+  for (; *s != '\0'; s++)
+  {
+    if ((*s == ',') && (n < max))
+    {
+      *s = '\0';
+      f[n++] = s + 1;
+    }
+  }
+  return n;
+}
+
+static void mark_fix(uint32_t now_rel)
+{
+  if (s_res.t_fix_ms == PURRGO_PROBE_NEVER)
+  {
+    s_res.t_fix_ms = now_rel;
+  }
+}
+
+/* Строка без '$' и без '*сумма', контрольная сумма уже проверена. */
+static void handle_sentence(char *body, uint32_t now_rel)
+{
+  char saved[sizeof s_res.first_rmc];
+  char *f[PROBE_FIELDS_MAX];
+
+  if (strlen(body) < 5U)
+  {
+    return;
+  }
+  const bool is_rmc = (memcmp(body + 2, "RMC", 3) == 0);
+  const bool is_gga = (memcmp(body + 2, "GGA", 3) == 0);
+  if (!is_rmc && !is_gga)
+  {
+    return;
+  }
+  strncpy(saved, body, sizeof saved - 1U);
+  saved[sizeof saved - 1U] = '\0';
+
+  const uint32_t n = split_fields(body, f, PROBE_FIELDS_MAX);
+
+  if (is_rmc && (n >= 10U))
+  {
+    if ((s_res.first_rmc[0] == '\0'))
+    {
+      memcpy(s_res.first_rmc, saved, sizeof saved);
+    }
+    if ((strlen(f[9]) == 6U) && (s_res.t_date_ms == PURRGO_PROBE_NEVER))
+    {
+      s_res.t_date_ms = now_rel;
+      memcpy(s_res.date, f[9], 6U);
+      s_res.date[6] = '\0';
+    }
+    if (f[2][0] == 'A')
+    {
+      mark_fix(now_rel);
+    }
+  }
+  else if (is_gga && (n >= 8U))
+  {
+    if (s_res.first_gga[0] == '\0')
+    {
+      memcpy(s_res.first_gga, saved, sizeof saved);
+    }
+    if ((f[6][0] >= '1') && (f[6][0] <= '9'))
+    {
+      mark_fix(now_rel);
+    }
+    s_res.sats = (uint8_t)strtoul(f[7], NULL, 10);
+  }
+}
+
+static void finish_line(uint32_t now_rel)
+{
+  s_line[s_line_len] = '\0';
+
+  /* Вид "GNRMC,...*hh": сумма - XOR всех символов между '$' и '*'. */
+  char *star = strchr(s_line, '*');
+  if ((star == NULL) || (strlen(star) < 3U) || (hex_val(star[1]) > 15U) || (hex_val(star[2]) > 15U))
+  {
+    s_res.bad_sum++;
+    return;
+  }
+  uint8_t sum = 0U;
+  for (const char *p = s_line; p < star; p++)
+  {
+    sum ^= (uint8_t)*p;
+  }
+  if (sum != (uint8_t)((hex_val(star[1]) << 4) | hex_val(star[2])))
+  {
+    s_res.bad_sum++;
+    return;
+  }
+  *star = '\0';
+
+  s_res.sentences++;
+  if (s_res.t_nmea_ms == PURRGO_PROBE_NEVER)
+  {
+    s_res.t_nmea_ms = now_rel;
+  }
+  handle_sentence(s_line, now_rel);
+}
+
+void purrgo_gnss_probe_poll(void)
+{
+  while (s_tail != s_head)
+  {
+    const char c = (char)s_ring[s_tail];
+    s_tail = (s_tail + 1U) & (PROBE_RING_SIZE - 1U);
+
+    if (c == '$')
+    {
+      s_line_len = 0U;
+      s_in_line = true;
+    }
+    else if (s_in_line)
+    {
+      if ((c == '\r') || (c == '\n'))
+      {
+        if (s_line_len > 0U)
+        {
+          finish_line(HAL_GetTick() - s_t0_ms);
+        }
+        s_in_line = false;
+      }
+      else if (s_line_len < (PROBE_LINE_MAX - 1U))
+      {
+        s_line[s_line_len++] = c;
+      }
+      else
+      {
+        s_in_line = false;   /* слишком длинная: мусор */
+        s_res.bad_sum++;
+      }
+    }
+  }
+}
+
+const purrgo_gnss_probe_t *purrgo_gnss_probe_result(void)
+{
+  return &s_res;
+}
+
+bool purrgo_gnss_probe_has_fix(void)
+{
+  return s_res.t_fix_ms != PURRGO_PROBE_NEVER;
+}

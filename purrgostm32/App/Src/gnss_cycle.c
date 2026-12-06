@@ -1,5 +1,6 @@
 /*
- * Шаг 4.3: циклическое включение GNSS ключом. См. gnss_cycle.h.
+ * Шаги 4.3-4.4: циклическое включение GNSS ключом и (по флагу) приём NMEA с определением типа старта.
+ * См. gnss_cycle.h.
  */
 #include "gnss_cycle.h"
 
@@ -9,18 +10,104 @@
 #include "log.h"
 #include "main.h"
 
+#include <string.h>
+
+#if PURRGO_STAGE4_GNSS_RX
+#include "gnss_probe.h"
+#endif
+
 /* Цикл идёт (false до init и после единственного окна). */
 static bool s_active;
 /* Срок следующего события, HAL_GetTick(). */
 static uint32_t s_next_ms;
 /* Номер окна. */
 static uint32_t s_window;
+/* Момент последнего выключения (0 - окон ещё не было). */
+static uint32_t s_off_at_ms;
+#if PURRGO_STAGE4_GNSS_RX
+/* Момент EN = High в текущем окне. */
+static uint32_t s_t0_ms;
+#endif
 
 static void log_pins(const char *what)
 {
   purrgo_log("GNSS #%lu: %s (GNSS_PWR=%d GNSS_EN=%d)", (unsigned long)s_window, what,
              (int)HAL_GPIO_ReadPin(GNSS_PWR_GPIO_Port, GNSS_PWR_Pin),
              (int)HAL_GPIO_ReadPin(GNSS_EN_GPIO_Port, GNSS_EN_Pin));
+}
+
+#if PURRGO_STAGE4_GNSS_RX
+/* Время события в логе: мс от EN = High, -1 - не наступило. */
+static long rel_ms(uint32_t t)
+{
+  return (t == PURRGO_PROBE_NEVER) ? -1L : (long)t;
+}
+
+/* Итог окна: тип старта и сырые данные для проверки глазами. */
+static void report_window(const char *reason)
+{
+  const purrgo_gnss_probe_t *r = purrgo_gnss_probe_result();
+  const char *start = "NOFIX";
+
+  if (r->t_fix_ms != PURRGO_PROBE_NEVER)
+  {
+    start = (r->t_fix_ms <= (uint32_t)PURRGO_STAGE4_HOT_MS) ? "HOT" : "COLD";
+  }
+  const char *rtc = (r->date[0] == '\0') ? "?" : ((strcmp(r->date, "070321") == 0) ? "RESET" : "kept");
+
+  purrgo_log("GNSS #%lu: %s (%s) fix=%ld ms sats=%u rtc=%s date=%s", (unsigned long)s_window, start, reason,
+             rel_ms(r->t_fix_ms), (unsigned)r->sats, rtc, (r->date[0] != '\0') ? r->date : "-");
+  purrgo_log("GNSS #%lu: first byte=%ld nmea=%ld date=%ld ms, CCIPR3=0x%08lX", (unsigned long)s_window,
+             rel_ms(r->t_byte_ms), rel_ms(r->t_nmea_ms), rel_ms(r->t_date_ms), (unsigned long)RCC->CCIPR3);
+  purrgo_log("GNSS #%lu: bytes=%lu ok=%lu bad=%lu rxerr=%lu lost=%lu", (unsigned long)s_window, (unsigned long)r->bytes,
+             (unsigned long)r->sentences, (unsigned long)r->bad_sum, (unsigned long)r->rx_errors,
+             (unsigned long)r->ring_lost);
+  purrgo_log("RMC: %s", (r->first_rmc[0] != '\0') ? r->first_rmc : "-");
+  purrgo_log("GGA: %s", (r->first_gga[0] != '\0') ? r->first_gga : "-");
+}
+#endif
+
+static void start_window(void)
+{
+  const uint32_t pause_ms = (s_off_at_ms != 0U) ? (HAL_GetTick() - s_off_at_ms) : 0U;
+
+  s_window++;
+  purrgo_gnss_power_on();
+#if PURRGO_STAGE4_GNSS_RX
+  s_t0_ms = HAL_GetTick();
+  purrgo_gnss_probe_start(s_t0_ms);
+#endif
+  if (s_off_at_ms != 0U)
+  {
+    purrgo_log("GNSS #%lu: on after %lu s off (GNSS_PWR=%d GNSS_EN=%d)", (unsigned long)s_window,
+               (unsigned long)(pause_ms / 1000U), (int)HAL_GPIO_ReadPin(GNSS_PWR_GPIO_Port, GNSS_PWR_Pin),
+               (int)HAL_GPIO_ReadPin(GNSS_EN_GPIO_Port, GNSS_EN_Pin));
+  }
+  else
+  {
+    log_pins("on, first window");
+  }
+  s_next_ms = HAL_GetTick() + (uint32_t)PURRGO_STAGE4_GNSS_ON_S * 1000U;
+}
+
+static void end_window(const char *reason)
+{
+#if PURRGO_STAGE4_GNSS_RX
+  /* Сначала приём выключается (PA2/PA3 в Analog), потом снимается питание. */
+  purrgo_gnss_probe_poll();
+  purrgo_gnss_probe_stop();
+  report_window(reason);
+#else
+  (void)reason;
+#endif
+  purrgo_gnss_power_off();
+  s_off_at_ms = HAL_GetTick();
+  log_pins("off");
+#if PURRGO_STAGE4_GNSS_OFF_S != 0
+  s_next_ms = s_off_at_ms + (uint32_t)PURRGO_STAGE4_GNSS_OFF_S * 1000U;
+#else
+  s_active = false;   /* одно окно */
+#endif
 }
 
 void purrgo_gnss_cycle_init(void)
@@ -31,28 +118,50 @@ void purrgo_gnss_cycle_init(void)
 
 void purrgo_gnss_cycle_poll(void)
 {
-  if (!s_active || ((int32_t)(HAL_GetTick() - s_next_ms) < 0))
+  if (!s_active)
+  {
+    return;
+  }
+
+#if PURRGO_STAGE4_GNSS_RX
+  if (purrgo_gnss_power_is_on())
+  {
+    purrgo_gnss_probe_poll();
+    if ((PURRGO_STAGE4_GNSS_HOLD_S != 0) && purrgo_gnss_probe_has_fix())
+    {
+      const uint32_t hold_end = s_t0_ms + purrgo_gnss_probe_result()->t_fix_ms + (uint32_t)PURRGO_STAGE4_GNSS_HOLD_S * 1000U;
+
+      if ((int32_t)(HAL_GetTick() - hold_end) >= 0)
+      {
+        end_window("fix+hold");
+        return;
+      }
+    }
+  }
+#endif
+
+  if ((int32_t)(HAL_GetTick() - s_next_ms) < 0)
   {
     return;
   }
 
   if (!purrgo_gnss_power_is_on())
   {
-    s_window++;
-    purrgo_gnss_power_on();
-    log_pins("on");
-    s_next_ms = HAL_GetTick() + (uint32_t)PURRGO_STAGE4_GNSS_ON_S * 1000U;
+    start_window();
   }
   else
   {
-    purrgo_gnss_power_off();
-    log_pins("off");
-#if PURRGO_STAGE4_GNSS_OFF_S != 0
-    s_next_ms = HAL_GetTick() + (uint32_t)PURRGO_STAGE4_GNSS_OFF_S * 1000U;
-#else
-    s_active = false;   /* одно окно */
-#endif
+    end_window("window end");
   }
+}
+
+bool purrgo_gnss_cycle_rx_active(void)
+{
+#if PURRGO_STAGE4_GNSS_RX
+  return s_active && purrgo_gnss_power_is_on();
+#else
+  return false;
+#endif
 }
 
 uint32_t purrgo_gnss_cycle_next_ms(void)
@@ -62,7 +171,15 @@ uint32_t purrgo_gnss_cycle_next_ms(void)
     return PURRGO_GNSS_CYCLE_NO_EVENT;
   }
   const int32_t rem = (int32_t)(s_next_ms - HAL_GetTick());
-  return (rem < 1) ? 1U : (uint32_t)rem;
+  uint32_t ms = (rem < 1) ? 1U : (uint32_t)rem;
+
+#if PURRGO_STAGE4_GNSS_RX
+  if (purrgo_gnss_power_is_on() && (ms > 1000U))
+  {
+    ms = 1000U;   /* в окне проверять срок «фикс + выдержка» не реже раза в секунду */
+  }
+#endif
+  return ms;
 }
 
 #endif /* PURRGO_STAGE4_GNSS_ON_S != 0 */

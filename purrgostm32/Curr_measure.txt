@@ -33,10 +33,12 @@
 			3.5e	62bc73f	-DPURRGO_DUMP_CLK=1 -DPURRGO_STAGE2_WAKE_MS=1000	SD					0.26 mA			дамп тактирования, CCIPR3=0x0400, HSI выключен
 			3.6		79dabf5			-DPURRGO_DUMP_CLK=1 -DPURRGO_STAGE2_WAKE_MS=1000	SD			0.27 mA	
 			3.6		79dabf5										SD									0.27 mA	
-			3.7 	24f99635	-DPURRGO_STAGE3_BATT_PERIOD_S=60 -DPURRGO_STAGE3_BATT_LOG=0 SD		0.27 mA
-			3.7 	24f99635	-DPURRGO_STAGE3_BATT_PERIOD_S=60 -DPURRGO_STAGE3_BATT_LOG=1	SD		0.27 mA
-			4.0 	fed0a7bf									SD									0.27 mA			отключённ PB5-EN
-			4.0 	fed0a7bf									SD, GNSS							0.27 mA			подключён PB5-EN
-			4.1		22d4f42c									SD, GNSS							0.27 mA
-			
+			3.7 	24f9963	-DPURRGO_STAGE3_BATT_PERIOD_S=60 -DPURRGO_STAGE3_BATT_LOG=0 SD		0.27 mA
+			3.7 	24f9963	-DPURRGO_STAGE3_BATT_PERIOD_S=60 -DPURRGO_STAGE3_BATT_LOG=1	SD		0.27 mA
+			4.0 	fed0a7b									SD									0.27 mA			отключённ PB5-EN
+			4.0 	fed0a7b									SD, GNSS							0.27 mA			подключён PB5-EN
+			4.1		22d4f42c									SD, GNSS						0.27 mA
+			4.3		2df45d8									SD, GNSS							24.12 mA		Ток в окне включенного GNSS (фикс сесть), без фикса 23.00 mA
+			4.3		2df45d8									SD, GNSS							0.28 mA				после окна
+
 			

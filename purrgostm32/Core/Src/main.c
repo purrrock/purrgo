@@ -316,10 +316,14 @@ int main(void)
   MX_ICACHE_Init();
   MX_USART1_UART_Init();
   MX_ADC1_Init();
+  MX_LPUART1_UART_Init();
   /* USER CODE BEGIN 2 */
   /* Шаг 3.2: USART1 включён генерируемым MX_USART1_UART_Init(), лога ещё нет: сразу выключаем (тактирование USART1
    * отключено, PA9 и PA10 снова в analog). */
   (void)HAL_UART_DeInit(&huart1);
+  /* Шаг 4.4: так же сразу выключаем LPUART1, включённый генерируемым MX_LPUART1_UART_Init() (тактирование отключено,
+   * PA2 и PA3 снова в analog). Включается только на время окна GNSS (gnss_probe.c). */
+  (void)HAL_UART_DeInit(&hlpuart1);
   /* Шаг 3.5: так же сразу выключаем АЦП, включённый генерируемым MX_ADC1_Init() (регулятор АЦП, тактирование ADC12,
    * PB1 снова в analog). */
   (void)HAL_ADC_DeInit(&hadc1);
@@ -339,7 +343,7 @@ int main(void)
   alive_led_blink(300);
 
   /* Шаг 3.3: одна строка в лог при старте (причина сброса), затем флаги сброса очищаются. */
-  purrgo_log("PurrGO 4.3: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
+  purrgo_log("PurrGO 4.4: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
   __HAL_RCC_CLEAR_RESET_FLAGS();
   /* Шаг 4.1: контроль выключенного состояния по фактическим уровням выводов (оба должны быть 0). */
   purrgo_log("GNSS: off, GNSS_PWR=%d GNSS_EN=%d", (int)HAL_GPIO_ReadPin(GNSS_PWR_GPIO_Port, GNSS_PWR_Pin),
@@ -449,8 +453,16 @@ int main(void)
       /* false - будильник не поставлен: спать нельзя, пройти цикл ещё раз. */
       if (purrgo_timebase_wake_arm(next_wake_ms()))
       {
-        purrgo_clkdump_snapshot();
-        HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
+        if (purrgo_gnss_cycle_rx_active())
+        {
+          /* Шаг 4.4: идёт приём NMEA, в Stop 2 LPUART1 не принимает - спим в Sleep (будят байты и будильник). */
+          __WFI();
+        }
+        else
+        {
+          purrgo_clkdump_snapshot();
+          HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
+        }
       }
       purrgo_timebase_wake_disarm();
 #else

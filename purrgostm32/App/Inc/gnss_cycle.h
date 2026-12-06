@@ -29,6 +29,26 @@
 #error "PURRGO_STAGE4_GNSS_ON_S and PURRGO_STAGE4_GNSS_OFF_S must be 0..86400"
 #endif
 
+/*
+ * Шаг 4.4: -DPURRGO_STAGE4_GNSS_RX=1 - в каждом окне принимать NMEA (gnss_probe.h), определять тип старта и писать итог в
+ * лог. Окно кончается через PURRGO_STAGE4_GNSS_HOLD_S секунд после первого фикса (0 - не раньше ON_S), но не позже
+ * ON_S (ON_S в этом режиме - предельное ожидание фикса). Пока окно открыто, МК спит в Sleep, а не в Stop 2.
+ * Пример (пауза между окнами 10 минут, ждать фикс до 5 минут):
+ *   cmake --preset Release "-DCMAKE_C_FLAGS=-DPURRGO_STAGE4_GNSS_ON_S=300 -DPURRGO_STAGE4_GNSS_OFF_S=600 -DPURRGO_STAGE4_GNSS_RX=1"
+ */
+#ifndef PURRGO_STAGE4_GNSS_RX
+#define PURRGO_STAGE4_GNSS_RX 0
+#endif
+#ifndef PURRGO_STAGE4_GNSS_HOLD_S
+#define PURRGO_STAGE4_GNSS_HOLD_S 30
+#endif
+#if (PURRGO_STAGE4_GNSS_RX) && ((PURRGO_STAGE4_GNSS_ON_S) == 0)
+#error "PURRGO_STAGE4_GNSS_RX needs PURRGO_STAGE4_GNSS_ON_S != 0"
+#endif
+#if (PURRGO_STAGE4_GNSS_HOLD_S) > 3600
+#error "PURRGO_STAGE4_GNSS_HOLD_S must be 0..3600"
+#endif
+
 /* Результат purrgo_gnss_cycle_next_ms(), если ближайшего события нет. */
 #define PURRGO_GNSS_CYCLE_NO_EVENT 0xFFFFFFFFU
 
@@ -39,10 +59,13 @@ void purrgo_gnss_cycle_init(void);
 void purrgo_gnss_cycle_poll(void);
 /* Через сколько мс нужно разбудить МК (1..), или PURRGO_GNSS_CYCLE_NO_EVENT. */
 uint32_t purrgo_gnss_cycle_next_ms(void);
+/* true - окно открыто и идёт приём NMEA: в Stop 2 нельзя (LPUART1 в нём не принимает), спать только в Sleep. */
+bool purrgo_gnss_cycle_rx_active(void);
 #else
 #define purrgo_gnss_cycle_init()    ((void)0)
 #define purrgo_gnss_cycle_poll()    ((void)0)
 #define purrgo_gnss_cycle_next_ms() PURRGO_GNSS_CYCLE_NO_EVENT
+#define purrgo_gnss_cycle_rx_active() false
 #endif
 
 #endif /* PURRGO_GNSS_CYCLE_H */

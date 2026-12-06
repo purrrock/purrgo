@@ -49,6 +49,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Src/clkdump.c
     App/Src/gnss_cycle.c
     App/Src/gnss_power.c
+    App/Src/gnss_probe.c
     App/Src/log.c
     App/Src/timebase.c
 )

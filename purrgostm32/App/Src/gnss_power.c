@@ -27,16 +27,26 @@ void purrgo_gnss_power_off(void)
 {
   const bool was_on = s_on;
 
-  /* 1. EN модуля в Low (при выключенном ключе он уже Low: запись ничего не меняет). */
-  HAL_GPIO_WritePin(GNSS_EN_GPIO_Port, GNSS_EN_Pin, GPIO_PIN_RESET);
-  /* 2. Линии UART в Hi-Z до снятия VCC: ни High, ни Low в обесточенный модуль. */
-  uart_lines_hiz();
-  /* 3. Модулю время закончить работу, затем снять VCC. */
-  if (was_on)
+  if (PURRGO_GNSS_PWR_OFF_ABRUPT && was_on)
   {
-    HAL_Delay(PURRGO_GNSS_PWR_OFF_DELAY_MS);
+    /* Тест BBR: VCC снимается при EN = High, EN следом (см. gnss_power.h). */
+    HAL_GPIO_WritePin(GNSS_PWR_GPIO_Port, GNSS_PWR_Pin, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GNSS_EN_GPIO_Port, GNSS_EN_Pin, GPIO_PIN_RESET);
+    uart_lines_hiz();
   }
-  HAL_GPIO_WritePin(GNSS_PWR_GPIO_Port, GNSS_PWR_Pin, GPIO_PIN_RESET);
+  else
+  {
+    /* 1. EN модуля в Low (при выключенном ключе он уже Low: запись ничего не меняет). */
+    HAL_GPIO_WritePin(GNSS_EN_GPIO_Port, GNSS_EN_Pin, GPIO_PIN_RESET);
+    /* 2. Линии UART в Hi-Z до снятия VCC: ни High, ни Low в обесточенный модуль. */
+    uart_lines_hiz();
+    /* 3. Модулю время закончить работу, затем снять VCC. */
+    if (was_on)
+    {
+      HAL_Delay(PURRGO_GNSS_PWR_OFF_DELAY_MS);
+    }
+    HAL_GPIO_WritePin(GNSS_PWR_GPIO_Port, GNSS_PWR_Pin, GPIO_PIN_RESET);
+  }
 
   /* Момент снятия VCC. При первом вызове после старта VCC мог быть снят только что (MX_GPIO_Init), считаем от сейчас. */
   if (was_on || !s_off_known)
