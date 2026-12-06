@@ -53,6 +53,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Src/gnss_cycle.c
     App/Src/gnss_power.c
     App/Src/gnss_probe.c
+    App/Src/hat_power.c
     App/Src/log.c
     App/Src/sd_drv.c
     App/Src/sd_selftest.c

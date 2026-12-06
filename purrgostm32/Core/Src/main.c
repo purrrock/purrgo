@@ -32,6 +32,7 @@
 #include "gnss_power.h"
 #include "log.h"
 #include "sd_drv.h"
+#include "hat_power.h"
 #include "timebase.h"
 /* USER CODE END Includes */
 
@@ -334,6 +335,9 @@ int main(void)
   /* Шаг 5.1: так же сразу выключаем SPI2, включённый генерируемым MX_SPI2_Init() (тактирование SPI2 отключено, PB13..PB15
    * снова в analog). Включается только на время работы с картой (sd_drv.c). */
   (void)HAL_SPI_DeInit(&hspi2);
+  /* Шаг 6.1: так же сразу выключаем SPI1, включённый генерируемым MX_SPI1_Init(), и усыпляем линии HAT: RST, SCK, MOSI, DC,
+   * CS в Low, BUSY в analog (hat_power.c). Включается только на время работы с дисплеем (шаг 6.2). */
+  purrgo_hat_sleep_lines();
   /* Таймбаза на LPTIM1 не запустилась (LSI или LPTIM1): светодиод горит постоянно, дальше не идём. */
   if (!purrgo_timebase_ready())
   {
@@ -350,7 +354,7 @@ int main(void)
   alive_led_blink(300);
 
   /* Шаг 3.3: одна строка в лог при старте (причина сброса), затем флаги сброса очищаются. */
-  purrgo_log("PurrGO 5.2: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
+  purrgo_log("PurrGO 6.1: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
   __HAL_RCC_CLEAR_RESET_FLAGS();
   /* Шаг 4.1: контроль выключенного состояния по фактическим уровням выводов (оба должны быть 0). */
   purrgo_log("GNSS: off, GNSS_PWR=%d GNSS_EN=%d", (int)HAL_GPIO_ReadPin(GNSS_PWR_GPIO_Port, GNSS_PWR_Pin),
@@ -359,6 +363,9 @@ int main(void)
   /* Шаг 5.1: карта обесточена (SD_PWR = Low), линии SD в analog: контроль по фактическим режимам выводов (an/an/an/an). */
   purrgo_sd_init();
   purrgo_sd_log_pins();
+
+  /* Шаг 6.1: линии HAT во сне: контроль по фактическим режимам выводов (RST, SCK, MOSI, DC, CS: out/0, BUSY: an, SPI1=off). */
+  purrgo_hat_log_pins();
 
   /* Шаг 3.6: одно измерение батарей при старте (АЦП включается и полностью выключается внутри). Строка лога нужна
    * всегда, поэтому при старте PURRGO_STAGE3_BATT_LOG не действует. */

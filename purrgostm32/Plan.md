@@ -299,7 +299,7 @@ PWR_CR1=00000000 VOSR=00008000 SVMCR=40000000
 
 ### Этап 6: SPI1 + HAT (E-Ink)
 
-- [ ] **6.1** SPI1 в CubeMX, `EINK_CS` (PB7), `EINK_DC` (PB8), `EINK_RST` (PB9), `EINK_BUSY` (PB2); безопасные
+- [x] **6.1** SPI1 в CubeMX, `EINK_CS` (PB7), `EINK_DC` (PB8), `EINK_RST` (PB9), `EINK_BUSY` (PB2); безопасные
   состояния во сне (RST = Low, линии Low, BUSY Analog). Замер.
   **Правки CubeMX (до применения патча, отдельным коммитом «6.1 CubeMX»):** только SPI1, остальное не трогать.
   1. Connectivity - SPI1: Mode `Transmit Only Master` (MISO не нужен, PA6 остаётся `BUZZER_P`); Hardware NSS Signal
