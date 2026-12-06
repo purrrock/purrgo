@@ -35,4 +35,7 @@
 			3.6		79dabf5										SD									0.27 mA	
 			3.7 	24f99635	-DPURRGO_STAGE3_BATT_PERIOD_S=60 -DPURRGO_STAGE3_BATT_LOG=0 SD		0.27 mA
 			3.7 	24f99635	-DPURRGO_STAGE3_BATT_PERIOD_S=60 -DPURRGO_STAGE3_BATT_LOG=1	SD		0.27 mA
+			4.0 	fed0a7bf									SD									0.27 mA			отключённ PB5-EN
+			4.0 	fed0a7bf									SD, GNSS							0.27 mA			подключён PB5-EN
+
 			
