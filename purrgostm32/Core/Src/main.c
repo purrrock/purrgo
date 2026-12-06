@@ -27,6 +27,7 @@
 /* USER CODE BEGIN Includes */
 #include "battery.h"
 #include "clkdump.h"
+#include "gnss_cycle.h"
 #include "gnss_power.h"
 #include "log.h"
 #include "timebase.h"
@@ -86,8 +87,8 @@
 #if (PURRGO_STAGE3_BATT_PERIOD_S) > 3600
 #error "PURRGO_STAGE3_BATT_PERIOD_S must be 0..3600"
 #endif
-/* Будильник нужен, если задан STAGE2_WAKE_MS или период измерения батареи. */
-#if (PURRGO_STAGE2_WAKE_MS != 0) || (PURRGO_STAGE3_BATT_PERIOD_S != 0)
+/* Будильник нужен, если задан STAGE2_WAKE_MS, период измерения батареи или цикл включения GNSS (шаг 4.3). */
+#if (PURRGO_STAGE2_WAKE_MS != 0) || (PURRGO_STAGE3_BATT_PERIOD_S != 0) || (PURRGO_STAGE4_GNSS_ON_S != 0)
 #define PURRGO_WAKE_ENABLED 1
 #else
 #define PURRGO_WAKE_ENABLED 0
@@ -268,6 +269,15 @@ static uint32_t next_wake_ms(void)
     }
   }
 #endif
+  {
+    /* Шаг 4.3: срок следующего включения или выключения GNSS. */
+    const uint32_t gnss_ms = purrgo_gnss_cycle_next_ms();
+
+    if (gnss_ms < ms)
+    {
+      ms = gnss_ms;
+    }
+  }
   return ms;
 }
 #endif
@@ -329,7 +339,7 @@ int main(void)
   alive_led_blink(300);
 
   /* Шаг 3.3: одна строка в лог при старте (причина сброса), затем флаги сброса очищаются. */
-  purrgo_log("PurrGO 4.1: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
+  purrgo_log("PurrGO 4.3: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
   __HAL_RCC_CLEAR_RESET_FLAGS();
   /* Шаг 4.1: контроль выключенного состояния по фактическим уровням выводов (оба должны быть 0). */
   purrgo_log("GNSS: off, GNSS_PWR=%d GNSS_EN=%d", (int)HAL_GPIO_ReadPin(GNSS_PWR_GPIO_Port, GNSS_PWR_Pin),
@@ -358,6 +368,8 @@ int main(void)
 #if PURRGO_STAGE3_BATT_PERIOD_S != 0
   s_batt_due_ms = HAL_GetTick() + (PURRGO_STAGE3_BATT_PERIOD_S * 1000U);
 #endif
+  /* Шаг 4.3: цикл включения GNSS (при PURRGO_STAGE4_GNSS_ON_S = 0 пусто). */
+  purrgo_gnss_cycle_init();
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -414,6 +426,7 @@ int main(void)
     }
 #endif
 
+    purrgo_gnss_cycle_poll();   /* шаг 4.3: включение и выключение GNSS по сроку (пусто, если флаг не задан) */
 #if PURRGO_STAGE3_BATT_PERIOD_S != 0
     /* Шаг 3.7: пора ли измерять батарею (разность в знаковой арифметике переживает переполнение счётчика). */
     if ((int32_t)(HAL_GetTick() - s_batt_due_ms) >= 0)
