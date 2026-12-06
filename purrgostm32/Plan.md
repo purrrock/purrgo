@@ -300,7 +300,7 @@ PWR_CR1=00000000 VOSR=00008000 SVMCR=40000000
 
 ### Этап 5: SPI2 + SD (с MT9700-N на `SD_PWR`)
 
- - [ ] **5.1** SPI2 в CubeMX, `SD_CS` (PB12), `SD_PWR` (PA4), `Detect_SD` (PB10); инициализация и деинициализация без
+ - [x] **5.1** SPI2 в CubeMX, `SD_CS` (PB12), `SD_PWR` (PA4), `Detect_SD` (PB10); инициализация и деинициализация без
    чтения карты. Замер.
   **Правки CubeMX (делаются до применения патча, отдельным коммитом «5.1 CubeMX»):** только SPI2, остальное не трогать.
   1. Connectivity - SPI2: Mode `Full-Duplex Master`; Hardware NSS Signal `Disable`.
@@ -317,20 +317,6 @@ PWR_CR1=00000000 VOSR=00008000 SVMCR=40000000
   5. Выводы **PA4 `SD_PWR`** (Output Low), **PB10 `Detect_SD`** (Analog), **PB12 `SD_CS`** (Analog) не менять: до включения
      карты они должны оставаться такими (CS в High или подтяжка на PB10 подпитывают обесточенную карту, см.
      `docs/hardware.md`). CS переводится в выход кодом при включении карты.
-  Регенерировать, посмотреть `git diff` сгенерированного кода до замера (правило 3). Ожидаемое: новые `spi.c`/`spi.h`
-  (`hspi2`, `MX_SPI2_Init()`, `HAL_SPI_MspInit/MspDeInit` для PB13..PB15 в AF5), в `main.c` `#include "spi.h"` и вызов
-  `MX_SPI2_Init()`, в `stm32u5xx_hal_conf.h` включён `HAL_SPI_MODULE_ENABLED`, в `Drivers/` и в
-  `cmake/stm32cubemx/CMakeLists.txt` добавлены `stm32u5xx_hal_spi.c` и `stm32u5xx_hal_spi_ex.c`; в `gpio.c` PB13 и PB15
-  пропадают из группы выходов (до этого они были Output Low, теперь после сброса analog до включения SPI2). Не должно
-  появиться: `HSIState = RCC_HSI_ON`, другие источники в мультиплексорах, изменения PA4, PB10, PB12, PB0, PB5,
-  DMA/NVIC. Закоммитить «5.1 CubeMX», затем применить патч.
-  Реализация: `App/Src/sd_drv.c` + `sd_drv.h` (питание и линии карты, диск FatFs), `App/Src/sd_spi.c` + `sd_spi.h`
-  (протокол SPI-режима из старого проекта без изменений, без HAL). В `main()` сразу после `MX_SPI2_Init()`
-  `HAL_SPI_DeInit(&hspi2)` (как для USART1 и ADC1), затем `purrgo_sd_init()` (PA4 Low, отсчёт паузы перед включением) и
-  строка лога `SD pins: PA4=out/0 PB10=an PB12=an PB13=an PB14=an PB15=an SPI2=off`. Карта не включается, SPI2 не
-  работает. Сборка без флагов. Замер: ожидание 0.27 мА (с картой в слоте, как на 4.x); в логе все пять выводов `an`,
-  PA4 `out/0`. Если ток вырос: дамп `PURRGO_DUMP_CLK=1`, `CCIPR1` бит 17:16 `SPI2SEL` должен быть `00`, `APB1ENR1`
-  бит SPI2 = 0.
  - [ ] **5.2** Включение питания карты, чтение/запись небольшого файла, выключение. Замер в простое после выключения.
   Реализация: тот же `sd_drv.c` и `App/Src/sd_selftest.c` под флагом `-DPURRGO_STAGE5_SD_TEST=1` (по умолчанию 0:
   кода нет, прошивка как на 5.1). Протокол карты (`sd_spi.c`) и FatFs R0.16 (`ff.c`, `ffsystem.c`, `ffunicode.c`,
