@@ -54,8 +54,8 @@ void MX_GPIO_Init(void)
   HAL_GPIO_WritePin(GPIOA, SD_PWR_Pin|HAT_SCK_Pin|BUZZER_P_Pin|HAT_MOSI_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GPIOB, GNSS_EN_Pin|SD_SCK_Pin|SD_MOSI_Pin|GNSS_PWR_Pin
-                          |BUZZER_N_Pin|EINK_CS_Pin|EINK_DC_Pin|EINK_RST_Pin, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(GPIOB, GNSS_EN_Pin|GNSS_PWR_Pin|BUZZER_N_Pin|EINK_CS_Pin
+                          |EINK_DC_Pin|EINK_RST_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin : Alive_LED_Pin */
   GPIO_InitStruct.Pin = Alive_LED_Pin;
@@ -89,19 +89,19 @@ void MX_GPIO_Init(void)
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : GNSS_EN_Pin SD_SCK_Pin SD_MOSI_Pin GNSS_PWR_Pin
-                           BUZZER_N_Pin EINK_CS_Pin EINK_DC_Pin EINK_RST_Pin */
-  GPIO_InitStruct.Pin = GNSS_EN_Pin|SD_SCK_Pin|SD_MOSI_Pin|GNSS_PWR_Pin
-                          |BUZZER_N_Pin|EINK_CS_Pin|EINK_DC_Pin|EINK_RST_Pin;
+  /*Configure GPIO pins : GNSS_EN_Pin GNSS_PWR_Pin BUZZER_N_Pin EINK_CS_Pin
+                           EINK_DC_Pin EINK_RST_Pin */
+  GPIO_InitStruct.Pin = GNSS_EN_Pin|GNSS_PWR_Pin|BUZZER_N_Pin|EINK_CS_Pin
+                          |EINK_DC_Pin|EINK_RST_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : EINK_BUSY_Pin Detect_SD_Pin SD_CS_Pin SD_MISO_Pin
-                           PB3 PB4 */
-  GPIO_InitStruct.Pin = EINK_BUSY_Pin|Detect_SD_Pin|SD_CS_Pin|SD_MISO_Pin
-                          |GPIO_PIN_3|GPIO_PIN_4;
+  /*Configure GPIO pins : EINK_BUSY_Pin Detect_SD_Pin SD_CS_Pin PB3
+                           PB4 */
+  GPIO_InitStruct.Pin = EINK_BUSY_Pin|Detect_SD_Pin|SD_CS_Pin|GPIO_PIN_3
+                          |GPIO_PIN_4;
   GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
