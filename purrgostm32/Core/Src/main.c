@@ -27,6 +27,7 @@
 /* USER CODE BEGIN Includes */
 #include "battery.h"
 #include "clkdump.h"
+#include "gnss_power.h"
 #include "log.h"
 #include "timebase.h"
 /* USER CODE END Includes */
@@ -321,12 +322,18 @@ int main(void)
 #if PURRGO_STAGE1_ANALOG != 0
   stage1_release();
 #endif
+  /* Шаг 4.1: GNSS в выключенное состояние (PB0 Low, PA2/PA3 Analog, PB5 Low). После сброса это уже так (MX_GPIO_Init),
+   * вызов задаёт момент снятия VCC для паузы перед следующим включением и держит правило в одном месте. */
+  purrgo_gnss_power_off();
   /* Один длинный всплеск светодиода при старте (признак перезапуска). */
   alive_led_blink(300);
 
   /* Шаг 3.3: одна строка в лог при старте (причина сброса), затем флаги сброса очищаются. */
-  purrgo_log("PurrGO 3.7: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
+  purrgo_log("PurrGO 4.1: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
   __HAL_RCC_CLEAR_RESET_FLAGS();
+  /* Шаг 4.1: контроль выключенного состояния по фактическим уровням выводов (оба должны быть 0). */
+  purrgo_log("GNSS: off, GNSS_PWR=%d GNSS_EN=%d", (int)HAL_GPIO_ReadPin(GNSS_PWR_GPIO_Port, GNSS_PWR_Pin),
+             (int)HAL_GPIO_ReadPin(GNSS_EN_GPIO_Port, GNSS_EN_Pin));
 
   /* Шаг 3.6: одно измерение батарей при старте (АЦП включается и полностью выключается внутри). Строка лога нужна
    * всегда, поэтому при старте PURRGO_STAGE3_BATT_LOG не действует. */

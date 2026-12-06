@@ -47,6 +47,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     App/Src/battery.c
     App/Src/clkdump.c
+    App/Src/gnss_power.c
     App/Src/log.c
     App/Src/timebase.c
 )
