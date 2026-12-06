@@ -39,7 +39,8 @@
 			4.0 	fed0a7b									SD, GNSS							0.27 mA			подключён PB5-EN
 			4.1		22d4f42c									SD, GNSS						0.27 mA
 			4.3		2df45d8									SD, GNSS							24.12 mA		Ток в окне включенного GNSS (фикс сесть), без фикса 30.00 mA
-			4.3		2df45d8									SD, GNSS							0.28 mA				после окна
-			4.4		dac3529	-DPURRGO_STAGE4_GNSS_RX=1		SD, GNSS							24.68 mA			Ток в окне включенного GNSS без фикса 30.00 mA
-			4.4		dac3529	-DPURRGO_STAGE4_GNSS_RX=1		SD, GNSS							0.27 mA				после окна
+			4.3		2df45d8									SD, GNSS							0.28 mA			после окна
+			4.4		dac3529	-DPURRGO_STAGE4_GNSS_RX=1		SD, GNSS							24.68 mA		Ток в окне включенного GNSS без фикса 30.00 mA
+			4.4		dac3529	-DPURRGO_STAGE4_GNSS_RX=1		SD, GNSS							0.27 mA			после окна
 			5.1		2ecb00d dirty							SD, GNSS							0.27 mA	
+			5.2		8ace8b8 dirty -DPURRGO_STAGE5_SD_TEST=1 SD, GNSS							0.70 mA	
