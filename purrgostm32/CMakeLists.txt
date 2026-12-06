@@ -42,6 +42,9 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined library search paths
 )
 
+# FatFs из старого проекта (ffconf.h там же: FF_CODE_PAGE 866, LFN в UTF-8, один том)
+set(PURRGO_OLD_FATFS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../stm32/port/storage/fatfs)
+
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
@@ -51,13 +54,22 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Src/gnss_power.c
     App/Src/gnss_probe.c
     App/Src/log.c
+    App/Src/sd_drv.c
+    App/Src/sd_selftest.c
+    App/Src/sd_spi.c
     App/Src/timebase.c
+
+    # Шаг 5.2: FatFs R0.16 пока берём из старого проекта (одна копия, 24 тыс. строк). Переезд в этот проект - шаг 9.1.
+    ${PURRGO_OLD_FATFS_DIR}/ff.c
+    ${PURRGO_OLD_FATFS_DIR}/ffsystem.c
+    ${PURRGO_OLD_FATFS_DIR}/ffunicode.c
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     App/Inc
+    ${PURRGO_OLD_FATFS_DIR}
 )
 
 # Add project symbols (macros)

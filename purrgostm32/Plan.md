@@ -9,8 +9,8 @@
 
 **Статус (06.12.2026):** этап 3 выполнен, ток простоя с USART1 и ADC1 в проекте **0.26-0.27 мА** (пол платы). Причина
 скачка +0.16 мА найдена и устранена в CubeMX: мультиплексор тактирования ADC/DAC выбирал HSI16 (шаги 3.5a-3.5e, эталонный
-дамп тактирования перед Stop 2 - в «Эталонный дамп»). Этап 4: шаг 4.0 (PB5/PB0 в CubeMX) выполнен, 0.27 мА с подключённым
-PB5-EN. Следующий шаг: 4.1 (код управления ключом питания GNSS, патч готов, нужен замер), затем 4.2 (замер с GNSS за ключом).
+дамп тактирования перед Stop 2 - в «Эталонный дамп»). Этап 4 (ключ питания GNSS, приём NMEA, BBR) выполнен, ток после окна
+GNSS 0.27-0.28 мА. Этап 5: патч для 5.1 и 5.2 готов (сначала CubeMX, см. шаг 5.1), нужны замеры.
 
 ## 1. Правила работы
 
@@ -300,9 +300,54 @@ PWR_CR1=00000000 VOSR=00008000 SVMCR=40000000
 
 ### Этап 5: SPI2 + SD (с MT9700-N на `SD_PWR`)
 
-- [x] **5.1** SPI2 в CubeMX, `SD_CS` (PB12), `SD_PWR` (PA4), `Detect_SD` (PB10); инициализация и деинициализация без
-  чтения карты. Замер.
-- [ ] **5.2** Включение питания карты, чтение/запись небольшого файла, выключение. Замер в простое после выключения.
+ - [ ] **5.1** SPI2 в CubeMX, `SD_CS` (PB12), `SD_PWR` (PA4), `Detect_SD` (PB10); инициализация и деинициализация без
+   чтения карты. Замер.
+  **Правки CubeMX (делаются до применения патча, отдельным коммитом «5.1 CubeMX»):** только SPI2, остальное не трогать.
+  1. Connectivity - SPI2: Mode `Full-Duplex Master`; Hardware NSS Signal `Disable`.
+  2. Parameter Settings: Frame Format Motorola, Data Size 8 Bits, First Bit MSB First, **Prescaler 16** (Baud Rate
+     250 кбит/с при PCLK1 = 4 МГц; для инициализации карты нужно не больше 400 кГц; рабочие 2 МГц код ставит сам),
+     CPOL Low, CPHA 1 Edge, CRC Calculation Disable, NSS Signal Type `Software`. Advanced: всё по умолчанию (NSSP, TI
+     Mode выключены, Fifo Threshold 1 Data, Master Keep IO State можно оставить по умолчанию: после `HAL_SPI_DeInit()`
+     выводы всё равно в analog). DMA и NVIC для SPI2 не включать (обмен опросом).
+  3. GPIO Settings SPI2: PB13 `SPI2_SCK`, PB14 `SPI2_MISO`, PB15 `SPI2_MOSI`; No pull-up/pull-down; скорость Very High
+     для SCK и MOSI (на токе простоя не сказывается, а на 20 МГц понадобится; позже не придётся регенерировать).
+  4. **Правило 7.** Clock Configuration: источник SPI2 (мультиплексор «SPI2», если он показан) = `PCLK1` (4 МГц), не
+     `HSI16` и не `SYSCLK`. Если в `HAL_SPI_MspInit()` появится блок `PeriphClkInit` для `RCC_PERIPHCLK_SPI2`, то только
+     с `RCC_SPI2CLKSOURCE_PCLK1`.
+  5. Выводы **PA4 `SD_PWR`** (Output Low), **PB10 `Detect_SD`** (Analog), **PB12 `SD_CS`** (Analog) не менять: до включения
+     карты они должны оставаться такими (CS в High или подтяжка на PB10 подпитывают обесточенную карту, см.
+     `docs/hardware.md`). CS переводится в выход кодом при включении карты.
+  Регенерировать, посмотреть `git diff` сгенерированного кода до замера (правило 3). Ожидаемое: новые `spi.c`/`spi.h`
+  (`hspi2`, `MX_SPI2_Init()`, `HAL_SPI_MspInit/MspDeInit` для PB13..PB15 в AF5), в `main.c` `#include "spi.h"` и вызов
+  `MX_SPI2_Init()`, в `stm32u5xx_hal_conf.h` включён `HAL_SPI_MODULE_ENABLED`, в `Drivers/` и в
+  `cmake/stm32cubemx/CMakeLists.txt` добавлены `stm32u5xx_hal_spi.c` и `stm32u5xx_hal_spi_ex.c`; в `gpio.c` PB13 и PB15
+  пропадают из группы выходов (до этого они были Output Low, теперь после сброса analog до включения SPI2). Не должно
+  появиться: `HSIState = RCC_HSI_ON`, другие источники в мультиплексорах, изменения PA4, PB10, PB12, PB0, PB5,
+  DMA/NVIC. Закоммитить «5.1 CubeMX», затем применить патч.
+  Реализация: `App/Src/sd_drv.c` + `sd_drv.h` (питание и линии карты, диск FatFs), `App/Src/sd_spi.c` + `sd_spi.h`
+  (протокол SPI-режима из старого проекта без изменений, без HAL). В `main()` сразу после `MX_SPI2_Init()`
+  `HAL_SPI_DeInit(&hspi2)` (как для USART1 и ADC1), затем `purrgo_sd_init()` (PA4 Low, отсчёт паузы перед включением) и
+  строка лога `SD pins: PA4=out/0 PB10=an PB12=an PB13=an PB14=an PB15=an SPI2=off`. Карта не включается, SPI2 не
+  работает. Сборка без флагов. Замер: ожидание 0.27 мА (с картой в слоте, как на 4.x); в логе все пять выводов `an`,
+  PA4 `out/0`. Если ток вырос: дамп `PURRGO_DUMP_CLK=1`, `CCIPR1` бит 17:16 `SPI2SEL` должен быть `00`, `APB1ENR1`
+  бит SPI2 = 0.
+ - [ ] **5.2** Включение питания карты, чтение/запись небольшого файла, выключение. Замер в простое после выключения.
+  Реализация: тот же `sd_drv.c` и `App/Src/sd_selftest.c` под флагом `-DPURRGO_STAGE5_SD_TEST=1` (по умолчанию 0:
+  кода нет, прошивка как на 5.1). Протокол карты (`sd_spi.c`) и FatFs R0.16 (`ff.c`, `ffsystem.c`, `ffunicode.c`,
+  `ffconf.h` из `stm32/port/storage/fatfs`, подключены из старого проекта по пути, переезд - шаг 9.1) такие же, как в
+  старом проекте. Порядок в `purrgo_sd_power_on()`: пауза не меньше 250 мс с момента снятия питания (при старте - с
+  момента `purrgo_sd_init()`), `SD_PWR` High, пауза 10 мс, CS = High (выход), SPI2 на 250 кГц, `sd_spi_init()` (74 такта,
+  CMD0, CMD8, ACMD41, CMD58, CMD16), затем 2 МГц. `purrgo_sd_power_off()`: `sd_spi_sync()`, `HAL_SPI_DeInit()` (PB13..PB15
+  в analog), CS в analog, затем `SD_PWR` Low. Парковка SCK и MOSI в Low вместо analog - шаг 5.4, `UCPD dead battery` -
+  шаг 5.3. Тест один раз при старте: включить карту, смонтировать, прочитать `0:/PG_STEP52.TXT` (файл прошлого запуска),
+  записать его заново со счётчиком `run=N+1`, прочитать и сверить, размонтировать, выключить карту, строка с режимами
+  выводов. Сборка: `cmake --preset Release -DCMAKE_C_FLAGS=-DPURRGO_STAGE5_SD_TEST=1`. В логе ожидается:
+  `SD test: card ready in N ms, Detect_SD=..`, `previous file: "PurrGO step 5.2 run=K"` (на первом запуске
+  `no previous file`), `write+readback OK, run=K+1 (...)`, `card off`, `SD pins: ... an ... SPI2=off`. Замеры (SWD и
+  USB-UART отсоединены, не раньше чем через 30 с после запуска): ток после выключения карты, ожидание 0.27 мА; записать
+  в журнал вместе с `run=` из лога (читается отдельным запуском с адаптером). Заодно проверить мультиметром, что на `VO`
+  ключа после выключения 0 В (иначе карту подпитывает один из выводов, ср. `docs/hardware.md`). Если ток после выключения
+  вырос, первым делом смотреть, не остался ли какой-то из PB10, PB12..PB15 не в analog (строка `SD pins`).
 - [ ] **5.3** Проверка подавления dead-battery пулдаунов UCPD на PA15/PB15 (`HAL_PWREx_DisableUCPDDeadBattery()`):
   PB15 это MOSI SD. Гипотеза, нужно сверить с RM0456. Замер до и после.
 - [ ] **5.4** Парковка линий SD в выключенном состоянии (SCK и MOSI в Low, MISO и CS в Analog), как в старом

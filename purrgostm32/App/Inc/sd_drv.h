@@ -1,0 +1,68 @@
+/*
+ * microSD по SPI2 с питанием через ключ MT9700-N (SD_PWR, PA4). Этап 5 плана (Plan.md).
+ *
+ * Питание и линии (правила перенесены из старого проекта, docs/hardware.md, «Питание карты»):
+ *   - в выключенном состоянии ключ выключен (PA4 Low), а все четыре линии (PB12 CS, PB13 SCK, PB14 MISO, PB15 MOSI) и
+ *     Detect_SD (PB10) в Analog (Hi-Z): ни одна линия не подаёт High в обесточенную карту (иначе она запитывается через
+ *     защитные диоды и подтяжки модуля, а PB10 с подтяжкой давал ~1,9 В на выходе ключа);
+ *   - включение: пауза PURRGO_SD_POWER_OFF_MIN_MS с момента снятия питания, ключ, пауза PURRGO_SD_POWER_RAMP_MS, CS = High,
+ *     SPI2 на 250 кГц (<= 400 кГц, MSIS 4 МГц / 16), sd_spi_init() (74 такта, CMD0, CMD8, ACMD41, CMD58, CMD16), затем 2 МГц;
+ *   - выключение: sd_spi_sync() (дождаться конца записи внутри карты), SPI2 DeInit (PB13..PB15 в Analog), CS в Analog,
+ *     только потом ключ (PA4 Low).
+ * Парковка SCK и MOSI в Low вместо Analog - шаг 5.4, подавление dead-battery подтяжек UCPD на PB15 - шаг 5.3.
+ *
+ * Блокирующие функции (HAL_Delay), вызывать из основного цикла. Нужна таймбаза (HAL_GetTick(), timebase.h). Диск FatFs
+ * (disk_*) один, pdrv = 0, привязан к этому модулю. SPI2 тактируется только от PCLK1 (правило 7, Plan.md).
+ */
+#ifndef PURRGO_SD_DRV_H
+#define PURRGO_SD_DRV_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/* Пауза без питания перед повторным включением, мс: карта должна разрядиться ниже 0,5 В (SD Physical Layer Spec). */
+#ifndef PURRGO_SD_POWER_OFF_MIN_MS
+#define PURRGO_SD_POWER_OFF_MIN_MS 250U
+#endif
+
+/* Пауза после включения ключа до первого такта, мс: нарастание напряжения (<= 35 мс по спецификации) и запуск карты. */
+#ifndef PURRGO_SD_POWER_RAMP_MS
+#define PURRGO_SD_POWER_RAMP_MS 10U
+#endif
+
+/*
+ * Шаг 5.2: 1 - один раз при старте включить карту, смонтировать FatFs, прочитать и перезаписать файл 0:/PG_STEP52.TXT,
+ * выключить карту (sd_selftest.c). По умолчанию 0: кода нет, прошивка как на 5.1.
+ * Сборка: cmake --preset Release -DCMAKE_C_FLAGS=-DPURRGO_STAGE5_SD_TEST=1
+ */
+#ifndef PURRGO_STAGE5_SD_TEST
+#define PURRGO_STAGE5_SD_TEST 0
+#endif
+
+/* Принять, что карта сейчас обесточена (состояние после сброса), и запомнить этот момент для паузы перед включением. */
+void purrgo_sd_init(void);
+
+/*
+ * Включить карту и инициализировать её в SPI-режиме. true - карта готова к обмену (диск FatFs доступен).
+ * false - карта не ответила: питание уже снято. Повторный вызов при включённой карте ничего не делает (true).
+ */
+bool purrgo_sd_power_on(void);
+
+/* Выключить карту (порядок в шапке). Безопасно вызывать в любом состоянии. Файлы FatFs к этому моменту закрыть и ФС размонтировать. */
+void purrgo_sd_power_off(void);
+
+/* true - карта включена и инициализирована. */
+bool purrgo_sd_is_on(void);
+
+/* Уровень Detect_SD (PB10): 1/0, -1 - карта выключена (вывод в Analog, читать нечего). Вход с подтяжкой включается на 1 мс. */
+int purrgo_sd_detect_level(void);
+
+/* Одна строка в лог: режимы и уровни PA4, PB10, PB12..PB15 по регистрам (контроль безопасных состояний, правило 6). */
+void purrgo_sd_log_pins(void);
+
+#if PURRGO_STAGE5_SD_TEST
+/* Шаг 5.2: цикл включение - монтирование - чтение/запись файла - выключение, результат и времена в лог. */
+void purrgo_sd_selftest(void);
+#endif
+
+#endif /* PURRGO_SD_DRV_H */

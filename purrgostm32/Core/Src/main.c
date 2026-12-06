@@ -31,6 +31,7 @@
 #include "gnss_cycle.h"
 #include "gnss_power.h"
 #include "log.h"
+#include "sd_drv.h"
 #include "timebase.h"
 /* USER CODE END Includes */
 
@@ -329,6 +330,9 @@ int main(void)
   /* Шаг 3.5: так же сразу выключаем АЦП, включённый генерируемым MX_ADC1_Init() (регулятор АЦП, тактирование ADC12,
    * PB1 снова в analog). */
   (void)HAL_ADC_DeInit(&hadc1);
+  /* Шаг 5.1: так же сразу выключаем SPI2, включённый генерируемым MX_SPI2_Init() (тактирование SPI2 отключено, PB13..PB15
+   * снова в analog). Включается только на время работы с картой (sd_drv.c). */
+  (void)HAL_SPI_DeInit(&hspi2);
   /* Таймбаза на LPTIM1 не запустилась (LSI или LPTIM1): светодиод горит постоянно, дальше не идём. */
   if (!purrgo_timebase_ready())
   {
@@ -345,11 +349,15 @@ int main(void)
   alive_led_blink(300);
 
   /* Шаг 3.3: одна строка в лог при старте (причина сброса), затем флаги сброса очищаются. */
-  purrgo_log("PurrGO 4.4: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
+  purrgo_log("PurrGO 5.2: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
   __HAL_RCC_CLEAR_RESET_FLAGS();
   /* Шаг 4.1: контроль выключенного состояния по фактическим уровням выводов (оба должны быть 0). */
   purrgo_log("GNSS: off, GNSS_PWR=%d GNSS_EN=%d", (int)HAL_GPIO_ReadPin(GNSS_PWR_GPIO_Port, GNSS_PWR_Pin),
              (int)HAL_GPIO_ReadPin(GNSS_EN_GPIO_Port, GNSS_EN_Pin));
+
+  /* Шаг 5.1: карта обесточена (SD_PWR = Low), линии SD в analog: контроль по фактическим режимам выводов (an/an/an/an). */
+  purrgo_sd_init();
+  purrgo_sd_log_pins();
 
   /* Шаг 3.6: одно измерение батарей при старте (АЦП включается и полностью выключается внутри). Строка лога нужна
    * всегда, поэтому при старте PURRGO_STAGE3_BATT_LOG не действует. */
@@ -376,6 +384,10 @@ int main(void)
 #endif
   /* Шаг 4.3: цикл включения GNSS (при PURRGO_STAGE4_GNSS_ON_S = 0 пусто). */
   purrgo_gnss_cycle_init();
+#if PURRGO_STAGE5_SD_TEST
+  /* Шаг 5.2: один цикл включение карты - чтение/запись файла - выключение (см. sd_drv.h). */
+  purrgo_sd_selftest();
+#endif
   /* USER CODE END 2 */
 
   /* Infinite loop */
