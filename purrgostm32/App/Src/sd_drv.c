@@ -11,6 +11,7 @@
 #include "spi.h"
 
 #include <stddef.h>
+#include <string.h>
 
 /* Инициализация карты: не быстрее 400 кГц, PCLK1 = MSIS 4 МГц / 16 = 250 кГц. */
 #define SD_SPI_PRESCALER_INIT SPI_BAUDRATEPRESCALER_16
@@ -28,8 +29,8 @@ static bool s_on;           /* питание подано и sd_spi_init() пр
 static bool s_off_known;    /* s_off_at_ms заполнен */
 static uint32_t s_off_at_ms;
 
-static uint8_t s_ff[SD_XFER_CHUNK];
-static uint8_t s_sink[SD_XFER_CHUNK];
+static uint8_t s_ff[SD_XFER_CHUNK] __attribute__((unused));     /* только для HAL-обмена */
+static uint8_t s_sink[SD_XFER_CHUNK] __attribute__((unused));
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* Выводы                                                                                                             */
@@ -45,17 +46,28 @@ static void pin_analog(GPIO_TypeDef *port, uint16_t pin)
   HAL_GPIO_Init(port, &g);
 }
 
-/* CS: выход Push-Pull, сначала уровень High, потом режим (без короткого Low на CS). */
-static void cs_output_high(void)
+/* Выход Push-Pull: сначала уровень, потом режим (без короткого выброса на линии). */
+static void pin_output(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState level)
 {
   GPIO_InitTypeDef g = {0};
 
-  HAL_GPIO_WritePin(SD_CS_GPIO_Port, SD_CS_Pin, GPIO_PIN_SET);
-  g.Pin = SD_CS_Pin;
+  HAL_GPIO_WritePin(port, pin, level);
+  g.Pin = pin;
   g.Mode = GPIO_MODE_OUTPUT_PP;
   g.Pull = GPIO_NOPULL;
   g.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
-  HAL_GPIO_Init(SD_CS_GPIO_Port, &g);
+  HAL_GPIO_Init(port, &g);
+}
+
+/* Detect_SD: вход с подтяжкой к питанию МК (как в старом sd_card.c, gpio_detect_input()). */
+static void pin_detect_input(void)
+{
+  GPIO_InitTypeDef g = {0};
+
+  g.Pin = Detect_SD_Pin;
+  g.Mode = GPIO_MODE_INPUT;
+  g.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(Detect_SD_GPIO_Port, &g);
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */
@@ -94,10 +106,9 @@ static void port_cs(bool select, void *ctx)
   HAL_GPIO_WritePin(SD_CS_GPIO_Port, SD_CS_Pin, select ? GPIO_PIN_RESET : GPIO_PIN_SET);
 }
 
-static bool port_xfer(const uint8_t *tx, uint8_t *rx, size_t len, void *ctx)
+/* Обмен через HAL (эталон для сверки и запасной вариант при PURRGO_SD_SPI_FAST_XFER = 0). */
+__attribute__((unused)) static bool xfer_hal(const uint8_t *tx, uint8_t *rx, size_t len)
 {
-  (void)ctx;
-
   if ((tx != NULL) && (rx != NULL))
   {
     return (len <= 0xFFFFU) && (HAL_SPI_TransmitReceive(&hspi2, tx, rx, (uint16_t)len, SD_SPI_TIMEOUT_MS) == HAL_OK);
@@ -121,6 +132,137 @@ static bool port_xfer(const uint8_t *tx, uint8_t *rx, size_t len, void *ctx)
     len -= n;
   }
   return true;
+}
+
+#if PURRGO_SD_SPI_FAST_XFER
+/*
+ * Обмен напрямую через регистры SPI2 (SPI v2 в STM32U5), перенесён из старого проекта (stm32/port/storage/sd_card.c,
+ * xfer_fast) без изменений алгоритма. Одна транзакция = TSIZE + SPE + CSTART, конец - флаг EOT. Блок len >= 16 и
+ * кратный 4 идёт 32-битными обращениями (порог FIFO 4 кадра), остальное побайтно. В полёте не больше 12 байт
+ * (FIFO 16 байт), поэтому переполнения RX нет. HAL-состояние hspi2 не трогается (остаётся READY).
+ */
+static bool xfer_fast(const uint8_t *tx, uint8_t *rx, size_t len)
+{
+  SPI_TypeDef *const spi = hspi2.Instance;
+  const bool wide = (len >= 16U) && ((len & 3U) == 0U);
+  const size_t total = wide ? (len >> 2) : len;
+  const size_t max_inflight = wide ? 3U : 8U;
+  size_t sent = 0U;
+  size_t got = 0U;
+  bool ok = true;
+  const uint32_t t0 = HAL_GetTick();
+
+  /* Порог FIFO и размер транзакции меняются только при выключенном SPI. */
+  MODIFY_REG(spi->CFG1, SPI_CFG1_FTHLV, wide ? SPI_FIFO_THRESHOLD_04DATA : SPI_FIFO_THRESHOLD_01DATA);
+  MODIFY_REG(spi->CR2, SPI_CR2_TSIZE, (uint32_t)len);
+  SET_BIT(spi->CR1, SPI_CR1_SPE);
+  SET_BIT(spi->CR1, SPI_CR1_CSTART);
+
+  while (got < total)
+  {
+    const uint32_t sr = spi->SR;
+    bool progress = false;
+
+    if ((sent < total) && ((sent - got) < max_inflight) && ((sr & SPI_SR_TXP) != 0U))
+    {
+      if (wide)
+      {
+        uint32_t w = 0xFFFFFFFFUL;
+
+        if (tx != NULL)
+        {
+          memcpy(&w, tx + (sent << 2), sizeof w);
+        }
+        *(__IO uint32_t *)&spi->TXDR = w;
+      }
+      else
+      {
+        *(__IO uint8_t *)&spi->TXDR = (tx != NULL) ? tx[sent] : 0xFFU;
+      }
+      sent++;
+      progress = true;
+    }
+
+    if ((sr & SPI_SR_RXP) != 0U)
+    {
+      if (wide)
+      {
+        const uint32_t w = *(__IO uint32_t *)&spi->RXDR;
+
+        if (rx != NULL)
+        {
+          memcpy(rx + (got << 2), &w, sizeof w);
+        }
+      }
+      else
+      {
+        const uint8_t b = *(__IO uint8_t *)&spi->RXDR;
+
+        if (rx != NULL)
+        {
+          rx[got] = b;
+        }
+      }
+      got++;
+      progress = true;
+    }
+
+    if (!progress && ((HAL_GetTick() - t0) >= SD_SPI_TIMEOUT_MS))
+    {
+      ok = false;
+      break;
+    }
+  }
+
+  if (ok)
+  {
+    while ((spi->SR & SPI_SR_EOT) == 0U)
+    {
+      if ((HAL_GetTick() - t0) >= SD_SPI_TIMEOUT_MS)
+      {
+        ok = false;
+        break;
+      }
+    }
+  }
+
+  if ((spi->SR & (SPI_SR_OVR | SPI_SR_UDR)) != 0U)
+  {
+    ok = false;
+  }
+
+  spi->IFCR = SPI_IFCR_EOTC | SPI_IFCR_TXTFC | SPI_IFCR_OVRC | SPI_IFCR_UDRC | SPI_IFCR_MODFC | SPI_IFCR_SUSPC;
+  CLEAR_BIT(spi->CR1, SPI_CR1_SPE);
+  return ok;
+}
+#endif /* PURRGO_SD_SPI_FAST_XFER */
+
+static bool port_xfer(const uint8_t *tx, uint8_t *rx, size_t len, void *ctx)
+{
+  (void)ctx;
+
+#if PURRGO_SD_SPI_FAST_XFER
+  bool ok = true;
+
+  while (ok && (len > 0U))
+  {
+    const size_t n = (len > SD_SPI_BLOCK_SIZE) ? (size_t)SD_SPI_BLOCK_SIZE : len;
+
+    ok = xfer_fast(tx, rx, n);
+    if (tx != NULL)
+    {
+      tx += n;
+    }
+    if (rx != NULL)
+    {
+      rx += n;
+    }
+    len -= n;
+  }
+  return ok;
+#else
+  return xfer_hal(tx, rx, len);
+#endif
 }
 
 static uint32_t port_tick(void *ctx)
@@ -180,13 +322,22 @@ bool purrgo_sd_power_on(void)
   HAL_GPIO_WritePin(SD_PWR_GPIO_Port, SD_PWR_Pin, GPIO_PIN_SET);
   HAL_Delay(PURRGO_SD_POWER_RAMP_MS);
 
-  cs_output_high();
-  spi_set_prescaler(SD_SPI_PRESCALER_INIT);   /* Init, если SPI2 выключен: выводы PB13..PB15 в AF */
+  /* Как в старом sd_power.c (SD_PINS_IDLE): до включения SPI линии - обычные выходы в состоянии покоя: CS = High,
+   * MOSI = High, SCK = Low, MISO в Analog, Detect_SD - вход с подтяжкой. Затем HAL_SPI_Init() переводит PB13..PB15 в AF. */
+  spi_close();
+  pin_output(SD_CS_GPIO_Port, SD_CS_Pin, GPIO_PIN_SET);
+  pin_output(SD_MOSI_GPIO_Port, SD_MOSI_Pin, GPIO_PIN_SET);
+  pin_output(SD_SCK_GPIO_Port, SD_SCK_Pin, GPIO_PIN_RESET);
+  pin_analog(SD_MISO_GPIO_Port, SD_MISO_Pin);
+  pin_detect_input();
+  spi_set_prescaler(SD_SPI_PRESCALER_INIT);
 
   const sd_spi_res_t r = sd_spi_init(&s_card, &s_port);
   if (r != SD_SPI_OK)
   {
-    purrgo_log("SD: init failed (%d)", (int)r);
+    purrgo_log("SD: init failed (%d), Detect_SD=%d MISO=%d SPI2 CR1=%08lX CFG1=%08lX CFG2=%08lX SR=%08lX", (int)r,
+               (int)HAL_GPIO_ReadPin(Detect_SD_GPIO_Port, Detect_SD_Pin), (int)HAL_GPIO_ReadPin(SD_MISO_GPIO_Port, SD_MISO_Pin),
+               (unsigned long)SPI2->CR1, (unsigned long)SPI2->CFG1, (unsigned long)SPI2->CFG2, (unsigned long)SPI2->SR);
     s_on = true;            /* линии и ключ в рабочем состоянии: power_off() снимет их по порядку */
     purrgo_sd_power_off();
     return false;
@@ -204,6 +355,7 @@ void purrgo_sd_power_off(void)
   sd_spi_deinit(&s_card);
   spi_close();
   pin_analog(SD_CS_GPIO_Port, SD_CS_Pin);
+  pin_analog(Detect_SD_GPIO_Port, Detect_SD_Pin);   /* подтяжка PB10 подпитывала бы обесточенную карту */
   HAL_GPIO_WritePin(SD_PWR_GPIO_Port, SD_PWR_Pin, GPIO_PIN_RESET);
   s_off_at_ms = HAL_GetTick();
   s_off_known = true;
@@ -217,20 +369,12 @@ bool purrgo_sd_is_on(void)
 
 int purrgo_sd_detect_level(void)
 {
-  GPIO_InitTypeDef g = {0};
-
   if (!s_on)
   {
     return -1;
   }
-  g.Pin = Detect_SD_Pin;
-  g.Mode = GPIO_MODE_INPUT;
-  g.Pull = GPIO_PULLUP;
-  HAL_GPIO_Init(Detect_SD_GPIO_Port, &g);
-  HAL_Delay(1);
-  const int level = (HAL_GPIO_ReadPin(Detect_SD_GPIO_Port, Detect_SD_Pin) == GPIO_PIN_SET) ? 1 : 0;
-  pin_analog(Detect_SD_GPIO_Port, Detect_SD_Pin);
-  return level;
+  /* Пока карта включена, PB10 - вход с подтяжкой (purrgo_sd_power_on), в Analog он уходит в purrgo_sd_power_off. */
+  return (HAL_GPIO_ReadPin(Detect_SD_GPIO_Port, Detect_SD_Pin) == GPIO_PIN_SET) ? 1 : 0;
 }
 
 /* Режим вывода по MODER: in, out, af, an. */

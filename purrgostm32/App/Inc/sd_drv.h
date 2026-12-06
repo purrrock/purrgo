@@ -5,8 +5,9 @@
  *   - в выключенном состоянии ключ выключен (PA4 Low), а все четыре линии (PB12 CS, PB13 SCK, PB14 MISO, PB15 MOSI) и
  *     Detect_SD (PB10) в Analog (Hi-Z): ни одна линия не подаёт High в обесточенную карту (иначе она запитывается через
  *     защитные диоды и подтяжки модуля, а PB10 с подтяжкой давал ~1,9 В на выходе ключа);
- *   - включение: пауза PURRGO_SD_POWER_OFF_MIN_MS с момента снятия питания, ключ, пауза PURRGO_SD_POWER_RAMP_MS, CS = High,
- *     SPI2 на 250 кГц (<= 400 кГц, MSIS 4 МГц / 16), sd_spi_init() (74 такта, CMD0, CMD8, ACMD41, CMD58, CMD16), затем 2 МГц;
+ *   - включение: пауза PURRGO_SD_POWER_OFF_MIN_MS с момента снятия питания, ключ, пауза PURRGO_SD_POWER_RAMP_MS, линии в
+ *     состояние покоя как в старом проекте (CS = High, MOSI = High, SCK = Low выходами, MISO Analog, Detect_SD вход с
+ *     подтяжкой), SPI2 на 250 кГц (<= 400 кГц, MSIS 4 МГц / 16), sd_spi_init() (74 такта, CMD0, CMD8, ACMD41, CMD58, CMD16), затем 2 МГц;
  *   - выключение: sd_spi_sync() (дождаться конца записи внутри карты), SPI2 DeInit (PB13..PB15 в Analog), CS в Analog,
  *     только потом ключ (PA4 Low).
  * Парковка SCK и MOSI в Low вместо Analog - шаг 5.4, подавление dead-battery подтяжек UCPD на PB15 - шаг 5.3.
@@ -37,6 +38,11 @@
  */
 #ifndef PURRGO_STAGE5_SD_TEST
 #define PURRGO_STAGE5_SD_TEST 0
+#endif
+
+/* 1 - обмен напрямую через регистры SPI2 (алгоритм старого проекта, xfer_fast), 0 - через HAL_SPI_TransmitReceive. */
+#ifndef PURRGO_SD_SPI_FAST_XFER
+#define PURRGO_SD_SPI_FAST_XFER 1
 #endif
 
 /* Принять, что карта сейчас обесточена (состояние после сброса), и запомнить этот момент для паузы перед включением. */
