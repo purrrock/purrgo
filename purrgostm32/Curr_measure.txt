@@ -18,7 +18,7 @@
 2б 0.27 mA
 
 дата, 		шаг,	хэш коммита,	флаги сборки (`-D...`),		что подключено,	напряжение батарей,	ток
-04.12.2026	3.0		2c972747									SD				не измерялось		0.25 mA
+04.12.2026	3.0		2c97274									SD				не измерялось		0.25 mA
 			3.1													SD
 			3.2		6f9c789										SD									0.26 mA
 			3.3		d8edb01										SD									0.26 mA
@@ -43,4 +43,4 @@
 			4.4		dac3529	-DPURRGO_STAGE4_GNSS_RX=1		SD, GNSS							24.68 mA		Ток в окне включенного GNSS без фикса 30.00 mA
 			4.4		dac3529	-DPURRGO_STAGE4_GNSS_RX=1		SD, GNSS							0.27 mA			после окна
 			5.1		2ecb00d dirty							SD, GNSS							0.27 mA	
-			5.2		8ace8b8 dirty -DPURRGO_STAGE5_SD_TEST=1 SD, GNSS							0.70 mA	
+			5.2		c647d0d  -DPURRGO_STAGE5_SD_TEST=1 SD, GNSS									0.27 mA			после записи на SD, убран неисправный LM66200
