@@ -10,7 +10,7 @@
 **Статус (06.12.2026):** этап 3 выполнен, ток простоя с USART1 и ADC1 в проекте **0.26-0.27 мА** (пол платы). Причина
 скачка +0.16 мА найдена и устранена в CubeMX: мультиплексор тактирования ADC/DAC выбирал HSI16 (шаги 3.5a-3.5e, эталонный
 дамп тактирования перед Stop 2 - в «Эталонный дамп»). Этап 4 (ключ питания GNSS, приём NMEA, BBR) выполнен, ток после окна
-GNSS 0.27-0.28 мА. Этап 5: шаги 5.1-5.3 выполнены (0.27 мА после записи на SD; рост до 0.70 мА был из-за неисправного LM66200, временно отключён), 5.4 (парковка линий SD) готов, нужен замер.
+GNSS 0.27-0.28 мА. Этап 5: шаги 5.1-5.4 выполнены (0.27 мА после записи на SD и парковки линий; рост до 0.70 мА был из-за неисправного LM66200, временно отключён). Этап 6: CubeMX для 6.1 описан, ждём генерации.
 
 ## 1. Правила работы
 
@@ -301,6 +301,22 @@ PWR_CR1=00000000 VOSR=00008000 SVMCR=40000000
 
 - [ ] **6.1** SPI1 в CubeMX, `EINK_CS` (PB7), `EINK_DC` (PB8), `EINK_RST` (PB9), `EINK_BUSY` (PB2); безопасные
   состояния во сне (RST = Low, линии Low, BUSY Analog). Замер.
+  **Правки CubeMX (до применения патча, отдельным коммитом «6.1 CubeMX»):** только SPI1, остальное не трогать.
+  1. Connectivity - SPI1: Mode `Transmit Only Master` (MISO не нужен, PA6 остаётся `BUZZER_P`); Hardware NSS Signal
+     `Disable`.
+  2. Parameter Settings: Frame Format Motorola, Data Size 8 Bits, First Bit MSB First, **Prescaler 2** (2 Мбит/с при
+     PCLK2 = 4 МГц; панель принимает до 10 МГц, но при 4 МГц ядра быстрее не получится), CPOL Low, CPHA 1 Edge (режим 0
+     панели), CRC Calculation Disable, NSS Signal Type `Software`. Advanced: Fifo Threshold 1 Data, NSSP и TI Mode
+     выключены, **Master Keep IO State Enable** (как в старом проекте и в `docs/hardware.md`). DMA и NVIC для SPI1 не
+     включать (обмен опросом).
+  3. GPIO Settings SPI1: PA5 `SPI1_SCK` и PA7 `SPI1_MOSI` (AF5); No pull-up/pull-down; скорость Very High. Метки
+     `HAT_SCK` и `HAT_MOSI` оставить (в `main.h` нужны макросы `HAT_SCK_Pin`, `HAT_MOSI_Pin`, как `SD_SCK_Pin`).
+  4. **Правило 7.** Clock Configuration: источник SPI1 (мультиплексор «SPI1», если он показан) = `PCLK2`, не `HSI16` и не
+     `SYSCLK`. Если в `HAL_SPI_MspInit()` появится блок `PeriphClkInit` для `RCC_PERIPHCLK_SPI1`, то только с
+     `RCC_SPI1CLKSOURCE_PCLK2`.
+  5. PB7 `EINK_CS`, PB8 `EINK_DC`, PB9 `EINK_RST` (Output, начальный уровень Low, скорость Low) и PB2 `EINK_BUSY`
+     (Analog) не менять: такими они остаются до включения дисплея. Код 6.1: `MX_SPI1_Init()`, `HAL_SPI_DeInit()`, линии
+     HAT в состояние сна (RST, SCK, MOSI, DC, CS в Low, BUSY в Analog) без обмена с панелью; в лог режимы выводов.
 - [ ] **6.2** Инициализация и вывод кадра на HAT, затем сон дисплея и деинициализация SPI. Замер в простое после
   обновления (должно вернуться к полу).
 - [ ] **6.3** Проверка тока дисплея в простое при разных вариантах сна (deep sleep).
