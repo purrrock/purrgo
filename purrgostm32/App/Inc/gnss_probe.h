@@ -18,6 +18,16 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/*
+ * Шаг 7.2: -DPURRGO_STAGE7_GNSS_DMA=1 - приём LPUART1 -> LPDMA1 (круговой linked-list в SRAM4, буфер 2048 байт), вместо
+ * приёма по прерыванию байт за байтом (шаг 4.4). Разбор NMEA и результат те же. Основной цикл забирает накопленное из
+ * буфера в purrgo_gnss_probe_poll() (в окне будильник не реже раза в 250 мс). Канал LPDMA1 и LPUART1 включаются в
+ * purrgo_gnss_probe_start() и выключаются в purrgo_gnss_probe_stop() (HAL_DMA_DeInit, тактирование LPDMA1 отключено).
+ */
+#ifndef PURRGO_STAGE7_GNSS_DMA
+#define PURRGO_STAGE7_GNSS_DMA 0
+#endif
+
 /* Фикс не позже этого после EN = High считается горячим стартом, мс. */
 #ifndef PURRGO_STAGE4_HOT_MS
 #define PURRGO_STAGE4_HOT_MS 15000U

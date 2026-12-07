@@ -4,6 +4,7 @@
 #include "gnss_probe.h"
 #include "log.h"
 
+#include "lpdma.h"
 #include "main.h"
 #include "usart.h"
 
@@ -42,6 +43,115 @@ static void tx_line_hiz(void)
   HAL_GPIO_Init(GPIOA, &g);
 }
 
+
+#if PURRGO_STAGE7_GNSS_DMA
+/*
+ * Приём по DMA (шаг 7.2), по образцу старого gnss_io.c: LPDMA1 (домен SmartRun) видит только SRAM4, поэтому буфер и узел
+ * linked-list лежат в .sram4 (STM32U585xx_PURRGO.ld). MX_LPDMA1_Init() инициализирует канал в режиме LINKEDLIST_NORMAL, а
+ * замкнутая очередь допустима только в LINKEDLIST_CIRCULAR, поэтому канал инициализируется заново. Положение DMA в
+ * буфере - по остатку блока (CBR1.BNDT).
+ */
+#define DMA_BUF_SIZE 2048U
+
+static uint8_t s_dma_buf[DMA_BUF_SIZE] __attribute__((section(".sram4"), aligned(4)));
+static DMA_NodeTypeDef s_dma_node __attribute__((section(".sram4"), aligned(32)));
+static DMA_QListTypeDef s_dma_queue;
+static uint16_t s_dma_tail;
+static volatile uint16_t s_dma_last_head;   /* положение DMA, достоверное и после остановки по ошибке */
+static volatile bool s_dma_err;             /* приём остановлен ошибкой UART: вычитать остаток и запустить заново */
+
+static bool dma_setup(void)
+{
+  DMA_NodeConfTypeDef node_cfg;
+  HAL_StatusTypeDef ret = HAL_OK;
+
+  __HAL_RCC_SRAM4_CLK_ENABLE();   /* из SRAM4 читает и в SRAM4 пишет LPDMA1 */
+
+  memset(&node_cfg, 0, sizeof node_cfg);
+  memset(&s_dma_node, 0, sizeof s_dma_node);
+  memset(&s_dma_queue, 0, sizeof s_dma_queue);
+
+  node_cfg.NodeType = DMA_LPDMA_LINEAR_NODE;
+  node_cfg.Init.Request = LPDMA1_REQUEST_LPUART1_RX;
+  node_cfg.Init.BlkHWRequest = DMA_BREQ_SINGLE_BURST;
+  node_cfg.Init.Direction = DMA_PERIPH_TO_MEMORY;
+  node_cfg.Init.SrcInc = DMA_SINC_FIXED;
+  node_cfg.Init.DestInc = DMA_DINC_INCREMENTED;
+  node_cfg.Init.SrcDataWidth = DMA_SRC_DATAWIDTH_BYTE;
+  node_cfg.Init.DestDataWidth = DMA_DEST_DATAWIDTH_BYTE;
+  node_cfg.Init.TransferEventMode = DMA_TCEM_BLOCK_TRANSFER;
+  node_cfg.Init.Mode = DMA_NORMAL;
+  node_cfg.TriggerConfig.TriggerPolarity = DMA_TRIG_POLARITY_MASKED;
+  node_cfg.DataHandlingConfig.DataExchange = DMA_EXCHANGE_NONE;
+  node_cfg.DataHandlingConfig.DataAlignment = DMA_DATA_RIGHTALIGN_ZEROPADDED;
+
+  ret |= HAL_DMAEx_List_BuildNode(&node_cfg, &s_dma_node);
+  ret |= HAL_DMAEx_List_InsertNode_Tail(&s_dma_queue, &s_dma_node);
+  ret |= HAL_DMAEx_List_SetCircularMode(&s_dma_queue);
+
+  handle_LPDMA1_Channel0.InitLinkedList.LinkedListMode = DMA_LINKEDLIST_CIRCULAR;
+  ret |= HAL_DMAEx_List_Init(&handle_LPDMA1_Channel0);
+  ret |= HAL_DMA_ConfigChannelAttributes(&handle_LPDMA1_Channel0, DMA_CHANNEL_NPRIV);
+  ret |= HAL_DMAEx_List_LinkQ(&handle_LPDMA1_Channel0, &s_dma_queue);
+
+  __HAL_LINKDMA(&hlpuart1, hdmarx, handle_LPDMA1_Channel0);
+  return ret == HAL_OK;
+}
+
+static bool dma_start_rx(void)
+{
+  s_dma_tail = 0U;
+  s_dma_last_head = 0U;
+  s_dma_err = false;
+  return HAL_UART_Receive_DMA(&hlpuart1, s_dma_buf, DMA_BUF_SIZE) == HAL_OK;
+}
+
+/* Индекс следующего байта, который запишет DMA (как purrgo_gnss_ring_head_from_ndtr() старого проекта). */
+static uint16_t dma_head(void)
+{
+  if (s_dma_err)
+  {
+    return s_dma_last_head;   /* HAL обнулил счётчик при остановке: берём последнее достоверное положение */
+  }
+  uint32_t ndtr = __HAL_DMA_GET_COUNTER(hlpuart1.hdmarx);
+  if ((ndtr == 0U) || (ndtr > DMA_BUF_SIZE))
+  {
+    ndtr = DMA_BUF_SIZE;
+  }
+  const uint16_t head = (uint16_t)((DMA_BUF_SIZE - ndtr) & (DMA_BUF_SIZE - 1U));
+  if (s_dma_err)   /* ошибка могла прийти между проверкой и чтением счётчика */
+  {
+    return s_dma_last_head;
+  }
+  s_dma_last_head = head;
+  return head;
+}
+
+static void parse_char(char c);
+
+/* Забрать из DMA-буфера всё накопленное и отдать разбору; после ошибки приём запускается заново. */
+static void dma_drain(void)
+{
+  const uint16_t head = dma_head();
+
+  while (s_dma_tail != head)
+  {
+    if (s_res.bytes == 0U)
+    {
+      s_res.t_byte_ms = HAL_GetTick() - s_t0_ms;
+    }
+    s_res.bytes++;
+    parse_char((char)s_dma_buf[s_dma_tail]);
+    s_dma_tail = (uint16_t)((s_dma_tail + 1U) & (DMA_BUF_SIZE - 1U));
+  }
+
+  if (s_dma_err && s_running)
+  {
+    (void)dma_start_rx();   /* буфер пишется с начала, tail и head обнулены */
+  }
+}
+#endif /* PURRGO_STAGE7_GNSS_DMA */
+
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
   if (huart->Instance != LPUART1)
@@ -78,6 +188,12 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
     return;
   }
   s_res.rx_errors++;
+#if PURRGO_STAGE7_GNSS_DMA
+  /* HAL при ошибке приёма по DMA останавливает DMA: основной цикл вычитает остаток и запустит приём заново. */
+  (void)HAL_UART_AbortReceive(huart);
+  s_dma_err = true;
+  return;
+#endif
   /* Неблокирующая ошибка приём не прерывает; если прервала - запустить снова. */
   if (s_running && (hlpuart1.RxState == HAL_UART_STATE_READY))
   {
@@ -98,17 +214,43 @@ void purrgo_gnss_probe_start(uint32_t t0_ms)
   s_line_len = 0U;
   s_in_line = false;
 
+#if PURRGO_STAGE7_GNSS_DMA
+  MX_LPDMA1_Init();   /* тактирование LPDMA1, прерывание, канал (LINKEDLIST_NORMAL) */
+  MX_LPUART1_UART_Init();
+  tx_line_hiz();
+  s_running = true;
+  if (!dma_setup() || !dma_start_rx())
+  {
+    s_running = false;
+    purrgo_log("GNSS: RX DMA start failed");
+  }
+#else
   MX_LPUART1_UART_Init();
   tx_line_hiz();
   s_running = true;
   (void)HAL_UART_Receive_IT(&hlpuart1, &s_rx_byte, 1U);
+#endif
 }
 
 void purrgo_gnss_probe_stop(void)
 {
+#if PURRGO_STAGE7_GNSS_DMA
+  if (s_running)
+  {
+    dma_drain();   /* успеть забрать байты, пришедшие после последнего poll */
+  }
   s_running = false;
   (void)HAL_UART_Abort(&hlpuart1);
   (void)HAL_UART_DeInit(&hlpuart1);   /* MspDeInit: тактирование отключено, PA2 и PA3 в analog */
+  hlpuart1.hdmarx = NULL;
+  (void)HAL_DMA_DeInit(&handle_LPDMA1_Channel0);
+  HAL_NVIC_DisableIRQ(LPDMA1_Channel0_IRQn);
+  __HAL_RCC_LPDMA1_CLK_DISABLE();
+#else
+  s_running = false;
+  (void)HAL_UART_Abort(&hlpuart1);
+  (void)HAL_UART_DeInit(&hlpuart1);   /* MspDeInit: тактирование отключено, PA2 и PA3 в analog */
+#endif
 }
 
 /* ------------------------------ разбор NMEA ------------------------------ */
@@ -238,39 +380,50 @@ static void finish_line(uint32_t now_rel)
   handle_sentence(s_line, now_rel);
 }
 
+static void parse_char(char c)
+{
+  if (c == '$')
+  {
+    s_line_len = 0U;
+    s_in_line = true;
+  }
+  else if (s_in_line)
+  {
+    if ((c == '\r') || (c == '\n'))
+    {
+      if (s_line_len > 0U)
+      {
+        finish_line(HAL_GetTick() - s_t0_ms);
+      }
+      s_in_line = false;
+    }
+    else if (s_line_len < (PROBE_LINE_MAX - 1U))
+    {
+      s_line[s_line_len++] = c;
+    }
+    else
+    {
+      s_in_line = false;   /* слишком длинная: мусор */
+      s_res.bad_sum++;
+    }
+  }
+}
+
 void purrgo_gnss_probe_poll(void)
 {
+#if PURRGO_STAGE7_GNSS_DMA
+  if (s_running)
+  {
+    dma_drain();
+  }
+#else
   while (s_tail != s_head)
   {
     const char c = (char)s_ring[s_tail];
     s_tail = (s_tail + 1U) & (PROBE_RING_SIZE - 1U);
-
-    if (c == '$')
-    {
-      s_line_len = 0U;
-      s_in_line = true;
-    }
-    else if (s_in_line)
-    {
-      if ((c == '\r') || (c == '\n'))
-      {
-        if (s_line_len > 0U)
-        {
-          finish_line(HAL_GetTick() - s_t0_ms);
-        }
-        s_in_line = false;
-      }
-      else if (s_line_len < (PROBE_LINE_MAX - 1U))
-      {
-        s_line[s_line_len++] = c;
-      }
-      else
-      {
-        s_in_line = false;   /* слишком длинная: мусор */
-        s_res.bad_sum++;
-      }
-    }
+    parse_char(c);
   }
+#endif
 }
 
 const purrgo_gnss_probe_t *purrgo_gnss_probe_result(void)

@@ -74,6 +74,10 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     ${PURRGO_OLD_FATFS_DIR}
 )
 
+# Шаг 7.2: линкер-скрипт с секцией .sram4 (буфер приёма GNSS для LPDMA1). Файл, который генерирует CubeMX
+# (STM32U585xx_FLASH.ld), перезаписывается при каждой генерации, поэтому путь подменяется здесь, а не в cmake/gcc-arm-none-eabi.cmake.
+string(REPLACE "STM32U585xx_FLASH.ld" "STM32U585xx_PURRGO.ld" CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS}")
+
 # Шаг 6.2: E-Ink, библиотека epd4g (third_party/epd4g, как в старом проекте). INTERFACE-библиотека: её исходники
 # компилируются в этом таргете и видят main.h, HAL, hspi1 и метки EINK_* из CubeMX.
 set(EPD4G_PORT_STM32_HAL ON)

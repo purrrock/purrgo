@@ -174,10 +174,18 @@ uint32_t purrgo_gnss_cycle_next_ms(void)
   uint32_t ms = (rem < 1) ? 1U : (uint32_t)rem;
 
 #if PURRGO_STAGE4_GNSS_RX
+#if PURRGO_STAGE7_GNSS_DMA
+  /* Приём по DMA не будит МК на каждый байт: буфер 2048 байт забираем не реже чем раз в 250 мс (gnss_probe.h). */
+  if (purrgo_gnss_power_is_on() && (ms > 250U))
+  {
+    ms = 250U;
+  }
+#else
   if (purrgo_gnss_power_is_on() && (ms > 1000U))
   {
     ms = 1000U;   /* в окне проверять срок «фикс + выдержка» не реже раза в секунду */
   }
+#endif
 #endif
   return ms;
 }
