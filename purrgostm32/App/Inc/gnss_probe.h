@@ -74,6 +74,15 @@ typedef struct
   uint32_t nak;          /* UBX-ACK-NAK */
   uint32_t pvt;          /* UBX-NAV-PVT */
   uint32_t t_pvt_ms;     /* первый NAV-PVT, мс от t0 */
+  /* Шаг 7.2c: время до фикса по NAV-PVT (PURRGO_PROBE_NEVER - не наступило). Времена - момент разбора в poll(), то есть
+   * с шагом до 250 мс (будильник окна), как и t_fix_ms по NMEA: сравнивать их между собой можно. */
+  uint32_t t_pvt_time_ms;  /* первый PVT с valid: дата и время верны (UBX_PVT_VALID_DATE | UBX_PVT_VALID_TIME) */
+  uint32_t t_pvt_fix_ms;   /* первый PVT с gnssFixOK и fixType >= 2 (2D или лучше) */
+  uint32_t t_pvt_3d_ms;    /* первый PVT с gnssFixOK и fixType >= 3 */
+  uint32_t hacc_first_mm;  /* hAcc в кадре, давшем t_pvt_3d_ms (0xFFFFFFFF - 3D не было) */
+  uint32_t hacc_last_mm;   /* hAcc последнего PVT */
+  uint16_t pdop_last;      /* PDOP * 100 последнего PVT */
+  uint8_t  pvt_valid;      /* valid последнего PVT */
   uint32_t t_tx_ms[2];   /* когда отправлены MON-VER и VALSET, мс от t0 (PURRGO_PROBE_NEVER - не отправлялся) */
   uint8_t  tx_sent;      /* сколько кадров отправлено */
   uint8_t  tx_fail;      /* сколько отправок не удалось */
@@ -88,6 +97,7 @@ typedef struct
   uint8_t  sats;         /* спутников в решении по последней GGA */
   char     date[7];      /* дата из первой RMC, ddmmyy, или пустая строка */
   char     first_rmc[84];   /* первая RMC с верной суммой (без суммы), для проверки глазами */
+  char     last_rmc[84];    /* последняя RMC (шаг 7.2c: первая обычно без фикса и с этим сравнивается) */
   char     first_gga[84];   /* первая GGA */
 } purrgo_gnss_probe_t;
 

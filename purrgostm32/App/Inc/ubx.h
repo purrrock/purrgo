@@ -50,6 +50,32 @@ size_t ubx_build_valset_u1(uint8_t *out, size_t cap, uint8_t layers, uint32_t ke
 /* Опрос без данных (например MON-VER: класс 0x0A, номер 0x04). */
 size_t ubx_build_poll(uint8_t *out, size_t cap, uint8_t cls, uint8_t id);
 
+/* Шаг 7.2c: нужные поля UBX-NAV-PVT (92 байта данных, SPG 5.10, протокол 34.10). */
+#define UBX_NAV_PVT_LEN 92U
+#define UBX_PVT_VALID_DATE     0x01U   /* valid, бит 0: дата верна */
+#define UBX_PVT_VALID_TIME     0x02U   /* valid, бит 1: время верно */
+#define UBX_PVT_VALID_RESOLVED 0x04U   /* valid, бит 2: время полностью определено (без неоднозначности) */
+#define UBX_PVT_FLAG_FIXOK     0x01U   /* flags, бит 0: gnssFixOK */
+
+typedef struct
+{
+  uint16_t year;       /* UTC */
+  uint8_t  month;
+  uint8_t  day;
+  uint8_t  hour;
+  uint8_t  min;
+  uint8_t  sec;
+  uint8_t  valid;      /* UBX_PVT_VALID_* */
+  uint8_t  fix_type;   /* 0 нет, 1 счисление, 2 2D, 3 3D, 4 GNSS+счисление, 5 только время */
+  uint8_t  flags;      /* UBX_PVT_FLAG_* */
+  uint8_t  num_sv;
+  uint32_t hacc_mm;    /* оценка горизонтальной точности, мм */
+  uint16_t pdop;       /* PDOP * 100 */
+} ubx_nav_pvt_t;
+
+/* Разобрать данные NAV-PVT. false, если len != UBX_NAV_PVT_LEN или аргумент NULL. */
+bool ubx_parse_nav_pvt(const uint8_t *payload, uint16_t len, ubx_nav_pvt_t *out);
+
 typedef enum
 {
   UBX_FEED_NEED_MORE = 0,  /* байт принят, кадр не закончен */

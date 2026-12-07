@@ -229,6 +229,10 @@ void purrgo_gnss_probe_start(uint32_t t0_ms)
   s_tx_step = 0U;
   s_tx_due_ms = 0U;
   s_res.t_pvt_ms = PURRGO_PROBE_NEVER;
+  s_res.t_pvt_time_ms = PURRGO_PROBE_NEVER;
+  s_res.t_pvt_fix_ms = PURRGO_PROBE_NEVER;
+  s_res.t_pvt_3d_ms = PURRGO_PROBE_NEVER;
+  s_res.hacc_first_mm = 0xFFFFFFFFU;
   s_res.t_tx_ms[0] = PURRGO_PROBE_NEVER;
   s_res.t_tx_ms[1] = PURRGO_PROBE_NEVER;
 #endif
@@ -320,6 +324,30 @@ static void handle_ubx(const ubx_parser_t *u, uint32_t now_rel)
     s_res.pvt_fix = u->payload[20];
     s_res.pvt_flags = u->payload[21];
     s_res.pvt_sv = u->payload[23];
+
+    ubx_nav_pvt_t pvt;
+    if (ubx_parse_nav_pvt(u->payload, u->len, &pvt))
+    {
+      const uint8_t date_time = UBX_PVT_VALID_DATE | UBX_PVT_VALID_TIME;
+      const bool fix_ok = ((pvt.flags & UBX_PVT_FLAG_FIXOK) != 0U);
+
+      if (((pvt.valid & date_time) == date_time) && (s_res.t_pvt_time_ms == PURRGO_PROBE_NEVER))
+      {
+        s_res.t_pvt_time_ms = now_rel;
+      }
+      if (fix_ok && (pvt.fix_type >= 2U) && (s_res.t_pvt_fix_ms == PURRGO_PROBE_NEVER))
+      {
+        s_res.t_pvt_fix_ms = now_rel;
+      }
+      if (fix_ok && (pvt.fix_type >= 3U) && (s_res.t_pvt_3d_ms == PURRGO_PROBE_NEVER))
+      {
+        s_res.t_pvt_3d_ms = now_rel;
+        s_res.hacc_first_mm = pvt.hacc_mm;
+      }
+      s_res.hacc_last_mm = pvt.hacc_mm;
+      s_res.pdop_last = pvt.pdop;
+      s_res.pvt_valid = pvt.valid;
+    }
   }
   else if ((u->cls == UBX_CLS_MON) && (u->id == UBX_ID_MON_VER) && (u->len >= 40U))
   {
@@ -452,6 +480,7 @@ static void handle_sentence(char *body, uint32_t now_rel)
     {
       memcpy(s_res.first_rmc, saved, sizeof saved);
     }
+    memcpy(s_res.last_rmc, saved, sizeof saved);
     if ((strlen(f[9]) == 6U) && (s_res.t_date_ms == PURRGO_PROBE_NEVER))
     {
       s_res.t_date_ms = now_rel;

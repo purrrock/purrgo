@@ -169,3 +169,36 @@ ubx_feed_t ubx_parser_feed(ubx_parser_t *p, uint8_t b)
       return UBX_FEED_NOT_UBX;
   }
 }
+
+/* ------------------------------ NAV-PVT (шаг 7.2c) ------------------------------ */
+
+static uint16_t rd_u16(const uint8_t *p)
+{
+  return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
+
+static uint32_t rd_u32(const uint8_t *p)
+{
+  return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+bool ubx_parse_nav_pvt(const uint8_t *payload, uint16_t len, ubx_nav_pvt_t *out)
+{
+  if ((payload == NULL) || (out == NULL) || (len != UBX_NAV_PVT_LEN))
+  {
+    return false;
+  }
+  out->year = rd_u16(&payload[4]);
+  out->month = payload[6];
+  out->day = payload[7];
+  out->hour = payload[8];
+  out->min = payload[9];
+  out->sec = payload[10];
+  out->valid = payload[11];
+  out->fix_type = payload[20];
+  out->flags = payload[21];
+  out->num_sv = payload[23];
+  out->hacc_mm = rd_u32(&payload[40]);
+  out->pdop = rd_u16(&payload[76]);
+  return true;
+}

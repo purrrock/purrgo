@@ -140,6 +140,28 @@ int main(void)
   CHECK(feed_all(&p, ack, sizeof ack) == UBX_FEED_FRAME);
   CHECK(p.cls == UBX_CLS_ACK && p.id == UBX_ID_ACK_ACK && p.payload[0] == 0x06 && p.payload[1] == 0x8A);
 
+  /* NAV-PVT (шаг 7.2c): поля по смещениям из Interface Description SPG 5.10. */
+  uint8_t pvt[UBX_NAV_PVT_LEN];
+  ubx_nav_pvt_t v;
+  memset(pvt, 0, sizeof pvt);
+  pvt[4] = 0xEA; pvt[5] = 0x07;                 /* year 2026 */
+  pvt[6] = 12; pvt[7] = 7;                      /* 7 декабря */
+  pvt[8] = 13; pvt[9] = 12; pvt[10] = 41;       /* 13:12:41 */
+  pvt[11] = UBX_PVT_VALID_DATE | UBX_PVT_VALID_TIME | UBX_PVT_VALID_RESOLVED;
+  pvt[20] = 3; pvt[21] = UBX_PVT_FLAG_FIXOK; pvt[23] = 10;
+  pvt[40] = 0xD2; pvt[41] = 0x04;               /* hAcc 1234 мм */
+  pvt[76] = 0x5A; pvt[77] = 0x00;               /* PDOP 0.90 */
+  memset(&v, 0xFF, sizeof v);
+  CHECK(ubx_parse_nav_pvt(pvt, sizeof pvt, &v));
+  CHECK(v.year == 2026U && v.month == 12U && v.day == 7U && v.hour == 13U && v.min == 12U && v.sec == 41U);
+  CHECK(v.valid == 0x07U && v.fix_type == 3U && v.flags == 1U && v.num_sv == 10U);
+  CHECK(v.hacc_mm == 1234U && v.pdop == 90U);
+  pvt[43] = 0x01;                               /* hAcc > 16 бит: 0x010004D2 */
+  CHECK(ubx_parse_nav_pvt(pvt, sizeof pvt, &v) && v.hacc_mm == 0x010004D2UL);
+  CHECK(!ubx_parse_nav_pvt(pvt, (uint16_t)(sizeof pvt - 1U), &v));
+  CHECK(!ubx_parse_nav_pvt(NULL, sizeof pvt, &v));
+  CHECK(!ubx_parse_nav_pvt(pvt, sizeof pvt, NULL));
+
   printf(g_fail == 0 ? "ubx_test: OK\n" : "ubx_test: %d FAILED\n", g_fail);
   return g_fail == 0 ? 0 : 1;
 }

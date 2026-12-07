@@ -62,7 +62,8 @@ static void report_window(const char *reason)
   purrgo_log("GNSS #%lu: bytes=%lu ok=%lu bad=%lu rxerr=%lu lost=%lu", (unsigned long)s_window, (unsigned long)r->bytes,
              (unsigned long)r->sentences, (unsigned long)r->bad_sum, (unsigned long)r->rx_errors,
              (unsigned long)r->ring_lost);
-  purrgo_log("RMC: %s", (r->first_rmc[0] != '\0') ? r->first_rmc : "-");
+  purrgo_log("RMC first: %s", (r->first_rmc[0] != '\0') ? r->first_rmc : "-");
+  purrgo_log("RMC last: %s", (r->last_rmc[0] != '\0') ? r->last_rmc : "-");
   purrgo_log("GGA: %s", (r->first_gga[0] != '\0') ? r->first_gga : "-");
 #if PURRGO_STAGE7_GNSS_TX
   purrgo_log("GNSS #%lu: TX sent=%u fail=%u MON-VER at %ld ms, VALSET at %ld ms", (unsigned long)s_window,
@@ -73,6 +74,11 @@ static void report_window(const char *reason)
   purrgo_log("GNSS #%lu: PVT n=%lu first=%ld ms fix=%u flags=0x%02X sv=%u", (unsigned long)s_window,
              (unsigned long)r->pvt, rel_ms(r->t_pvt_ms), (unsigned)r->pvt_fix, (unsigned)r->pvt_flags,
              (unsigned)r->pvt_sv);
+  purrgo_log("GNSS #%lu: TTFF NMEA fix=%ld | PVT time=%ld fix2d=%ld fix3d=%ld ms", (unsigned long)s_window,
+             rel_ms(r->t_fix_ms), rel_ms(r->t_pvt_time_ms), rel_ms(r->t_pvt_fix_ms), rel_ms(r->t_pvt_3d_ms));
+  purrgo_log("GNSS #%lu: PVT hAcc first=%ld last=%lu mm pDOP=%u.%02u valid=0x%02X", (unsigned long)s_window,
+             (r->hacc_first_mm == 0xFFFFFFFFU) ? -1L : (long)r->hacc_first_mm, (unsigned long)r->hacc_last_mm,
+             (unsigned)(r->pdop_last / 100U), (unsigned)(r->pdop_last % 100U), (unsigned)r->pvt_valid);
   purrgo_log("VER: sw=%s", (r->ver_sw[0] != '\0') ? r->ver_sw : "-");
   for (uint32_t i = 0U; i < (sizeof r->ver_ext / sizeof r->ver_ext[0]); i += 2U)
   {
