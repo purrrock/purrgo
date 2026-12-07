@@ -28,6 +28,26 @@
 #define PURRGO_STAGE7_GNSS_DMA 0
 #endif
 
+/*
+ * Шаг 7.2b: -DPURRGO_STAGE7_GNSS_TX=1 (только вместе с PURRGO_STAGE7_GNSS_DMA=1) - передача модулю по LPUART1 TX (PA2)
+ * на заводской скорости 38400 и разбор кадров UBX в том же потоке, что и NMEA. Модуль настраивается в слое RAM (после
+ * EN = Low пропадает, BBR и Flash не трогаем). Через PURRGO_STAGE7_TX_FIRST_MS после первой строки NMEA уходит опрос
+ * MON-VER, через PURRGO_STAGE7_TX_GAP_MS после него - VALSET CFG-MSGOUT-UBX_NAV_PVT_UART1 = 1; в итоге окна: ACK/NAK,
+ * версия модуля, число принятых кадров UBX и NAV-PVT (тип фикса и число спутников).
+ */
+#ifndef PURRGO_STAGE7_GNSS_TX
+#define PURRGO_STAGE7_GNSS_TX 0
+#endif
+#if (PURRGO_STAGE7_GNSS_TX) && !(PURRGO_STAGE7_GNSS_DMA)
+#error "PURRGO_STAGE7_GNSS_TX needs PURRGO_STAGE7_GNSS_DMA=1"
+#endif
+#ifndef PURRGO_STAGE7_TX_FIRST_MS
+#define PURRGO_STAGE7_TX_FIRST_MS 300U
+#endif
+#ifndef PURRGO_STAGE7_TX_GAP_MS
+#define PURRGO_STAGE7_TX_GAP_MS 1000U
+#endif
+
 /* Фикс не позже этого после EN = High считается горячим стартом, мс. */
 #ifndef PURRGO_STAGE4_HOT_MS
 #define PURRGO_STAGE4_HOT_MS 15000U
@@ -47,6 +67,24 @@ typedef struct
   uint32_t bad_sum;      /* строк с неверной контрольной суммой */
   uint32_t rx_errors;    /* ошибки приёма (переполнение, шум, кадр) */
   uint32_t ring_lost;    /* байт потеряно из-за переполнения кольцевого буфера */
+  /* Шаг 7.2b (при PURRGO_STAGE7_GNSS_TX = 0 не заполняется). */
+  uint32_t ubx_frames;   /* кадров UBX с верной суммой */
+  uint32_t ubx_bad;      /* кадров UBX с неверной суммой */
+  uint32_t ack;          /* UBX-ACK-ACK */
+  uint32_t nak;          /* UBX-ACK-NAK */
+  uint32_t pvt;          /* UBX-NAV-PVT */
+  uint32_t t_pvt_ms;     /* первый NAV-PVT, мс от t0 */
+  uint32_t t_tx_ms[2];   /* когда отправлены MON-VER и VALSET, мс от t0 (PURRGO_PROBE_NEVER - не отправлялся) */
+  uint8_t  tx_sent;      /* сколько кадров отправлено */
+  uint8_t  tx_fail;      /* сколько отправок не удалось */
+  uint8_t  last_ack_cls; /* последний ответ ACK/NAK: класс и номер подтверждаемого кадра */
+  uint8_t  last_ack_id;
+  bool     last_ack_nak;
+  uint8_t  pvt_fix;      /* NAV-PVT fixType последнего кадра */
+  uint8_t  pvt_flags;    /* NAV-PVT flags (бит 0 - gnssFixOK) */
+  uint8_t  pvt_sv;       /* NAV-PVT numSV */
+  char     ver_sw[31];   /* MON-VER swVersion */
+  char     ver_ext[6][31]; /* MON-VER, первые расширения */
   uint8_t  sats;         /* спутников в решении по последней GGA */
   char     date[7];      /* дата из первой RMC, ddmmyy, или пустая строка */
   char     first_rmc[84];   /* первая RMC с верной суммой (без суммы), для проверки глазами */

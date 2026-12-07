@@ -7,6 +7,9 @@
 #include "lpdma.h"
 #include "main.h"
 #include "usart.h"
+#if PURRGO_STAGE7_GNSS_TX
+#include "ubx.h"
+#endif
 
 #include <stdlib.h>
 #include <string.h>
@@ -25,6 +28,12 @@ static volatile uint32_t s_head;
 static volatile uint32_t s_tail;
 static uint8_t s_rx_byte;
 
+#if PURRGO_STAGE7_GNSS_TX
+static ubx_parser_t s_ubx;
+static uint8_t s_tx_step;        /* сколько шагов передачи выполнено */
+static uint32_t s_tx_due_ms;     /* срок следующей отправки, мс от t0 */
+#endif
+
 /* Сборка строки. */
 static char s_line[PROBE_LINE_MAX];
 static uint32_t s_line_len;
@@ -32,6 +41,7 @@ static bool s_in_line;
 
 /* ------------------------------ приём ------------------------------------ */
 
+#if !PURRGO_STAGE7_GNSS_TX
 /* PA2 (TX): CubeMX настраивает обе линии, а передатчик не нужен. Hi-Z, чтобы не драйвить вход модуля. */
 static void tx_line_hiz(void)
 {
@@ -42,6 +52,7 @@ static void tx_line_hiz(void)
   g.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(GPIOA, &g);
 }
+#endif
 
 
 #if PURRGO_STAGE7_GNSS_DMA
@@ -213,11 +224,21 @@ void purrgo_gnss_probe_start(uint32_t t0_ms)
   s_tail = 0U;
   s_line_len = 0U;
   s_in_line = false;
+#if PURRGO_STAGE7_GNSS_TX
+  ubx_parser_reset(&s_ubx);
+  s_tx_step = 0U;
+  s_tx_due_ms = 0U;
+  s_res.t_pvt_ms = PURRGO_PROBE_NEVER;
+  s_res.t_tx_ms[0] = PURRGO_PROBE_NEVER;
+  s_res.t_tx_ms[1] = PURRGO_PROBE_NEVER;
+#endif
 
 #if PURRGO_STAGE7_GNSS_DMA
   MX_LPDMA1_Init();   /* тактирование LPDMA1, прерывание, канал (LINKEDLIST_NORMAL) */
   MX_LPUART1_UART_Init();
+#if !PURRGO_STAGE7_GNSS_TX
   tx_line_hiz();
+#endif
   s_running = true;
   if (!dma_setup() || !dma_start_rx())
   {
@@ -252,6 +273,113 @@ void purrgo_gnss_probe_stop(void)
   (void)HAL_UART_DeInit(&hlpuart1);   /* MspDeInit: тактирование отключено, PA2 и PA3 в analog */
 #endif
 }
+
+#if PURRGO_STAGE7_GNSS_TX
+/* ------------------------------ UBX и передача --------------------------- */
+
+/* Копия строки из данных кадра без выхода за границы (поле фиксированной длины, может быть без нуля). */
+static void copy_field(char *dst, size_t dst_size, const uint8_t *src, size_t src_len)
+{
+  size_t n = 0U;
+
+  while ((n < src_len) && (n < (dst_size - 1U)) && (src[n] != 0U))
+  {
+    dst[n] = ((src[n] >= 0x20U) && (src[n] < 0x7FU)) ? (char)src[n] : '?';
+    n++;
+  }
+  dst[n] = '\0';
+}
+
+static void handle_ubx(const ubx_parser_t *u, uint32_t now_rel)
+{
+  if (u->oversize)
+  {
+    return;
+  }
+  if ((u->cls == UBX_CLS_ACK) && ((u->id == UBX_ID_ACK_ACK) || (u->id == UBX_ID_ACK_NAK)) && (u->len == 2U))
+  {
+    if (u->id == UBX_ID_ACK_ACK)
+    {
+      s_res.ack++;
+    }
+    else
+    {
+      s_res.nak++;
+    }
+    s_res.last_ack_nak = (u->id == UBX_ID_ACK_NAK);
+    s_res.last_ack_cls = u->payload[0];
+    s_res.last_ack_id = u->payload[1];
+  }
+  else if ((u->cls == UBX_CLS_NAV) && (u->id == UBX_ID_NAV_PVT) && (u->len == 92U))
+  {
+    if (s_res.pvt == 0U)
+    {
+      s_res.t_pvt_ms = now_rel;
+    }
+    s_res.pvt++;
+    s_res.pvt_fix = u->payload[20];
+    s_res.pvt_flags = u->payload[21];
+    s_res.pvt_sv = u->payload[23];
+  }
+  else if ((u->cls == UBX_CLS_MON) && (u->id == UBX_ID_MON_VER) && (u->len >= 40U))
+  {
+    copy_field(s_res.ver_sw, sizeof s_res.ver_sw, u->payload, 30U);
+    const uint32_t n_ext = (uint32_t)(u->len - 40U) / 30U;
+    for (uint32_t i = 0U; (i < n_ext) && (i < (sizeof s_res.ver_ext / sizeof s_res.ver_ext[0])); i++)
+    {
+      copy_field(s_res.ver_ext[i], sizeof s_res.ver_ext[i], &u->payload[40U + (30U * i)], 30U);
+    }
+  }
+}
+
+/* Отправка кадра модулю. PA2 уже AF (MX_LPUART1_UART_Init), передача блокирующая: 38400 бод, около 0,26 мс на байт. */
+static bool tx_frame(const uint8_t *f, size_t n)
+{
+  return (n != 0U) && (HAL_UART_Transmit(&hlpuart1, (uint8_t *)f, (uint16_t)n, 100U) == HAL_OK);
+}
+
+/* Расписание передачи (из purrgo_gnss_probe_poll): MON-VER, затем VALSET NAV-PVT. */
+static void tx_poll(uint32_t now_rel)
+{
+  uint8_t f[UBX_FRAME_OVERHEAD + 9U];
+  size_t n;
+
+  if ((s_tx_step >= 2U) || (s_res.t_nmea_ms == PURRGO_PROBE_NEVER))
+  {
+    return;
+  }
+  if (s_tx_step == 0U)
+  {
+    if (s_tx_due_ms == 0U)
+    {
+      s_tx_due_ms = s_res.t_nmea_ms + PURRGO_STAGE7_TX_FIRST_MS;   /* модуль уже говорит, но даём ему догрузиться */
+    }
+    if ((int32_t)(now_rel - s_tx_due_ms) < 0)
+    {
+      return;
+    }
+    n = ubx_build_poll(f, sizeof f, UBX_CLS_MON, UBX_ID_MON_VER);
+  }
+  else
+  {
+    if ((int32_t)(now_rel - (s_res.t_tx_ms[0] + PURRGO_STAGE7_TX_GAP_MS)) < 0)
+    {
+      return;
+    }
+    n = ubx_build_valset_u1(f, sizeof f, UBX_LAYER_RAM, UBX_KEY_MSGOUT_NAV_PVT_UART1, 1U);
+  }
+  s_res.t_tx_ms[s_tx_step] = now_rel;
+  if (tx_frame(f, n))
+  {
+    s_res.tx_sent++;
+  }
+  else
+  {
+    s_res.tx_fail++;
+  }
+  s_tx_step++;
+}
+#endif /* PURRGO_STAGE7_GNSS_TX */
 
 /* ------------------------------ разбор NMEA ------------------------------ */
 
@@ -382,6 +510,32 @@ static void finish_line(uint32_t now_rel)
 
 static void parse_char(char c)
 {
+#if PURRGO_STAGE7_GNSS_TX
+  if (ubx_parser_busy(&s_ubx))
+  {
+    switch (ubx_parser_feed(&s_ubx, (uint8_t)c))
+    {
+      case UBX_FEED_FRAME:
+        s_res.ubx_frames++;
+        handle_ubx(&s_ubx, HAL_GetTick() - s_t0_ms);
+        return;
+      case UBX_FEED_BAD:
+        s_res.ubx_bad++;
+        return;
+      case UBX_FEED_NEED_MORE:
+        return;
+      case UBX_FEED_NOT_UBX:
+      default:
+        break;   /* B5 был случайным байтом: этот байт разбирается как NMEA */
+    }
+  }
+  else if ((uint8_t)c == UBX_SYNC1)
+  {
+    s_in_line = false;   /* в NMEA бывает только 7-битный ASCII: строка оборвана */
+    ubx_parser_begin(&s_ubx);
+    return;
+  }
+#endif
   if (c == '$')
   {
     s_line_len = 0U;
@@ -415,6 +569,9 @@ void purrgo_gnss_probe_poll(void)
   if (s_running)
   {
     dma_drain();
+#if PURRGO_STAGE7_GNSS_TX
+    tx_poll(HAL_GetTick() - s_t0_ms);
+#endif
   }
 #else
   while (s_tail != s_head)

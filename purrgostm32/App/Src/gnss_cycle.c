@@ -64,6 +64,24 @@ static void report_window(const char *reason)
              (unsigned long)r->ring_lost);
   purrgo_log("RMC: %s", (r->first_rmc[0] != '\0') ? r->first_rmc : "-");
   purrgo_log("GGA: %s", (r->first_gga[0] != '\0') ? r->first_gga : "-");
+#if PURRGO_STAGE7_GNSS_TX
+  purrgo_log("GNSS #%lu: TX sent=%u fail=%u MON-VER at %ld ms, VALSET at %ld ms", (unsigned long)s_window,
+             (unsigned)r->tx_sent, (unsigned)r->tx_fail, rel_ms(r->t_tx_ms[0]), rel_ms(r->t_tx_ms[1]));
+  purrgo_log("GNSS #%lu: UBX frames=%lu bad=%lu ack=%lu nak=%lu last_ack=%02X/%02X(%s)", (unsigned long)s_window,
+             (unsigned long)r->ubx_frames, (unsigned long)r->ubx_bad, (unsigned long)r->ack, (unsigned long)r->nak,
+             (unsigned)r->last_ack_cls, (unsigned)r->last_ack_id, r->last_ack_nak ? "NAK" : "ACK");
+  purrgo_log("GNSS #%lu: PVT n=%lu first=%ld ms fix=%u flags=0x%02X sv=%u", (unsigned long)s_window,
+             (unsigned long)r->pvt, rel_ms(r->t_pvt_ms), (unsigned)r->pvt_fix, (unsigned)r->pvt_flags,
+             (unsigned)r->pvt_sv);
+  purrgo_log("VER: sw=%s", (r->ver_sw[0] != '\0') ? r->ver_sw : "-");
+  for (uint32_t i = 0U; i < (sizeof r->ver_ext / sizeof r->ver_ext[0]); i += 2U)
+  {
+    if (r->ver_ext[i][0] != '\0')
+    {
+      purrgo_log("VER: %s | %s", r->ver_ext[i], r->ver_ext[i + 1U]);
+    }
+  }
+#endif
 }
 #endif
 

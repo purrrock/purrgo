@@ -60,6 +60,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Src/sd_selftest.c
     App/Src/sd_spi.c
     App/Src/timebase.c
+    App/Src/ubx.c
 
     # Шаг 5.2: FatFs R0.16 пока берём из старого проекта (одна копия, 24 тыс. строк). Переезд в этот проект - шаг 9.1.
     ${PURRGO_OLD_FATFS_DIR}/ff.c
