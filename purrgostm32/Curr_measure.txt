@@ -46,4 +46,4 @@
 			5.2		c647d0d  -DPURRGO_STAGE5_SD_TEST=1 SD, GNSS									0.27 mA			после записи на SD, убран неисправный LM66200
 			5.4		b6fdebd dirty							SD, GNSS							0.27 mA			SCK и MOSI в Low
 			6.1		236afa6									SD, GNSS, HAT						0.27 mA
-			
+			6.2		ef4b001	-DPURRGO_STAGE6_EINK_TEST=1		SD, GNSS, HAT						0.27 mA
