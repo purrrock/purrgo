@@ -33,6 +33,7 @@
 #include "log.h"
 #include "sd_drv.h"
 #include "hat_power.h"
+#include "eink_selftest.h"
 #include "timebase.h"
 /* USER CODE END Includes */
 
@@ -396,6 +397,8 @@ int main(void)
   /* Шаг 5.2: один цикл включение карты - чтение/запись файла - выключение (см. sd_drv.h). */
   purrgo_sd_selftest();
 #endif
+  /* Шаг 6.2: один цикл пробуждение HAT - вывод кадра - сон HAT (см. eink_selftest.h; при выключенном флаге пусто). */
+  purrgo_eink_selftest();
   /* USER CODE END 2 */
 
   /* Infinite loop */

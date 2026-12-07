@@ -50,6 +50,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     App/Src/battery.c
     App/Src/clkdump.c
+    App/Src/eink_selftest.c
     App/Src/gnss_cycle.c
     App/Src/gnss_power.c
     App/Src/gnss_probe.c
@@ -73,6 +74,11 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     ${PURRGO_OLD_FATFS_DIR}
 )
 
+# Шаг 6.2: E-Ink, библиотека epd4g (third_party/epd4g, как в старом проекте). INTERFACE-библиотека: её исходники
+# компилируются в этом таргете и видят main.h, HAL, hspi1 и метки EINK_* из CubeMX.
+set(EPD4G_PORT_STM32_HAL ON)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../third_party/epd4g ${CMAKE_BINARY_DIR}/epd4g)
+
 # Add project symbols (macros)
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined symbols
@@ -84,6 +90,7 @@ list(REMOVE_ITEM CMAKE_C_IMPLICIT_LINK_LIBRARIES ob)
 # Add linked libraries
 target_link_libraries(${CMAKE_PROJECT_NAME}
     stm32cubemx
+    epd4g
 
     # Add user defined libraries
 )

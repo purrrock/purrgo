@@ -55,6 +55,31 @@ void purrgo_hat_sleep_lines(void)
   s_asleep = true;
 }
 
+static void busy_input(void)
+{
+  GPIO_InitTypeDef gpio = {0};
+
+  gpio.Pin = EINK_BUSY_Pin;              /* как в CubeMX: обычный вход без подтяжки (на плате R3 10 кОм к GND) */
+  gpio.Mode = GPIO_MODE_INPUT;
+  gpio.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(EINK_BUSY_GPIO_Port, &gpio);
+}
+
+void purrgo_hat_wake_lines(void)
+{
+  if (!s_asleep)
+  {
+    return;
+  }
+
+  pin_out(EINK_CS_GPIO_Port, EINK_CS_Pin, GPIO_PIN_SET);
+  pin_out(EINK_RST_GPIO_Port, EINK_RST_Pin, GPIO_PIN_SET);
+  pin_out(EINK_DC_GPIO_Port, EINK_DC_Pin, GPIO_PIN_SET);
+  MX_SPI1_Init();                        /* тактирование SPI1, SCK и MOSI в AF5 */
+  busy_input();
+  s_asleep = false;
+}
+
 bool purrgo_hat_asleep(void)
 {
   return s_asleep;

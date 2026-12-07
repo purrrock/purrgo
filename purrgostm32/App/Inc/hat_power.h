@@ -1,6 +1,6 @@
 /*
  * Линии E-Ink HAT в состоянии сна и SPI1. Этап 6 плана (Plan.md); перенесено из старого проекта
- * (stm32/port/display/hat_power.c), пока только сон линий (шаг 6.1), пробуждение появится в шаге 6.2.
+ * (stm32/port/display/hat_power.c): сон линий (шаг 6.1) и пробуждение (шаг 6.2).
  *
  * Состояние сна (HAT гаснет, когда RST = 0, а все остальные линии в 0 или в analog):
  *   RST (PB9) = Low, SPI1 выключен (HAL_SPI_DeInit: тактирование отключено), SCK (PA5), MOSI (PA7), DC (PB8), CS (PB7)
@@ -19,7 +19,14 @@
  */
 void purrgo_hat_sleep_lines(void);
 
-/* true между purrgo_hat_sleep_lines() и (будущим) пробуждением. */
+/*
+ * Вернуть линии: CS, RST, DC = High (в таком порядке), SPI1 включён (MX_SPI1_Init(): делитель из CubeMX, SCK и MOSI в
+ * AF5), BUSY - вход. Панель после этого не инициализирована: первой командой библиотеки epd4g должен быть init (он сам
+ * делает аппаратный сброс). Если HAT не спал, ничего не делает.
+ */
+void purrgo_hat_wake_lines(void);
+
+/* true между purrgo_hat_sleep_lines() и purrgo_hat_wake_lines(). */
 bool purrgo_hat_asleep(void);
 
 /* Одна строка в лог: режимы и уровни выводов HAT (ожидается out/0 для RST, SCK, MOSI, DC, CS и an для BUSY, SPI1=off). */
