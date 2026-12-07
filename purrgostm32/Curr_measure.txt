@@ -50,4 +50,23 @@
 			6.3		f2fa7ac	-DPURRGO_STAGE6_EINK_SLEEP=1	SD, GNSS, HAT						0.27 mA
 			6.3		f2fa7ac	-DPURRGO_STAGE6_EINK_SLEEP=2	SD, GNSS, HAT						2.45 mA
 			6.3		f2fa7ac	-DPURRGO_STAGE6_EINK_SLEEP=3	SD, GNSS, HAT						2.22 mA
-			7.1		9fe656e	 								SD, GNSS, HAT						0.27 mA
+07.12.2026	7.1		9fe656e	 								SD, GNSS, HAT						0.27 mA
+			7.2a	3d95bc5	-DPURRGO_STAGE4_GNSS_ON_S=60 -DPURRGO_STAGE4_GNSS_RX=1	SD, GNSS, HAT						26.7 mA в окне, 0.27 mA после окна
+[333] LPUART1: PA2=an PA3=an LPUART1EN=0 LPDMA1EN=0 LPUART1SEL=0
+[381] GNSS #1: on, first window (GNSS_PWR=1 GNSS_EN=1)
+[60389] GNSS #1: NOFIX (window end) fix=-1 ms sats=0 rtc=? date=-
+[60397] GNSS #1: first byte=243 nmea=-1 date=-1 ms, CCIPR3=0x00000400
+[60405] GNSS #1: bytes=3427 ok=0 bad=146 rxerr=2412 lost=0
+[60413] RMC: -
+[60415] GGA: -
+[60519] GNSS #1: off (GNSS_PWR=0 GNSS_EN=0)
+
+			7.2a	3d95bc5	-DPURRGO_STAGE4_GNSS_ON_S=60 -DPURRGO_STAGE4_GNSS_RX=1 -DPURRGO_STAGE7_GNSS_DMA=1	SD, GNSS, HAT	26.7 mA в окне, 0.27 mA после окна
+[333] LPUART1: PA2=an PA3=an LPUART1EN=0 LPDMA1EN=0 LPUART1SEL=0
+[381] GNSS #1: on, first window (GNSS_PWR=1 GNSS_EN=1)
+[60389] GNSS #1: NOFIX (window end) fix=-1 ms sats=0 rtc=kept date=071226
+[60398] GNSS #1: first byte=259 nmea=259 date=40480 ms, CCIPR3=0x00000400
+[60406] GNSS #1: bytes=28620 ok=866 bad=0 rxerr=0 lost=0
+[60414] RMC: GNRMC,,V,,,,,,,,,,N,V
+[60418] GGA: GNGGA,,,,,,0,00,99.99,,,,,,
+[60524] GNSS #1: off (GNSS_PWR=0 GNSS_EN=0)
