@@ -11,6 +11,7 @@
 #include "main.h"
 #include "spi.h"
 
+#include <stdbool.h>
 #include <string.h>
 
 #define BAND_ROWS (EPD4G_HEIGHT / 4)   /* 66 строк на полосу */
@@ -73,12 +74,27 @@ void purrgo_eink_selftest(void)
   const uint32_t t_full = HAL_GetTick();
   purrgo_log("EINK test: full rc=%d (%lu ms)", rc_full, (unsigned long)(t_full - t_init));
 
-  /* Аналог панели выключается до сна линий (правило hat_power.h). После ошибки состояние аналога неизвестно. */
-  const int rc_off = ((rc_init == EPD4G_OK) && (rc_full == EPD4G_OK)) ? epd4g_power_off() : epd4g_force_power_off();
-  const uint32_t t_off = HAL_GetTick();
-  purrgo_log("EINK test: power off rc=%d (%lu ms)", rc_off, (unsigned long)(t_off - t_full));
+  /*
+   * Шаг 6.3: что делать с панелью и линиями после кадра (PURRGO_STAGE6_EINK_SLEEP, см. eink_selftest.h).
+   * Аналог панели выключается до сна линий (правило hat_power.h). После ошибки состояние аналога неизвестно.
+   */
+  const bool ok = (rc_init == EPD4G_OK) && (rc_full == EPD4G_OK);
+  int rc_off;
 
-  purrgo_hat_sleep_lines();
+#if (PURRGO_STAGE6_EINK_SLEEP == 1) || (PURRGO_STAGE6_EINK_SLEEP == 2)
+  rc_off = ok ? epd4g_sleep() : epd4g_force_power_off();      /* питание аналога снято + команда deep sleep */
+  purrgo_log("EINK test: deep sleep rc=%d (%lu ms)", rc_off, (unsigned long)(HAL_GetTick() - t_full));
+#else
+  rc_off = ok ? epd4g_power_off() : epd4g_force_power_off();  /* только питание аналога */
+  purrgo_log("EINK test: power off rc=%d (%lu ms)", rc_off, (unsigned long)(HAL_GetTick() - t_full));
+#endif
+
+#if (PURRGO_STAGE6_EINK_SLEEP == 0) || (PURRGO_STAGE6_EINK_SLEEP == 1)
+  purrgo_hat_sleep_lines();                                   /* RST = Low, SPI1 выключен, линии Low, BUSY analog */
+#else
+  /* Варианты 2 и 3: HAT остаётся «проснувшимся» (RST, CS, DC = High, SPI1 включён): цена этого в токе простоя. */
+#endif
+  purrgo_log("EINK test: sleep variant %d", PURRGO_STAGE6_EINK_SLEEP);
   purrgo_hat_log_pins();
   purrgo_log("EINK test: total %lu ms", (unsigned long)(HAL_GetTick() - t0));
 }
