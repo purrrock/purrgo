@@ -48,6 +48,44 @@
 #define PURRGO_STAGE7_TX_GAP_MS 1000U
 #endif
 
+/*
+ * Шаг 7.3: -DPURRGO_STAGE7_GNSS_STOP=1 (только с PURRGO_STAGE7_GNSS_DMA=1) - в окне приёма МК спит в Stop 2, а не в
+ * Sleep. Приём идёт без ядра: LPUART1 (kernel clock HSI16, запрашивается самим LPUART1 по старт-биту), LPDMA1 и SRAM4
+ * в автономном режиме (RCC_SRDAMR). Источник LPUART1SEL переключается на HSI16 только на время окна и возвращается в
+ * PCLK3 в purrgo_gnss_probe_stop() (правило 7 Plan.md: HSI16 в мультиплексоре держит ток и вне окна). Пробуждение:
+ * будильник LPTIM1 (PURRGO_STAGE7_STOP_WAKE_MS) и половина/весь буфер LPDMA1 (запас). Скорость UART остаётся 38400.
+ *
+ * -DPURRGO_STAGE7_STOP_RXNE=1 - вариант для сравнения: дополнительно будить прерыванием RXNE LPUART1 по первому байту
+ * (разрешается только на время сна, под PRIMASK) и после пробуждения оставаться в Sleep, пока в буфер не перестанут
+ * поступать байты (PURRGO_STAGE7_STOP_QUIET_MS), как в старом проекте. Без него (по умолчанию) МК просыпается только
+ * по будильнику и забирает накопленное из буфера: пачка эпохи (260 мс на 38400 бод) проходит без участия ядра.
+ *
+ * -DPURRGO_STAGE7_HSI_KERNEL_ON=1 - запасной вариант, если в Stop 2 теряется первый байт: HSIKERON = 1 на время окна.
+ */
+#ifndef PURRGO_STAGE7_GNSS_STOP
+#define PURRGO_STAGE7_GNSS_STOP 0
+#endif
+#if (PURRGO_STAGE7_GNSS_STOP) && !(PURRGO_STAGE7_GNSS_DMA)
+#error "PURRGO_STAGE7_GNSS_STOP needs PURRGO_STAGE7_GNSS_DMA=1"
+#endif
+#ifndef PURRGO_STAGE7_STOP_RXNE
+#define PURRGO_STAGE7_STOP_RXNE 0
+#endif
+#ifndef PURRGO_STAGE7_HSI_KERNEL_ON
+#define PURRGO_STAGE7_HSI_KERNEL_ON 0
+#endif
+/* Период будильника во сне в окне, мс. Буфер 2048 байт при ~1000 байт/с заполняется за 2 с: не больше 1000. */
+#ifndef PURRGO_STAGE7_STOP_WAKE_MS
+#define PURRGO_STAGE7_STOP_WAKE_MS 250U
+#endif
+#if (PURRGO_STAGE7_STOP_WAKE_MS) < 1 || (PURRGO_STAGE7_STOP_WAKE_MS) > 1000
+#error "PURRGO_STAGE7_STOP_WAKE_MS must be 1..1000"
+#endif
+/* Тишина на входе, после которой можно в Stop 2 (только с PURRGO_STAGE7_STOP_RXNE), мс. */
+#ifndef PURRGO_STAGE7_STOP_QUIET_MS
+#define PURRGO_STAGE7_STOP_QUIET_MS 15U
+#endif
+
 /* Фикс не позже этого после EN = High считается горячим стартом, мс. */
 #ifndef PURRGO_STAGE4_HOT_MS
 #define PURRGO_STAGE4_HOT_MS 15000U
@@ -83,6 +121,11 @@ typedef struct
   uint32_t hacc_last_mm;   /* hAcc последнего PVT */
   uint16_t pdop_last;      /* PDOP * 100 последнего PVT */
   uint8_t  pvt_valid;      /* valid последнего PVT */
+  /* Шаг 7.3 (без PURRGO_STAGE7_GNSS_STOP не заполняется). */
+  uint32_t stop_entries;   /* сколько раз вошли в Stop 2 */
+  uint32_t sleep_entries;  /* сколько раз вместо Stop 2 спали в Sleep (в буфере были данные, ошибка, не было тишины) */
+  uint32_t dma_ht;         /* прерываний LPDMA1 по половине буфера */
+  uint32_t dma_tc;         /* прерываний LPDMA1 по заполнению буфера */
   uint32_t t_tx_ms[2];   /* когда отправлены MON-VER и VALSET, мс от t0 (PURRGO_PROBE_NEVER - не отправлялся) */
   uint8_t  tx_sent;      /* сколько кадров отправлено */
   uint8_t  tx_fail;      /* сколько отправок не удалось */
@@ -109,6 +152,16 @@ void purrgo_gnss_probe_stop(void);
 
 /* Разобрать накопленные байты. Из основного цикла, часто (кольцевой буфер 512 байт - около 130 мс потока). */
 void purrgo_gnss_probe_poll(void);
+
+#if PURRGO_STAGE7_GNSS_STOP
+/* Из главного цикла на каждом проходе после poll(): true - можно в Stop 2 (буфер вычитан, нет ошибки, при STOP_RXNE ещё и
+ * тишина не меньше PURRGO_STAGE7_STOP_QUIET_MS). Запоминает результат для purrgo_gnss_probe_stop_arm(). */
+bool purrgo_gnss_probe_stop_ready(uint32_t now_ms);
+/* Перед входом в Stop 2, PRIMASK взведён. false - в буфере уже есть необработанные байты или ошибка: спать в Sleep. */
+bool purrgo_gnss_probe_stop_arm(void);
+/* После сна, PRIMASK взведён: снять пробуждение по RXNE (если разрешено). */
+void purrgo_gnss_probe_stop_disarm(void);
+#endif
 
 /* Результат текущего или последнего окна. */
 const purrgo_gnss_probe_t *purrgo_gnss_probe_result(void);

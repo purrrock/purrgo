@@ -59,13 +59,19 @@ void purrgo_gnss_cycle_init(void);
 void purrgo_gnss_cycle_poll(void);
 /* Через сколько мс нужно разбудить МК (1..), или PURRGO_GNSS_CYCLE_NO_EVENT. */
 uint32_t purrgo_gnss_cycle_next_ms(void);
-/* true - окно открыто и идёт приём NMEA: в Stop 2 нельзя (LPUART1 в нём не принимает), спать только в Sleep. */
+/* true - окно открыто и идёт приём NMEA: пока не PURRGO_STAGE7_GNSS_STOP, в Stop 2 нельзя, спать только в Sleep. */
 bool purrgo_gnss_cycle_rx_active(void);
+/* Шаг 7.3 (PURRGO_STAGE7_GNSS_STOP): перед входом в Stop 2 в окне, PRIMASK взведён. false - спать в Sleep. */
+bool purrgo_gnss_cycle_stop_arm(void);
+/* После сна в окне, PRIMASK взведён. */
+void purrgo_gnss_cycle_stop_disarm(void);
 #else
 #define purrgo_gnss_cycle_init()    ((void)0)
 #define purrgo_gnss_cycle_poll()    ((void)0)
 #define purrgo_gnss_cycle_next_ms() PURRGO_GNSS_CYCLE_NO_EVENT
 #define purrgo_gnss_cycle_rx_active() false
+#define purrgo_gnss_cycle_stop_arm()  false
+#define purrgo_gnss_cycle_stop_disarm() ((void)0)
 #endif
 
 #endif /* PURRGO_GNSS_CYCLE_H */

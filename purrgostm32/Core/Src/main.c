@@ -492,8 +492,18 @@ int main(void)
       {
         if (purrgo_gnss_cycle_rx_active())
         {
-          /* Шаг 4.4: идёт приём NMEA, в Stop 2 LPUART1 не принимает - спим в Sleep (будят байты и будильник). */
-          __WFI();
+          /* Шаг 7.3: приём идёт по LPDMA1 без ядра (HSI16, автономный режим) - в Stop 2, если буфер вычитан.
+           * Иначе (и до шага 7.3, 4.4) спим в Sleep: будят байты и будильник. */
+          if (purrgo_gnss_cycle_stop_arm())
+          {
+            purrgo_clkdump_snapshot();
+            HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
+          }
+          else
+          {
+            __WFI();
+          }
+          purrgo_gnss_cycle_stop_disarm();
         }
         else
         {

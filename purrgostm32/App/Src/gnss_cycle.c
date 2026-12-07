@@ -57,6 +57,11 @@ static void report_window(const char *reason)
 
   purrgo_log("GNSS #%lu: %s (%s) fix=%ld ms sats=%u rtc=%s date=%s", (unsigned long)s_window, start, reason,
              rel_ms(r->t_fix_ms), (unsigned)r->sats, rtc, (r->date[0] != '\0') ? r->date : "-");
+#if PURRGO_STAGE7_GNSS_STOP
+  purrgo_log("GNSS #%lu: STOP2 entries=%lu sleep=%lu | LPDMA ht=%lu tc=%lu", (unsigned long)s_window,
+             (unsigned long)r->stop_entries, (unsigned long)r->sleep_entries, (unsigned long)r->dma_ht,
+             (unsigned long)r->dma_tc);
+#endif
   purrgo_log("GNSS #%lu: first byte=%ld nmea=%ld date=%ld ms, CCIPR3=0x%08lX", (unsigned long)s_window,
              rel_ms(r->t_byte_ms), rel_ms(r->t_nmea_ms), rel_ms(r->t_date_ms), (unsigned long)RCC->CCIPR3);
   purrgo_log("GNSS #%lu: bytes=%lu ok=%lu bad=%lu rxerr=%lu lost=%lu", (unsigned long)s_window, (unsigned long)r->bytes,
@@ -188,6 +193,27 @@ bool purrgo_gnss_cycle_rx_active(void)
 #endif
 }
 
+#if PURRGO_STAGE7_GNSS_STOP
+bool purrgo_gnss_cycle_stop_arm(void)
+{
+  return purrgo_gnss_cycle_rx_active() && purrgo_gnss_probe_stop_arm();
+}
+
+void purrgo_gnss_cycle_stop_disarm(void)
+{
+  purrgo_gnss_probe_stop_disarm();
+}
+#else
+bool purrgo_gnss_cycle_stop_arm(void)
+{
+  return false;
+}
+
+void purrgo_gnss_cycle_stop_disarm(void)
+{
+}
+#endif
+
 uint32_t purrgo_gnss_cycle_next_ms(void)
 {
   if (!s_active)
@@ -198,7 +224,18 @@ uint32_t purrgo_gnss_cycle_next_ms(void)
   uint32_t ms = (rem < 1) ? 1U : (uint32_t)rem;
 
 #if PURRGO_STAGE4_GNSS_RX
-#if PURRGO_STAGE7_GNSS_DMA
+#if PURRGO_STAGE7_GNSS_STOP
+  /* Шаг 7.3: во сне в окне будит будильник (и буфер LPDMA1 как запас); пока Stop 2 не разрешён - короткий сон в Sleep. */
+  if (purrgo_gnss_power_is_on())
+  {
+    const uint32_t cap = purrgo_gnss_probe_stop_ready(HAL_GetTick()) ? (uint32_t)PURRGO_STAGE7_STOP_WAKE_MS
+                                                                     : (uint32_t)PURRGO_STAGE7_STOP_QUIET_MS;
+    if (ms > cap)
+    {
+      ms = cap;
+    }
+  }
+#elif PURRGO_STAGE7_GNSS_DMA
   /* Приём по DMA не будит МК на каждый байт: буфер 2048 байт забираем не реже чем раз в 250 мс (gnss_probe.h). */
   if (purrgo_gnss_power_is_on() && (ms > 250U))
   {

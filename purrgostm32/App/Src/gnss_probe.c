@@ -163,6 +163,24 @@ static void dma_drain(void)
 }
 #endif /* PURRGO_STAGE7_GNSS_DMA */
 
+#if PURRGO_STAGE7_GNSS_DMA
+/* Приём по DMA: байты забирает dma_drain(), здесь только счётчики (запас для пробуждения из Stop 2). */
+void HAL_UART_RxHalfCpltCallback(UART_HandleTypeDef *huart)
+{
+  if (huart->Instance == LPUART1)
+  {
+    s_res.dma_ht++;
+  }
+}
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+  if (huart->Instance == LPUART1)
+  {
+    s_res.dma_tc++;
+  }
+}
+#else
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
   if (huart->Instance != LPUART1)
@@ -191,6 +209,7 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
     (void)HAL_UART_Receive_IT(&hlpuart1, &s_rx_byte, 1U);
   }
 }
+#endif
 
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 {
@@ -211,6 +230,98 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
     (void)HAL_UART_Receive_IT(&hlpuart1, &s_rx_byte, 1U);
   }
 }
+
+#if PURRGO_STAGE7_GNSS_STOP
+/*
+ * Шаг 7.3: LPUART1 на время окна переводится на kernel clock HSI16 и в автономный режим. MX_LPUART1_UART_Init() (CubeMX)
+ * выбирает PCLK3, который в Stop 2 не тактируется. HAL считает BRR от частоты выбранного источника и при выключенном
+ * HSI16 (HSION = 0) не знает его частоты, поэтому BRR пишется напрямую, при UE = 0.
+ * HAL_UART_Init() сбрасывает UESM: HAL_UARTEx_EnableStopMode() вызывается после него.
+ */
+#define PROBE_HSI16_HZ 16000000ULL
+
+static void stop_mode_setup(void)
+{
+  __HAL_UART_DISABLE(&hlpuart1);
+  __HAL_RCC_LPUART1_CONFIG(RCC_LPUART1CLKSOURCE_HSI);
+  hlpuart1.Instance->BRR = (uint32_t)((256ULL * PROBE_HSI16_HZ + (hlpuart1.Init.BaudRate / 2U)) / hlpuart1.Init.BaudRate);
+  __HAL_UART_ENABLE(&hlpuart1);
+  if (HAL_UARTEx_EnableStopMode(&hlpuart1) != HAL_OK)
+  {
+    purrgo_log("GNSS: LPUART1 Stop mode config failed");
+  }
+  SET_BIT(RCC->SRDAMR, RCC_SRDAMR_LPUART1AMEN | RCC_SRDAMR_LPDMA1AMEN | RCC_SRDAMR_SRAM4AMEN);
+#if PURRGO_STAGE7_HSI_KERNEL_ON
+  SET_BIT(RCC->CR, RCC_CR_HSIKERON);
+#endif
+}
+
+static void stop_mode_teardown(void)
+{
+  CLEAR_BIT(RCC->SRDAMR, RCC_SRDAMR_LPUART1AMEN | RCC_SRDAMR_LPDMA1AMEN | RCC_SRDAMR_SRAM4AMEN);
+#if PURRGO_STAGE7_HSI_KERNEL_ON
+  CLEAR_BIT(RCC->CR, RCC_CR_HSIKERON);
+#endif
+  __HAL_RCC_LPUART1_CONFIG(RCC_LPUART1CLKSOURCE_PCLK3);   /* правило 7: вне окна HSI16 в мультиплексоре быть не должно */
+}
+
+static bool s_gate_ok;        /* последний ответ stop_ready() */
+static uint16_t s_gate_head;
+static uint32_t s_gate_t_ms;
+
+bool purrgo_gnss_probe_stop_ready(uint32_t now_ms)
+{
+  s_gate_ok = false;
+  if (!s_running || s_dma_err)
+  {
+    return false;
+  }
+  const uint16_t head = dma_head();
+
+  if (head != s_dma_tail)
+  {
+    return false;   /* необработанные байты: сначала poll() */
+  }
+#if PURRGO_STAGE7_STOP_RXNE
+  if (head != s_gate_head)
+  {
+    s_gate_head = head;
+    s_gate_t_ms = now_ms;
+    return false;   /* поток идёт: ждём тишины */
+  }
+  if ((uint32_t)(now_ms - s_gate_t_ms) < PURRGO_STAGE7_STOP_QUIET_MS)
+  {
+    return false;
+  }
+#else
+  (void)now_ms;
+#endif
+  s_gate_ok = true;
+  return true;
+}
+
+bool purrgo_gnss_probe_stop_arm(void)
+{
+  /* Повторная проверка под PRIMASK: байт мог прийти после stop_ready(). */
+  if (!s_gate_ok || !s_running || s_dma_err || (dma_head() != s_dma_tail))
+  {
+    s_res.sleep_entries++;
+    return false;
+  }
+#if PURRGO_STAGE7_STOP_RXNE
+  __HAL_UART_ENABLE_IT(&hlpuart1, UART_IT_RXNE);
+#endif
+  s_res.stop_entries++;
+  return true;
+}
+
+void purrgo_gnss_probe_stop_disarm(void)
+{
+#if PURRGO_STAGE7_STOP_RXNE
+  __HAL_UART_DISABLE_IT(&hlpuart1, UART_IT_RXNE);
+#endif
+}
+#endif /* PURRGO_STAGE7_GNSS_STOP */
 
 void purrgo_gnss_probe_start(uint32_t t0_ms)
 {
@@ -240,6 +351,12 @@ void purrgo_gnss_probe_start(uint32_t t0_ms)
 #if PURRGO_STAGE7_GNSS_DMA
   MX_LPDMA1_Init();   /* тактирование LPDMA1, прерывание, канал (LINKEDLIST_NORMAL) */
   MX_LPUART1_UART_Init();
+#if PURRGO_STAGE7_GNSS_STOP
+  stop_mode_setup();
+  s_gate_ok = false;
+  s_gate_head = 0U;
+  s_gate_t_ms = HAL_GetTick();
+#endif
 #if !PURRGO_STAGE7_GNSS_TX
   tx_line_hiz();
 #endif
@@ -271,6 +388,9 @@ void purrgo_gnss_probe_stop(void)
   (void)HAL_DMA_DeInit(&handle_LPDMA1_Channel0);
   HAL_NVIC_DisableIRQ(LPDMA1_Channel0_IRQn);
   __HAL_RCC_LPDMA1_CLK_DISABLE();
+#if PURRGO_STAGE7_GNSS_STOP
+  stop_mode_teardown();
+#endif
 #else
   s_running = false;
   (void)HAL_UART_Abort(&hlpuart1);
