@@ -2,6 +2,7 @@
  * Шаг 4.4: приём NMEA и определение типа старта GNSS. См. gnss_probe.h.
  */
 #include "gnss_probe.h"
+#include "log.h"
 
 #include "main.h"
 #include "usart.h"
@@ -280,4 +281,14 @@ const purrgo_gnss_probe_t *purrgo_gnss_probe_result(void)
 bool purrgo_gnss_probe_has_fix(void)
 {
   return s_res.t_fix_ms != PURRGO_PROBE_NEVER;
+}
+
+void purrgo_gnss_log_uart_state(void)
+{
+  static const char *const names[4] = {"in", "out", "af", "an"};
+
+  purrgo_log("LPUART1: PA2=%s PA3=%s LPUART1EN=%d LPDMA1EN=%d LPUART1SEL=%lu", names[(GPIOA->MODER >> 4U) & 3U],
+             names[(GPIOA->MODER >> 6U) & 3U], (int)((RCC->APB3ENR & RCC_APB3ENR_LPUART1EN) != 0U),
+             (int)((RCC->AHB3ENR & RCC_AHB3ENR_LPDMA1EN) != 0U),
+             (unsigned long)((RCC->CCIPR3 & RCC_CCIPR3_LPUART1SEL) >> RCC_CCIPR3_LPUART1SEL_Pos));
 }

@@ -58,4 +58,10 @@ const purrgo_gnss_probe_t *purrgo_gnss_probe_result(void);
 /* true - результат содержит фикс. */
 bool purrgo_gnss_probe_has_fix(void);
 
+/*
+ * Шаг 7.1: одна строка в лог: режимы PA2 (TX) и PA3 (RX), включено ли тактирование LPUART1 и LPDMA1, источник kernel clock
+ * LPUART1 (CCIPR3.LPUART1SEL: 0 = PCLK3, правило 7). Ожидается: PA2=an PA3=an LPUART1EN=0 LPDMA1EN=0 LPUART1SEL=0.
+ */
+void purrgo_gnss_log_uart_state(void);
+
 #endif /* PURRGO_GNSS_PROBE_H */

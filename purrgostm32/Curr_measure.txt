@@ -50,3 +50,4 @@
 			6.3		f2fa7ac	-DPURRGO_STAGE6_EINK_SLEEP=1	SD, GNSS, HAT						0.27 mA
 			6.3		f2fa7ac	-DPURRGO_STAGE6_EINK_SLEEP=2	SD, GNSS, HAT						2.45 mA
 			6.3		f2fa7ac	-DPURRGO_STAGE6_EINK_SLEEP=3	SD, GNSS, HAT						2.22 mA
+			7.1		9fe656e	 								SD, GNSS, HAT						0.27 mA

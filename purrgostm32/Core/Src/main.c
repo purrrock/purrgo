@@ -34,6 +34,7 @@
 #include "log.h"
 #include "sd_drv.h"
 #include "hat_power.h"
+#include "gnss_probe.h"
 #include "eink_selftest.h"
 #include "timebase.h"
 /* USER CODE END Includes */
@@ -332,6 +333,12 @@ int main(void)
   /* Шаг 4.4: так же сразу выключаем LPUART1, включённый генерируемым MX_LPUART1_UART_Init() (тактирование отключено,
    * PA2 и PA3 снова в analog). Включается только на время окна GNSS (gnss_probe.c). */
   (void)HAL_UART_DeInit(&hlpuart1);
+  /* Шаг 7.1: так же сразу выключаем LPDMA1, включённый генерируемым MX_LPDMA1_Init() (канал 0 освобождён, прерывание
+   * отключено, тактирование LPDMA1 отключено). Канал заново инициализируется только на время окна GNSS (шаг 7.2, как
+   * в старом gnss_io.c: сначала HAL_DMAEx_List_Init() в режиме CIRCULAR и LinkQ, затем __HAL_LINKDMA). */
+  (void)HAL_DMA_DeInit(&handle_LPDMA1_Channel0);
+  HAL_NVIC_DisableIRQ(LPDMA1_Channel0_IRQn);
+  __HAL_RCC_LPDMA1_CLK_DISABLE();
   /* Шаг 3.5: так же сразу выключаем АЦП, включённый генерируемым MX_ADC1_Init() (регулятор АЦП, тактирование ADC12,
    * PB1 снова в analog). */
   (void)HAL_ADC_DeInit(&hadc1);
@@ -357,7 +364,7 @@ int main(void)
   alive_led_blink(300);
 
   /* Шаг 3.3: одна строка в лог при старте (причина сброса), затем флаги сброса очищаются. */
-  purrgo_log("PurrGO 6.1: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
+  purrgo_log("PurrGO 7.1: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
   __HAL_RCC_CLEAR_RESET_FLAGS();
   /* Шаг 4.1: контроль выключенного состояния по фактическим уровням выводов (оба должны быть 0). */
   purrgo_log("GNSS: off, GNSS_PWR=%d GNSS_EN=%d", (int)HAL_GPIO_ReadPin(GNSS_PWR_GPIO_Port, GNSS_PWR_Pin),
@@ -369,6 +376,9 @@ int main(void)
 
   /* Шаг 6.1: линии HAT во сне: контроль по фактическим режимам выводов (RST, SCK, MOSI, DC, CS: out/0, BUSY: an, SPI1=off). */
   purrgo_hat_log_pins();
+
+  /* Шаг 7.1: LPUART1 и LPDMA1 выключены: PA2 и PA3 в analog, тактирование выключено, источник LPUART1 = PCLK3 (CCIPR3 = 0). */
+  purrgo_gnss_log_uart_state();
 
   /* Шаг 3.6: одно измерение батарей при старте (АЦП включается и полностью выключается внутри). Строка лога нужна
    * всегда, поэтому при старте PURRGO_STAGE3_BATT_LOG не действует. */
