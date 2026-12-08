@@ -276,13 +276,14 @@ bool purrgo_gnss_probe_stop_ready(uint32_t now_ms)
   {
     return false;
   }
+#if PURRGO_STAGE7_STOP_RXNE
+  /* Вариант как в старом проекте: Stop 2 только после тишины на входе. */
   const uint16_t head = dma_head();
 
   if (head != s_dma_tail)
   {
     return false;   /* необработанные байты: сначала poll() */
   }
-#if PURRGO_STAGE7_STOP_RXNE
   if (head != s_gate_head)
   {
     s_gate_head = head;
@@ -302,8 +303,10 @@ bool purrgo_gnss_probe_stop_ready(uint32_t now_ms)
 
 bool purrgo_gnss_probe_stop_arm(void)
 {
-  /* Повторная проверка под PRIMASK: байт мог прийти после stop_ready(). */
-  if (!s_gate_ok || !s_running || s_dma_err || (dma_head() != s_dma_tail))
+  /* Под PRIMASK проверяется только состояние приёма. Байты, пришедшие после poll(), лежат в буфере LPDMA1 (SRAM4) и
+   * не мешают сну: их заберёт ближайшее пробуждение (будильник, при STOP_RXNE - ещё и RXNE). Шаг 7.3b: прежняя проверка
+   * head == tail уводила в Sleep 172 из 412 засыпаний, хотя поток не прерывается. */
+  if (!s_gate_ok || !s_running || s_dma_err)
   {
     s_res.sleep_entries++;
     return false;

@@ -154,10 +154,10 @@ void purrgo_gnss_probe_stop(void);
 void purrgo_gnss_probe_poll(void);
 
 #if PURRGO_STAGE7_GNSS_STOP
-/* Из главного цикла на каждом проходе после poll(): true - можно в Stop 2 (буфер вычитан, нет ошибки, при STOP_RXNE ещё и
- * тишина не меньше PURRGO_STAGE7_STOP_QUIET_MS). Запоминает результат для purrgo_gnss_probe_stop_arm(). */
+/* Из главного цикла на каждом проходе после poll(): true - можно в Stop 2 (приём идёт без ошибки; при STOP_RXNE ещё и
+ * буфер вычитан и тишина не меньше PURRGO_STAGE7_STOP_QUIET_MS). Запоминает результат для purrgo_gnss_probe_stop_arm(). */
 bool purrgo_gnss_probe_stop_ready(uint32_t now_ms);
-/* Перед входом в Stop 2, PRIMASK взведён. false - в буфере уже есть необработанные байты или ошибка: спать в Sleep. */
+/* Перед входом в Stop 2, PRIMASK взведён. false - приём в ошибке или не идёт: спать в Sleep. */
 bool purrgo_gnss_probe_stop_arm(void);
 /* После сна, PRIMASK взведён: снять пробуждение по RXNE (если разрешено). */
 void purrgo_gnss_probe_stop_disarm(void);
