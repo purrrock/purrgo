@@ -99,11 +99,14 @@ static void report_window(const char *reason)
 #if PURRGO_STAGE7_GNSS_MSGSET
   {
     /* Поток после NMEA off: байты с момента отправки ключа до конца окна. */
-    const uint32_t span = (r->t_msgset_ms == PURRGO_PROBE_NEVER) ? 0U : (r->t_last_ms - r->t_msgset_ms);
-    const uint32_t rate = (span != 0U) ? (uint32_t)(((r->bytes - r->bytes_at_msgset) * 1000ULL) / span) : 0U;
+    /* Без отправки NMEA off в этом окне (KEPT) поток считается за всё окно. */
+    const bool sent = (r->t_msgset_ms != PURRGO_PROBE_NEVER);
+    const uint32_t span = sent ? (r->t_last_ms - r->t_msgset_ms) : r->t_last_ms;
+    const uint32_t base = sent ? r->bytes_at_msgset : 0U;
+    const uint32_t rate = (span != 0U) ? (uint32_t)(((r->bytes - base) * 1000ULL) / span) : 0U;
 
-    purrgo_log("GNSS #%lu: MSGSET NMEA off at %ld ms, last NMEA at %ld ms, after: %lu B in %lu ms = %lu B/s", (unsigned long)s_window,
-               rel_ms(r->t_msgset_ms), rel_ms(r->t_nmea_last_ms), (unsigned long)(r->bytes - r->bytes_at_msgset),
+    purrgo_log("GNSS #%lu: MSGSET NMEA off at %ld ms, last NMEA at %ld ms, stream: %lu B in %lu ms = %lu B/s", (unsigned long)s_window,
+               rel_ms(r->t_msgset_ms), rel_ms(r->t_nmea_last_ms), (unsigned long)(r->bytes - base),
                (unsigned long)span, (unsigned long)rate);
   }
 #endif

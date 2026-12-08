@@ -362,7 +362,10 @@ void purrgo_gnss_probe_start(uint32_t t0_ms)
   s_res.t_msgset_ms = PURRGO_PROBE_NEVER;
 #if PURRGO_STAGE7_GNSS_BBR
   s_bbr_check = s_bbr_known;
-  s_bbr_force = false;
+  /* Окно с отправкой: модуль мог уже быть в UBX-режиме из BBR (тогда NMEA нет вообще и ждать его первой строки нельзя) -
+   * MON-VER уходит по таймеру, а не по первой строке NMEA. */
+  s_bbr_force = !s_bbr_known;
+  s_tx_due_ms = s_bbr_known ? 0U : (PURRGO_STAGE7_TX_FIRST_MS + 500U);
   s_res.cfg_mode = s_bbr_known ? PURRGO_CFG_KEPT : PURRGO_CFG_SENT;   /* KEPT уточняется в tx_poll */
 #endif
   s_res.t_nmea_last_ms = PURRGO_PROBE_NEVER;
