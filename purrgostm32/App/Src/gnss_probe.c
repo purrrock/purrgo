@@ -32,6 +32,14 @@ static uint8_t s_rx_byte;
 static ubx_parser_t s_ubx;
 static uint8_t s_tx_step;        /* сколько шагов передачи выполнено */
 static uint32_t s_tx_due_ms;     /* срок следующей отправки, мс от t0 */
+#if PURRGO_STAGE7_GNSS_BBR
+static bool s_bbr_known;         /* конфигурация записана в BBR модуля (живёт между окнами) */
+static bool s_bbr_check;         /* в этом окне ждём подтверждения BBR вместо отправки */
+static bool s_bbr_force;         /* BBR не подтвердился: отправка без ожидания первой строки NMEA */
+#define PROBE_CFG_LAYERS (UBX_LAYER_RAM | UBX_LAYER_BBR)
+#else
+#define PROBE_CFG_LAYERS UBX_LAYER_RAM
+#endif
 #endif
 
 /* Сборка строки. */
@@ -352,6 +360,11 @@ void purrgo_gnss_probe_start(uint32_t t0_ms)
     s_res.t_tx_ms[i] = PURRGO_PROBE_NEVER;
   }
   s_res.t_msgset_ms = PURRGO_PROBE_NEVER;
+#if PURRGO_STAGE7_GNSS_BBR
+  s_bbr_check = s_bbr_known;
+  s_bbr_force = false;
+  s_res.cfg_mode = s_bbr_known ? PURRGO_CFG_KEPT : PURRGO_CFG_SENT;   /* KEPT уточняется в tx_poll */
+#endif
   s_res.t_nmea_last_ms = PURRGO_PROBE_NEVER;
 #endif
 
@@ -383,6 +396,14 @@ void purrgo_gnss_probe_start(uint32_t t0_ms)
 
 void purrgo_gnss_probe_stop(void)
 {
+#if PURRGO_STAGE7_GNSS_BBR
+  /* Конфигурация считается лежащей в BBR, если все кадры ушли и модуль не ответил NAK. */
+  if (s_running && !s_bbr_check && (s_tx_step >= PURRGO_PROBE_TX_STEPS) && (s_res.nak == 0U) &&
+      (s_res.ack >= (PURRGO_PROBE_TX_STEPS - 1U)) && (s_res.cfg_mode != PURRGO_CFG_KEPT))
+  {
+    s_bbr_known = true;
+  }
+#endif
 #if PURRGO_STAGE7_GNSS_DMA
   if (s_running)
   {
@@ -517,7 +538,36 @@ static void tx_poll(uint32_t now_rel)
   uint8_t f[UBX_FRAME_OVERHEAD + 9U];
   size_t n;
 
+#if PURRGO_STAGE7_GNSS_BBR
+  if (s_bbr_check)
+  {
+    /* Окно с ожиданием BBR: только смотрим, что приходит. */
+    if (s_res.sentences != 0U)
+    {
+      /* пошёл NMEA: BBR потерян */
+    }
+    else if (s_res.pvt != 0U)
+    {
+      s_res.cfg_mode = PURRGO_CFG_KEPT;   /* UBX без NMEA с первых байт: конфигурация цела */
+      s_bbr_check = false;
+      s_tx_step = PURRGO_PROBE_TX_STEPS;
+      return;
+    }
+    else if (now_rel < PURRGO_STAGE7_BBR_WAIT_MS)
+    {
+      return;
+    }
+    s_res.cfg_mode = PURRGO_CFG_RESENT;
+    s_bbr_check = false;
+    s_bbr_known = false;
+    s_bbr_force = true;
+    s_tx_step = 0U;
+    s_tx_due_ms = now_rel;   /* без ожидания NMEA: MON-VER сразу */
+  }
+  if ((s_tx_step >= PURRGO_PROBE_TX_STEPS) || ((s_res.t_nmea_ms == PURRGO_PROBE_NEVER) && !s_bbr_force))
+#else
   if ((s_tx_step >= PURRGO_PROBE_TX_STEPS) || (s_res.t_nmea_ms == PURRGO_PROBE_NEVER))
+#endif
   {
     return;
   }
@@ -539,7 +589,7 @@ static void tx_poll(uint32_t now_rel)
     {
       return;
     }
-    n = ubx_build_valset_u1(f, sizeof f, UBX_LAYER_RAM, UBX_KEY_MSGOUT_NAV_PVT_UART1, 1U);
+    n = ubx_build_valset_u1(f, sizeof f, PROBE_CFG_LAYERS, UBX_KEY_MSGOUT_NAV_PVT_UART1, 1U);
   }
 #if PURRGO_STAGE7_GNSS_MSGSET
   else
@@ -551,13 +601,13 @@ static void tx_poll(uint32_t now_rel)
     }
     if (s_tx_step == 2U)
     {
-      n = ubx_build_valset_u1(f, sizeof f, UBX_LAYER_RAM, UBX_KEY_UART1OUTPROT_NMEA, 0U);
+      n = ubx_build_valset_u1(f, sizeof f, PROBE_CFG_LAYERS, UBX_KEY_UART1OUTPROT_NMEA, 0U);
       s_res.t_msgset_ms = now_rel;
       s_res.bytes_at_msgset = s_res.bytes;
     }
     else
     {
-      n = ubx_build_valset_u1(f, sizeof f, UBX_LAYER_RAM, UBX_KEY_MSGOUT_NAV_SAT_UART1, 1U);
+      n = ubx_build_valset_u1(f, sizeof f, PROBE_CFG_LAYERS, UBX_KEY_MSGOUT_NAV_SAT_UART1, 1U);
     }
   }
 #endif

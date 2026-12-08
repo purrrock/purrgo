@@ -73,6 +73,12 @@ static void report_window(const char *reason)
 #if PURRGO_STAGE7_GNSS_TX
   purrgo_log("GNSS #%lu: TX sent=%u fail=%u MON-VER at %ld ms, VALSET at %ld ms", (unsigned long)s_window,
              (unsigned)r->tx_sent, (unsigned)r->tx_fail, rel_ms(r->t_tx_ms[0]), rel_ms(r->t_tx_ms[1]));
+#if PURRGO_STAGE7_GNSS_BBR
+  purrgo_log("GNSS #%lu: CFG %s (TX sent=%u, first PVT %ld ms)", (unsigned long)s_window,
+             (r->cfg_mode == PURRGO_CFG_KEPT) ? "KEPT in BBR (nothing sent)"
+                                              : ((r->cfg_mode == PURRGO_CFG_RESENT) ? "RESENT (BBR lost)" : "SENT"),
+             (unsigned)r->tx_sent, rel_ms(r->t_pvt_ms));
+#endif
 #if PURRGO_STAGE7_GNSS_MSGSET
   for (uint32_t i = 2U; i < PURRGO_PROBE_TX_STEPS; i++)
   {

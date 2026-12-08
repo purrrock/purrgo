@@ -105,6 +105,26 @@
 #ifndef PURRGO_STAGE7_MSGSET_GAP_MS
 #define PURRGO_STAGE7_MSGSET_GAP_MS 500U
 #endif
+/*
+ * Шаг 7.6: -DPURRGO_STAGE7_GNSS_BBR=1 (только с PURRGO_STAGE7_GNSS_MSGSET=1) - конфигурация (NAV-PVT, NMEA off, по флагу
+ * NAV-SAT) пишется в слои RAM и BBR (layers = 0x03). В первом окне она отправляется как на 7.5. В следующих окнах ничего не
+ * отправляется: если сразу идут кадры UBX без единой строки NMEA, значит BBR модуля пережил снятие VCC ключом (cfg_mode =
+ * KEPT). Если пошёл NMEA (BBR потерян: резервное питание модуля, аппаратный сброс) или нет NAV-PVT за
+ * PURRGO_STAGE7_BBR_WAIT_MS, конфигурация отправляется заново (cfg_mode = RESENT).
+ */
+#ifndef PURRGO_STAGE7_GNSS_BBR
+#define PURRGO_STAGE7_GNSS_BBR 0
+#endif
+#if (PURRGO_STAGE7_GNSS_BBR) && !(PURRGO_STAGE7_GNSS_MSGSET)
+#error "PURRGO_STAGE7_GNSS_BBR needs PURRGO_STAGE7_GNSS_MSGSET=1"
+#endif
+#ifndef PURRGO_STAGE7_BBR_WAIT_MS
+#define PURRGO_STAGE7_BBR_WAIT_MS 4000U
+#endif
+#define PURRGO_CFG_SENT   0U   /* конфигурация отправлена в этом окне */
+#define PURRGO_CFG_KEPT   1U   /* не отправлялась: BBR модуля её сохранил */
+#define PURRGO_CFG_RESENT 2U   /* ожидали BBR, не подтвердился, отправлена заново */
+
 /* Сколько кадров передаётся модулю за окно: MON-VER, NAV-PVT и по флагам NMEA off и NAV-SAT. */
 #define PURRGO_PROBE_TX_STEPS (2U + (PURRGO_STAGE7_GNSS_MSGSET ? (1U + (PURRGO_STAGE7_MSGSET_SAT ? 1U : 0U)) : 0U))
 
@@ -149,6 +169,7 @@ typedef struct
   uint32_t dma_ht;         /* прерываний LPDMA1 по половине буфера */
   uint32_t dma_tc;         /* прерываний LPDMA1 по заполнению буфера */
   /* Шаг 7.5 (без PURRGO_STAGE7_GNSS_MSGSET не заполняется). */
+  uint8_t  cfg_mode;         /* PURRGO_CFG_*  (шаг 7.6) */
   uint32_t t_last_ms;        /* момент последнего poll(), мс от t0: конец окна */
   uint32_t t_nmea_last_ms;   /* последняя строка NMEA с верной суммой, мс от t0 */
   uint32_t t_msgset_ms;      /* когда отправлен CFG-UART1OUTPROT-NMEA = 0 (PURRGO_PROBE_NEVER - не отправлялся) */
