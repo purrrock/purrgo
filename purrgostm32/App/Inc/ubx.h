@@ -33,6 +33,10 @@
 /* CFG-MSGOUT-UBX_NAV_PVT_UART1 (U1, число сообщений на эпоху). */
 #define UBX_KEY_MSGOUT_NAV_PVT_UART1 0x20910007UL
 
+/* Шаг 7.5: CFG-UART1OUTPROT-NMEA (L): 0 - NMEA на UART1 не выдаётся совсем (один ключ вместо шести MSGOUT); CFG-MSGOUT-UBX_NAV_SAT_UART1 (U1). */
+#define UBX_KEY_UART1OUTPROT_NMEA    0x10740002UL
+#define UBX_KEY_MSGOUT_NAV_SAT_UART1 0x20910016UL
+
 /* Размер буфера данных разборщика: MON-VER с девятью расширениями ~ 310 байт, NAV-PVT 92. */
 #define UBX_PAYLOAD_MAX 400U
 /* Кадр без данных - 8 байт. */

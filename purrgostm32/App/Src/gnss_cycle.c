@@ -73,6 +73,12 @@ static void report_window(const char *reason)
 #if PURRGO_STAGE7_GNSS_TX
   purrgo_log("GNSS #%lu: TX sent=%u fail=%u MON-VER at %ld ms, VALSET at %ld ms", (unsigned long)s_window,
              (unsigned)r->tx_sent, (unsigned)r->tx_fail, rel_ms(r->t_tx_ms[0]), rel_ms(r->t_tx_ms[1]));
+#if PURRGO_STAGE7_GNSS_MSGSET
+  for (uint32_t i = 2U; i < PURRGO_PROBE_TX_STEPS; i++)
+  {
+    purrgo_log("GNSS #%lu: TX step %lu at %ld ms", (unsigned long)s_window, (unsigned long)i, rel_ms(r->t_tx_ms[i]));
+  }
+#endif
   purrgo_log("GNSS #%lu: UBX frames=%lu bad=%lu ack=%lu nak=%lu last_ack=%02X/%02X(%s)", (unsigned long)s_window,
              (unsigned long)r->ubx_frames, (unsigned long)r->ubx_bad, (unsigned long)r->ack, (unsigned long)r->nak,
              (unsigned)r->last_ack_cls, (unsigned)r->last_ack_id, r->last_ack_nak ? "NAK" : "ACK");
@@ -84,6 +90,17 @@ static void report_window(const char *reason)
   purrgo_log("GNSS #%lu: PVT hAcc first=%ld last=%lu mm pDOP=%u.%02u valid=0x%02X", (unsigned long)s_window,
              (r->hacc_first_mm == 0xFFFFFFFFU) ? -1L : (long)r->hacc_first_mm, (unsigned long)r->hacc_last_mm,
              (unsigned)(r->pdop_last / 100U), (unsigned)(r->pdop_last % 100U), (unsigned)r->pvt_valid);
+#if PURRGO_STAGE7_GNSS_MSGSET
+  {
+    /* Поток после NMEA off: байты с момента отправки ключа до конца окна. */
+    const uint32_t span = (r->t_msgset_ms == PURRGO_PROBE_NEVER) ? 0U : (r->t_last_ms - r->t_msgset_ms);
+    const uint32_t rate = (span != 0U) ? (uint32_t)(((r->bytes - r->bytes_at_msgset) * 1000ULL) / span) : 0U;
+
+    purrgo_log("GNSS #%lu: MSGSET NMEA off at %ld ms, last NMEA at %ld ms, after: %lu B in %lu ms = %lu B/s", (unsigned long)s_window,
+               rel_ms(r->t_msgset_ms), rel_ms(r->t_nmea_last_ms), (unsigned long)(r->bytes - r->bytes_at_msgset),
+               (unsigned long)span, (unsigned long)rate);
+  }
+#endif
   purrgo_log("VER: sw=%s", (r->ver_sw[0] != '\0') ? r->ver_sw : "-");
   for (uint32_t i = 0U; i < (sizeof r->ver_ext / sizeof r->ver_ext[0]); i += 2U)
   {

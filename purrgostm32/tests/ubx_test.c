@@ -60,6 +60,14 @@ int main(void)
   CHECK(buf[6] == 0 && buf[7] == 0x01 && buf[10] == 0x07 && buf[11] == 0x00 && buf[12] == 0x91 && buf[13] == 0x20 &&
         buf[14] == 0x01);
 
+  /* Шаг 7.5: VALSET CFG-UART1OUTPROT-NMEA = 0 (L) в RAM: ключ 0x10740002, значение 0. */
+  uint8_t nmea_off[32];
+
+  n = ubx_build_valset_u1(nmea_off, sizeof nmea_off, UBX_LAYER_RAM, UBX_KEY_UART1OUTPROT_NMEA, 0U);
+  CHECK(n == 17U);
+  CHECK(nmea_off[10] == 0x02 && nmea_off[11] == 0x00 && nmea_off[12] == 0x74 && nmea_off[13] == 0x10 &&
+        nmea_off[14] == 0x00);
+
   /* Разбор собственного кадра: мусор, затем кадр, затем второй кадр подряд. */
   uint8_t stream[128];
   size_t m = 0;

@@ -347,8 +347,12 @@ void purrgo_gnss_probe_start(uint32_t t0_ms)
   s_res.t_pvt_fix_ms = PURRGO_PROBE_NEVER;
   s_res.t_pvt_3d_ms = PURRGO_PROBE_NEVER;
   s_res.hacc_first_mm = 0xFFFFFFFFU;
-  s_res.t_tx_ms[0] = PURRGO_PROBE_NEVER;
-  s_res.t_tx_ms[1] = PURRGO_PROBE_NEVER;
+  for (uint32_t i = 0U; i < PURRGO_PROBE_TX_STEPS; i++)
+  {
+    s_res.t_tx_ms[i] = PURRGO_PROBE_NEVER;
+  }
+  s_res.t_msgset_ms = PURRGO_PROBE_NEVER;
+  s_res.t_nmea_last_ms = PURRGO_PROBE_NEVER;
 #endif
 
 #if PURRGO_STAGE7_GNSS_DMA
@@ -467,6 +471,24 @@ static void handle_ubx(const ubx_parser_t *u, uint32_t now_rel)
         s_res.t_pvt_3d_ms = now_rel;
         s_res.hacc_first_mm = pvt.hacc_mm;
       }
+#if PURRGO_STAGE7_GNSS_MSGSET
+      /* NMEA выключается: окно и итог (fix+hold, HOT/COLD, спутники, дата) живут по NAV-PVT. */
+      if (fix_ok && (pvt.fix_type >= 2U) && (s_res.t_fix_ms == PURRGO_PROBE_NEVER))
+      {
+        s_res.t_fix_ms = now_rel;
+      }
+      s_res.sats = pvt.num_sv;
+      if ((s_res.date[0] == '\0') && ((pvt.valid & UBX_PVT_VALID_DATE) != 0U))
+      {
+        s_res.date[0] = (char)('0' + (pvt.day / 10U));
+        s_res.date[1] = (char)('0' + (pvt.day % 10U));
+        s_res.date[2] = (char)('0' + (pvt.month / 10U));
+        s_res.date[3] = (char)('0' + (pvt.month % 10U));
+        s_res.date[4] = (char)('0' + ((pvt.year % 100U) / 10U));
+        s_res.date[5] = (char)('0' + (pvt.year % 10U));
+        s_res.date[6] = '\0';
+      }
+#endif
       s_res.hacc_last_mm = pvt.hacc_mm;
       s_res.pdop_last = pvt.pdop;
       s_res.pvt_valid = pvt.valid;
@@ -489,13 +511,13 @@ static bool tx_frame(const uint8_t *f, size_t n)
   return (n != 0U) && (HAL_UART_Transmit(&hlpuart1, (uint8_t *)f, (uint16_t)n, 100U) == HAL_OK);
 }
 
-/* Расписание передачи (из purrgo_gnss_probe_poll): MON-VER, затем VALSET NAV-PVT. */
+/* Расписание передачи (из purrgo_gnss_probe_poll): MON-VER, VALSET NAV-PVT, (7.5) NMEA off и NAV-SAT. */
 static void tx_poll(uint32_t now_rel)
 {
   uint8_t f[UBX_FRAME_OVERHEAD + 9U];
   size_t n;
 
-  if ((s_tx_step >= 2U) || (s_res.t_nmea_ms == PURRGO_PROBE_NEVER))
+  if ((s_tx_step >= PURRGO_PROBE_TX_STEPS) || (s_res.t_nmea_ms == PURRGO_PROBE_NEVER))
   {
     return;
   }
@@ -511,7 +533,7 @@ static void tx_poll(uint32_t now_rel)
     }
     n = ubx_build_poll(f, sizeof f, UBX_CLS_MON, UBX_ID_MON_VER);
   }
-  else
+  else if (s_tx_step == 1U)
   {
     if ((int32_t)(now_rel - (s_res.t_tx_ms[0] + PURRGO_STAGE7_TX_GAP_MS)) < 0)
     {
@@ -519,6 +541,26 @@ static void tx_poll(uint32_t now_rel)
     }
     n = ubx_build_valset_u1(f, sizeof f, UBX_LAYER_RAM, UBX_KEY_MSGOUT_NAV_PVT_UART1, 1U);
   }
+#if PURRGO_STAGE7_GNSS_MSGSET
+  else
+  {
+    /* Шаг 7.5: по одному ключу, следующий после паузы (ACK приходит в потоке и считается в ack/nak). */
+    if ((int32_t)(now_rel - (s_res.t_tx_ms[s_tx_step - 1U] + PURRGO_STAGE7_MSGSET_GAP_MS)) < 0)
+    {
+      return;
+    }
+    if (s_tx_step == 2U)
+    {
+      n = ubx_build_valset_u1(f, sizeof f, UBX_LAYER_RAM, UBX_KEY_UART1OUTPROT_NMEA, 0U);
+      s_res.t_msgset_ms = now_rel;
+      s_res.bytes_at_msgset = s_res.bytes;
+    }
+    else
+    {
+      n = ubx_build_valset_u1(f, sizeof f, UBX_LAYER_RAM, UBX_KEY_MSGOUT_NAV_SAT_UART1, 1U);
+    }
+  }
+#endif
   s_res.t_tx_ms[s_tx_step] = now_rel;
   if (tx_frame(f, n))
   {
@@ -653,6 +695,7 @@ static void finish_line(uint32_t now_rel)
   *star = '\0';
 
   s_res.sentences++;
+  s_res.t_nmea_last_ms = now_rel;
   if (s_res.t_nmea_ms == PURRGO_PROBE_NEVER)
   {
     s_res.t_nmea_ms = now_rel;
@@ -721,8 +764,9 @@ void purrgo_gnss_probe_poll(void)
   if (s_running)
   {
     dma_drain();
+    s_res.t_last_ms = HAL_GetTick() - s_t0_ms;
 #if PURRGO_STAGE7_GNSS_TX
-    tx_poll(HAL_GetTick() - s_t0_ms);
+    tx_poll(s_res.t_last_ms);
 #endif
   }
 #else

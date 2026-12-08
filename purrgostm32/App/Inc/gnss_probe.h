@@ -86,6 +86,28 @@
 #define PURRGO_STAGE7_STOP_QUIET_MS 15U
 #endif
 
+/*
+ * Шаг 7.5: -DPURRGO_STAGE7_GNSS_MSGSET=1 (только с PURRGO_STAGE7_GNSS_TX=1) - после VALSET NAV-PVT тем же способом (слой
+ * RAM, по одному ключу, через PURRGO_STAGE7_MSGSET_GAP_MS) уходит CFG-UART1OUTPROT-NMEA = 0: NMEA на UART1 выключается
+ * совсем, остаётся поток UBX. Фикс, число спутников и дата для окна (fix+hold, HOT/COLD) берутся из NAV-PVT (раньше из
+ * NMEA). -DPURRGO_STAGE7_MSGSET_SAT=1 - дополнительно NAV-SAT (ключ CFG-MSGOUT-UBX_NAV_SAT_UART1 = 1), чтобы увидеть цену
+ * этого сообщения в потоке (~260 байт при 20 спутниках).
+ */
+#ifndef PURRGO_STAGE7_GNSS_MSGSET
+#define PURRGO_STAGE7_GNSS_MSGSET 0
+#endif
+#if (PURRGO_STAGE7_GNSS_MSGSET) && !(PURRGO_STAGE7_GNSS_TX)
+#error "PURRGO_STAGE7_GNSS_MSGSET needs PURRGO_STAGE7_GNSS_TX=1"
+#endif
+#ifndef PURRGO_STAGE7_MSGSET_SAT
+#define PURRGO_STAGE7_MSGSET_SAT 0
+#endif
+#ifndef PURRGO_STAGE7_MSGSET_GAP_MS
+#define PURRGO_STAGE7_MSGSET_GAP_MS 500U
+#endif
+/* Сколько кадров передаётся модулю за окно: MON-VER, NAV-PVT и по флагам NMEA off и NAV-SAT. */
+#define PURRGO_PROBE_TX_STEPS (2U + (PURRGO_STAGE7_GNSS_MSGSET ? (1U + (PURRGO_STAGE7_MSGSET_SAT ? 1U : 0U)) : 0U))
+
 /* Фикс не позже этого после EN = High считается горячим стартом, мс. */
 #ifndef PURRGO_STAGE4_HOT_MS
 #define PURRGO_STAGE4_HOT_MS 15000U
@@ -126,7 +148,12 @@ typedef struct
   uint32_t sleep_entries;  /* сколько раз вместо Stop 2 спали в Sleep (в буфере были данные, ошибка, не было тишины) */
   uint32_t dma_ht;         /* прерываний LPDMA1 по половине буфера */
   uint32_t dma_tc;         /* прерываний LPDMA1 по заполнению буфера */
-  uint32_t t_tx_ms[2];   /* когда отправлены MON-VER и VALSET, мс от t0 (PURRGO_PROBE_NEVER - не отправлялся) */
+  /* Шаг 7.5 (без PURRGO_STAGE7_GNSS_MSGSET не заполняется). */
+  uint32_t t_last_ms;        /* момент последнего poll(), мс от t0: конец окна */
+  uint32_t t_nmea_last_ms;   /* последняя строка NMEA с верной суммой, мс от t0 */
+  uint32_t t_msgset_ms;      /* когда отправлен CFG-UART1OUTPROT-NMEA = 0 (PURRGO_PROBE_NEVER - не отправлялся) */
+  uint32_t bytes_at_msgset;  /* принято байт к этому моменту */
+  uint32_t t_tx_ms[PURRGO_PROBE_TX_STEPS];   /* когда отправлены MON-VER и VALSET, мс от t0 (PURRGO_PROBE_NEVER - не отправлялся) */
   uint8_t  tx_sent;      /* сколько кадров отправлено */
   uint8_t  tx_fail;      /* сколько отправок не удалось */
   uint8_t  last_ack_cls; /* последний ответ ACK/NAK: класс и номер подтверждаемого кадра */
