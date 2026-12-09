@@ -20,6 +20,7 @@
 #include "main.h"
 #include "adc.h"
 #include "icache.h"
+#include "iwdg.h"
 #include "lpdma.h"
 #include "usart.h"
 #include "spi.h"
@@ -325,6 +326,7 @@ int main(void)
   MX_ADC1_Init();
   MX_LPUART1_UART_Init();
   MX_SPI1_Init();
+  MX_IWDG_Init();
   MX_SPI2_Init();
   /* USER CODE BEGIN 2 */
   /* Шаг 3.2: USART1 включён генерируемым MX_USART1_UART_Init(), лога ещё нет: сразу выключаем (тактирование USART1
@@ -540,10 +542,12 @@ void SystemClock_Config(void)
 
   /** Initializes the CPU, AHB and APB buses clocks
   */
-  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_MSI;
+  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_LSI|RCC_OSCILLATORTYPE_MSI;
+  RCC_OscInitStruct.LSIState = RCC_LSI_ON;
   RCC_OscInitStruct.MSIState = RCC_MSI_ON;
   RCC_OscInitStruct.MSICalibrationValue = RCC_MSICALIBRATION_DEFAULT;
   RCC_OscInitStruct.MSIClockRange = RCC_MSIRANGE_4;
+  RCC_OscInitStruct.LSIDiv = RCC_LSI_DIV1;
   RCC_OscInitStruct.PLL.PLLState = RCC_PLL_NONE;
   if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
   {
