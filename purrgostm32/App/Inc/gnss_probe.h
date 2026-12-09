@@ -125,8 +125,26 @@
 #define PURRGO_CFG_KEPT   1U   /* не отправлялась: BBR модуля её сохранил */
 #define PURRGO_CFG_RESENT 2U   /* ожидали BBR, не подтвердился, отправлена заново */
 
-/* Сколько кадров передаётся модулю за окно: MON-VER, NAV-PVT и по флагам NMEA off и NAV-SAT. */
-#define PURRGO_PROBE_TX_STEPS (2U + (PURRGO_STAGE7_GNSS_MSGSET ? (1U + (PURRGO_STAGE7_MSGSET_SAT ? 1U : 0U)) : 0U))
+/*
+ * Шаг 7.7: -DPURRGO_STAGE7_GNSS_PSM=1 (только с PURRGO_STAGE7_GNSS_MSGSET=1) - приёмник в PSMCT (циклическое слежение,
+ * CFG-PM-OPERATEMODE = 2). Как в /stm32: после сообщений уходят CFG-SIGNAL-SBAS_ENA = 0 и CFG-SIGNAL-BDS_B1C_ENA = 0
+ * (в PSM эти сигналы не поддерживаются; слои как у остальной конфигурации, с BBR_ключом - RAM и BBR), затем
+ * CFG-PM-DONOTENTEROFF = 1 и CFG-PM-OPERATEMODE = 2 - только в слой RAM (в BBR приёмник PSMCT отклоняет, а после снятия
+ * VCC RAM пуста, то есть полная мощность). Поэтому эти два ключа уходят в каждом окне, в том числе в окне KEPT
+ * (шаг 7.6): постоянная часть конфигурации остаётся в BBR, изменяемая отправляется заново. Период решений PSMCT
+ * задаёт CFG-RATE-MEAS (заводские 1 с). В итоге окна: распределение psmState из NAV-PVT (4 - слежение с экономией).
+ */
+#ifndef PURRGO_STAGE7_GNSS_PSM
+#define PURRGO_STAGE7_GNSS_PSM 0
+#endif
+#if (PURRGO_STAGE7_GNSS_PSM) && !(PURRGO_STAGE7_GNSS_MSGSET)
+#error "PURRGO_STAGE7_GNSS_PSM needs PURRGO_STAGE7_GNSS_MSGSET=1"
+#endif
+/* Сколько кадров передаётся модулю за окно: MON-VER, NAV-PVT и по флагам NMEA off, NAV-SAT, 4 кадра PSM. */
+#define PURRGO_PROBE_TX_STEPS \
+  (2U + (PURRGO_STAGE7_GNSS_MSGSET ? (1U + (PURRGO_STAGE7_MSGSET_SAT ? 1U : 0U)) : 0U) + (PURRGO_STAGE7_GNSS_PSM ? 4U : 0U))
+/* Первый кадр, который уходит в каждом окне (в том числе KEPT): ключи PSM, только в RAM. */
+#define PURRGO_PROBE_TX_VOLATILE_FIRST (PURRGO_PROBE_TX_STEPS - (PURRGO_STAGE7_GNSS_PSM ? 2U : 0U))
 
 /* Фикс не позже этого после EN = High считается горячим стартом, мс. */
 #ifndef PURRGO_STAGE4_HOT_MS
@@ -170,6 +188,7 @@ typedef struct
   uint32_t dma_tc;         /* прерываний LPDMA1 по заполнению буфера */
   /* Шаг 7.5 (без PURRGO_STAGE7_GNSS_MSGSET не заполняется). */
   uint8_t  cfg_mode;         /* PURRGO_CFG_*  (шаг 7.6) */
+  uint16_t psm_cnt[8];       /* решений NAV-PVT по psmState (flags bit 2..4), шаг 7.7 */
   uint32_t t_last_ms;        /* момент последнего poll(), мс от t0: конец окна */
   uint32_t t_nmea_last_ms;   /* последняя строка NMEA с верной суммой, мс от t0 */
   uint32_t t_msgset_ms;      /* когда отправлен CFG-UART1OUTPROT-NMEA = 0 (PURRGO_PROBE_NEVER - не отправлялся) */

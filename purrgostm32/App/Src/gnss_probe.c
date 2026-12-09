@@ -513,6 +513,7 @@ static void handle_ubx(const ubx_parser_t *u, uint32_t now_rel)
         s_res.date[6] = '\0';
       }
 #endif
+      s_res.psm_cnt[(pvt.flags >> 2) & 7U]++;
       s_res.hacc_last_mm = pvt.hacc_mm;
       s_res.pdop_last = pvt.pdop;
       s_res.pvt_valid = pvt.valid;
@@ -536,6 +537,30 @@ static bool tx_frame(const uint8_t *f, size_t n)
 }
 
 /* Расписание передачи (из purrgo_gnss_probe_poll): MON-VER, VALSET NAV-PVT, (7.5) NMEA off и NAV-SAT. */
+/* Кадры VALSET по порядку (индекс в таблице + 1 = номер шага, шаг 0 - опрос MON-VER). */
+typedef struct
+{
+  uint32_t key;
+  uint8_t  value;
+  uint8_t  layers;
+} probe_cfg_item_t;
+
+static const probe_cfg_item_t k_cfg[PURRGO_PROBE_TX_STEPS - 1U] = {
+  { UBX_KEY_MSGOUT_NAV_PVT_UART1, 1U, PROBE_CFG_LAYERS },
+#if PURRGO_STAGE7_GNSS_MSGSET
+  { UBX_KEY_UART1OUTPROT_NMEA, 0U, PROBE_CFG_LAYERS },
+#if PURRGO_STAGE7_MSGSET_SAT
+  { UBX_KEY_MSGOUT_NAV_SAT_UART1, 1U, PROBE_CFG_LAYERS },
+#endif
+#endif
+#if PURRGO_STAGE7_GNSS_PSM
+  { UBX_KEY_SIGNAL_SBAS_ENA, 0U, PROBE_CFG_LAYERS },
+  { UBX_KEY_SIGNAL_BDS_B1C_ENA, 0U, PROBE_CFG_LAYERS },
+  { UBX_KEY_PM_DONOTENTEROFF, 1U, UBX_LAYER_RAM },
+  { UBX_KEY_PM_OPERATEMODE, UBX_PM_MODE_PSMCT, UBX_LAYER_RAM },
+#endif
+};
+
 static void tx_poll(uint32_t now_rel)
 {
   uint8_t f[UBX_FRAME_OVERHEAD + 9U];
@@ -551,9 +576,10 @@ static void tx_poll(uint32_t now_rel)
     }
     else if (s_res.pvt != 0U)
     {
-      s_res.cfg_mode = PURRGO_CFG_KEPT;   /* UBX без NMEA с первых байт: конфигурация цела */
+      s_res.cfg_mode = PURRGO_CFG_KEPT;   /* UBX без NMEA с первых байт: постоянная часть конфигурации цела */
       s_bbr_check = false;
-      s_tx_step = PURRGO_PROBE_TX_STEPS;
+      s_tx_step = PURRGO_PROBE_TX_VOLATILE_FIRST;   /* без PSM это конец расписания: ничего не отправляется */
+      s_tx_due_ms = now_rel;
       return;
     }
     else if (now_rel < PURRGO_STAGE7_BBR_WAIT_MS)
@@ -567,53 +593,38 @@ static void tx_poll(uint32_t now_rel)
     s_tx_step = 0U;
     s_tx_due_ms = now_rel;   /* без ожидания NMEA: MON-VER сразу */
   }
-  if ((s_tx_step >= PURRGO_PROBE_TX_STEPS) || ((s_res.t_nmea_ms == PURRGO_PROBE_NEVER) && !s_bbr_force))
+  if ((s_tx_step >= PURRGO_PROBE_TX_STEPS) || ((s_res.t_nmea_ms == PURRGO_PROBE_NEVER) && !s_bbr_force && (s_tx_step == 0U)))
 #else
-  if ((s_tx_step >= PURRGO_PROBE_TX_STEPS) || (s_res.t_nmea_ms == PURRGO_PROBE_NEVER))
+  if ((s_tx_step >= PURRGO_PROBE_TX_STEPS) || ((s_res.t_nmea_ms == PURRGO_PROBE_NEVER) && (s_tx_step == 0U)))
 #endif
+  {
+    return;
+  }
+  if ((s_tx_step == 0U) && (s_tx_due_ms == 0U))
+  {
+    s_tx_due_ms = s_res.t_nmea_ms + PURRGO_STAGE7_TX_FIRST_MS;   /* модуль уже говорит, но даём ему догрузиться */
+  }
+  if ((int32_t)(now_rel - s_tx_due_ms) < 0)
   {
     return;
   }
   if (s_tx_step == 0U)
   {
-    if (s_tx_due_ms == 0U)
-    {
-      s_tx_due_ms = s_res.t_nmea_ms + PURRGO_STAGE7_TX_FIRST_MS;   /* модуль уже говорит, но даём ему догрузиться */
-    }
-    if ((int32_t)(now_rel - s_tx_due_ms) < 0)
-    {
-      return;
-    }
     n = ubx_build_poll(f, sizeof f, UBX_CLS_MON, UBX_ID_MON_VER);
   }
-  else if (s_tx_step == 1U)
-  {
-    if ((int32_t)(now_rel - (s_res.t_tx_ms[0] + PURRGO_STAGE7_TX_GAP_MS)) < 0)
-    {
-      return;
-    }
-    n = ubx_build_valset_u1(f, sizeof f, PROBE_CFG_LAYERS, UBX_KEY_MSGOUT_NAV_PVT_UART1, 1U);
-  }
-#if PURRGO_STAGE7_GNSS_MSGSET
   else
   {
-    /* Шаг 7.5: по одному ключу, следующий после паузы (ACK приходит в потоке и считается в ack/nak). */
-    if ((int32_t)(now_rel - (s_res.t_tx_ms[s_tx_step - 1U] + PURRGO_STAGE7_MSGSET_GAP_MS)) < 0)
+    const probe_cfg_item_t *it = &k_cfg[s_tx_step - 1U];
+
+    n = ubx_build_valset_u1(f, sizeof f, it->layers, it->key, it->value);
+#if PURRGO_STAGE7_GNSS_MSGSET
+    if (it->key == UBX_KEY_UART1OUTPROT_NMEA)
     {
-      return;
-    }
-    if (s_tx_step == 2U)
-    {
-      n = ubx_build_valset_u1(f, sizeof f, PROBE_CFG_LAYERS, UBX_KEY_UART1OUTPROT_NMEA, 0U);
       s_res.t_msgset_ms = now_rel;
       s_res.bytes_at_msgset = s_res.bytes;
     }
-    else
-    {
-      n = ubx_build_valset_u1(f, sizeof f, PROBE_CFG_LAYERS, UBX_KEY_MSGOUT_NAV_SAT_UART1, 1U);
-    }
-  }
 #endif
+  }
   s_res.t_tx_ms[s_tx_step] = now_rel;
   if (tx_frame(f, n))
   {
@@ -624,6 +635,8 @@ static void tx_poll(uint32_t now_rel)
     s_res.tx_fail++;
   }
   s_tx_step++;
+  /* Пауза до следующего кадра: после MON-VER длиннее (модулю надо ответить), дальше по одному ключу. */
+  s_tx_due_ms = now_rel + ((s_tx_step == 1U) ? PURRGO_STAGE7_TX_GAP_MS : PURRGO_STAGE7_MSGSET_GAP_MS);
 }
 #endif /* PURRGO_STAGE7_GNSS_TX */
 

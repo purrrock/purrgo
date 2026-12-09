@@ -37,6 +37,13 @@
 #define UBX_KEY_UART1OUTPROT_NMEA    0x10740002UL
 #define UBX_KEY_MSGOUT_NAV_SAT_UART1 0x20910016UL
 
+/* Шаг 7.7: набор систем и энергосбережение (CFG-SIGNAL-*, CFG-PM-*), ключи из SPG 5.10 (как в /stm32). */
+#define UBX_KEY_SIGNAL_SBAS_ENA     0x10310020UL   /* L: в PSM SBAS не принимается */
+#define UBX_KEY_SIGNAL_BDS_B1C_ENA  0x1031000FUL   /* L: BeiDou B1C в PSM не поддерживается */
+#define UBX_KEY_PM_DONOTENTEROFF    0x10D00008UL   /* L: при потере фикса не уходить в Inactive */
+#define UBX_KEY_PM_OPERATEMODE      0x20D00001UL   /* E1: 0 FULL, 1 PSMOO, 2 PSMCT */
+#define UBX_PM_MODE_PSMCT           2U
+
 /* Размер буфера данных разборщика: MON-VER с девятью расширениями ~ 310 байт, NAV-PVT 92. */
 #define UBX_PAYLOAD_MAX 400U
 /* Кадр без данных - 8 байт. */
