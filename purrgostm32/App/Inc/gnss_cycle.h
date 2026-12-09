@@ -30,6 +30,28 @@
 #endif
 
 /*
+ * Шаг 7.8: -DPURRGO_STAGE7_GNSS_DUTY=1 - окнами и паузами управляет автомат gnss_duty.h вместо фиксированных
+ * PURRGO_STAGE4_GNSS_ON_S / _OFF_S / _HOLD_S (они в этом режиме не используются и могут не задаваться):
+ *   - окно кончается, когда принят фикс (NAV-PVT: gnssFixOK, 3D, hAcc не хуже 30 м, иначе ждать лучшего до 3 с),
+ *     или по таймауту: горячий 25 с, холодный 90 с (растёт на 60 с после каждого промаха до 240 с);
+ *   - холодное окно: первое включение, фикс старше 2 ч, приёмник не знает времени, конфигурация в BBR потеряна (RESENT);
+ *   - пауза после принятого фикса: период 15 с минус время работы; после промахов 30, 60, 120, 240, 480, 600 с;
+ *   - непрерывный режим (PSMCT) при слабом небе в 7.8a отключён (slow_count = 0): включается шагом 7.8b.
+ * Нужны PURRGO_STAGE4_GNSS_RX, PURRGO_STAGE7_GNSS_DMA, _TX, _MSGSET и _BBR (решения берутся из NAV-PVT), без
+ * PURRGO_STAGE7_GNSS_PSM (PSMCT в 7.8b включается только в непрерывном режиме). Пример:
+ *   cmake --preset Release "-DCMAKE_C_FLAGS=-DPURRGO_STAGE4_GNSS_RX=1 -DPURRGO_STAGE7_GNSS_DMA=1 -DPURRGO_STAGE7_GNSS_TX=1
+ *     -DPURRGO_STAGE7_GNSS_STOP=1 -DPURRGO_STAGE7_GNSS_MSGSET=1 -DPURRGO_STAGE7_GNSS_BBR=1 -DPURRGO_STAGE7_GNSS_DUTY=1"
+ */
+#ifndef PURRGO_STAGE7_GNSS_DUTY
+#define PURRGO_STAGE7_GNSS_DUTY 0
+#endif
+#if PURRGO_STAGE7_GNSS_DUTY && ((PURRGO_STAGE4_GNSS_ON_S) == 0)
+/* Цикл включается значением ON_S != 0 (весь код под этим условием); в режиме DUTY число не используется. */
+#undef PURRGO_STAGE4_GNSS_ON_S
+#define PURRGO_STAGE4_GNSS_ON_S 1
+#endif
+
+/*
  * Шаг 4.4: -DPURRGO_STAGE4_GNSS_RX=1 - в каждом окне принимать NMEA (gnss_probe.h), определять тип старта и писать итог в
  * лог. Окно кончается через PURRGO_STAGE4_GNSS_HOLD_S секунд после первого фикса (0 - не раньше ON_S), но не позже
  * ON_S (ON_S в этом режиме - предельное ожидание фикса). Пока окно открыто, МК спит в Sleep, а не в Stop 2.
