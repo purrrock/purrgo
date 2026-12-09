@@ -223,7 +223,8 @@ void purrgo_gnss_probe_stop_disarm(void);
 
 #if PURRGO_STAGE7_GNSS_TX
 /*
- * Шаг 7.8b: перевести приёмник в PSMCT в уже идущем окне. Ключи уходят по одному из purrgo_gnss_probe_poll() с паузой
+ * Шаг 7.8b: перевести приёмник в PSMCT в уже идущем окне. Сейчас не вызывается (непрерывный режим убран, Plan.md),
+ * оставлено проверенным на железе (ack 4 из 4) на случай долгих окон. Ключи уходят по одному из purrgo_gnss_probe_poll() с паузой
  * PURRGO_STAGE7_MSGSET_GAP_MS, после того как закончена обычная отправка окна: CFG-SIGNAL-SBAS_ENA = 0,
  * CFG-SIGNAL-BDS_B1C_ENA = 0 (в PSM не поддерживаются), CFG-PM-DONOTENTEROFF = 1, CFG-PM-OPERATEMODE = 2. Все четыре
  * только в слой RAM: после снятия VCC они пропадают вместе с питанием, BBR (NAV-PVT, NMEA off) остаётся прежним и

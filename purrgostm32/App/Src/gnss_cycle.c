@@ -25,7 +25,7 @@
 #error "PURRGO_STAGE7_GNSS_DUTY needs PURRGO_STAGE4_GNSS_RX, PURRGO_STAGE7_GNSS_DMA, _TX, _MSGSET and _BBR = 1"
 #endif
 #if PURRGO_STAGE7_GNSS_PSM
-#error "PURRGO_STAGE7_GNSS_DUTY and PURRGO_STAGE7_GNSS_PSM cannot be combined: PSMCT goes on only in continuous mode (PURRGO_STAGE7_GNSS_CONT)"
+#error "PURRGO_STAGE7_GNSS_DUTY and PURRGO_STAGE7_GNSS_PSM cannot be combined: PSMCT in every window does not pay off (Plan.md, 7.7)"
 #endif
 #endif
 
@@ -99,7 +99,7 @@ static void report_window(const char *reason)
 #if PURRGO_STAGE7_GNSS_TX
   purrgo_log("GNSS #%lu: TX sent=%u fail=%u MON-VER at %ld ms, VALSET at %ld ms", (unsigned long)s_window,
              (unsigned)r->tx_sent, (unsigned)r->tx_fail, rel_ms(r->t_tx_ms[0]), rel_ms(r->t_tx_ms[1]));
-#if PURRGO_STAGE7_GNSS_PSM || PURRGO_STAGE7_GNSS_CONT
+#if PURRGO_STAGE7_GNSS_PSM
   purrgo_log("GNSS #%lu: PSM keys sent=%u fail=%u at %ld ms", (unsigned long)s_window, (unsigned)r->psm_tx_sent,
              (unsigned)r->psm_tx_fail, rel_ms(r->t_psm_ms));
   purrgo_log("GNSS #%lu: PSM states (NAV-PVT flags): off=%u en=%u acq=%u trk=%u opt=%u inact=%u", (unsigned long)s_window,
@@ -249,15 +249,6 @@ static void duty_op_off(void *ctx)
   end_window(s_duty.why);
 }
 
-#if PURRGO_STAGE7_GNSS_CONT
-/* Приёмник остаётся включённым: ключи PSM уходят из poll() по одному (не блокирует). */
-static void duty_op_cont(void *ctx)
-{
-  (void)ctx;
-  purrgo_gnss_probe_enter_psm();
-}
-#endif
-
 /* Решения автомата в лог. Строки идут после отчёта окна (report_window) и строки GNSS #n: off. */
 static void duty_log_events(void)
 {
@@ -281,28 +272,12 @@ static void duty_log_events(void)
     purrgo_log("DUTY #%lu: ACCEPT (%s), first fix %lu ms, window %lu ms, hAcc %ld mm", n, s_duty.why,
                (unsigned long)s_duty.last_ttf_ms, (unsigned long)s_duty.last_on_ms,
                (s_duty.last_hacc_mm == 0xFFFFFFFFU) ? -1L : (long)s_duty.last_hacc_mm);
-    if (s_duty.state != PURRGO_GNSS_DUTY_CONT)
-    {
-      purrgo_log("DUTY #%lu: pause %lu s, heavy windows in a row %u (continuous at %u, heavy above %u %% of %lu s)", n,
-                 (unsigned long)(s_duty.last_pause_ms / 1000U), (unsigned)s_duty.heavy_run,
-                 (unsigned)s_duty.cfg.heavy_count, (unsigned)s_duty.cfg.heavy_pct,
-                 (unsigned long)(s_duty.cfg.period_ms / 1000U));
-    }
+    purrgo_log("DUTY #%lu: pause %lu s", n, (unsigned long)(s_duty.last_pause_ms / 1000U));
   }
   if ((ev & PURRGO_GNSS_DUTY_EV_MISS) != 0U)
   {
     purrgo_log("DUTY #%lu: MISS (%s), %u in a row, pause %lu s", n, s_duty.why, (unsigned)s_duty.misses,
                (unsigned long)(s_duty.last_pause_ms / 1000U));
-  }
-  if ((ev & PURRGO_GNSS_DUTY_EV_CONT) != 0U)
-  {
-    purrgo_log("DUTY #%lu: continuous mode (%u heavy windows in a row, each above %u %% of the %lu s period)", n,
-               (unsigned)s_duty.cfg.heavy_count, (unsigned)s_duty.cfg.heavy_pct,
-               (unsigned long)(s_duty.cfg.period_ms / 1000U));
-  }
-  if ((ev & PURRGO_GNSS_DUTY_EV_RETRY) != 0U)
-  {
-    purrgo_log("DUTY #%lu: continuous mode ended by time, trying the cycle again", n);
   }
 }
 #endif
@@ -311,17 +286,10 @@ void purrgo_gnss_cycle_init(void)
 {
   s_active = true;
 #if PURRGO_STAGE7_GNSS_DUTY
-#if PURRGO_STAGE7_GNSS_CONT
-  static const purrgo_gnss_duty_ops_t ops = { duty_op_on, duty_op_off, duty_op_cont };
-#else
-  static const purrgo_gnss_duty_ops_t ops = { duty_op_on, duty_op_off, NULL };
-#endif
+  static const purrgo_gnss_duty_ops_t ops = { duty_op_on, duty_op_off };
   purrgo_gnss_duty_cfg_t cfg;
 
   purrgo_gnss_duty_cfg_default(&cfg);
-#if !PURRGO_STAGE7_GNSS_CONT
-  cfg.heavy_count = 0U;   /* без PURRGO_STAGE7_GNSS_CONT непрерывного режима нет (как в 7.8a) */
-#endif
   purrgo_gnss_duty_init(&s_duty, &cfg, &ops, NULL);
   s_duty_pending = true;
 #else

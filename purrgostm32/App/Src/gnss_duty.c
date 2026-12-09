@@ -59,11 +59,7 @@ void purrgo_gnss_duty_cfg_default(purrgo_gnss_duty_cfg_t *cfg)
   cfg->min_pause_ms    = (uint32_t)PURRGO_GNSS_DUTY_MIN_PAUSE_S * 1000U;
   cfg->miss_pause_ms   = (uint32_t)PURRGO_GNSS_DUTY_MISS_PAUSE_S * 1000U;
   cfg->backoff_max_ms  = (uint32_t)PURRGO_GNSS_DUTY_BACKOFF_MAX_S * 1000U;
-  cfg->cont_retry_ms   = (uint32_t)PURRGO_GNSS_DUTY_CONT_RETRY_S * 1000U;
-  cfg->cont_loss_ms    = (uint32_t)PURRGO_GNSS_DUTY_CONT_LOSS_S * 1000U;
   cfg->min_fix_type    = (uint8_t)PURRGO_GNSS_DUTY_MIN_FIX_TYPE;
-  cfg->heavy_pct       = (uint8_t)PURRGO_GNSS_DUTY_HEAVY_PCT;
-  cfg->heavy_count     = (uint8_t)PURRGO_GNSS_DUTY_HEAVY_COUNT;
 }
 
 void purrgo_gnss_duty_init(purrgo_gnss_duty_t *d, const purrgo_gnss_duty_cfg_t *cfg, const purrgo_gnss_duty_ops_t *ops,
@@ -205,22 +201,8 @@ static void miss(purrgo_gnss_duty_t *d, uint32_t now_ms, const char *why)
   do_power_off(d, why);
   d->misses = (d->misses < UINT16_MAX) ? (uint16_t)(d->misses + 1U) : d->misses;
   d->misses_total++;
-  d->heavy_run = 0U;
   d->events |= PURRGO_GNSS_DUTY_EV_MISS;
   go_off(d, now_ms, backoff_pause_ms(d));
-}
-
-static void enter_continuous(purrgo_gnss_duty_t *d, uint32_t now_ms)
-{
-  d->state = PURRGO_GNSS_DUTY_CONT;
-  d->t_cont_start = now_ms;
-  d->t_cont_fix = now_ms;
-  d->heavy_run = 0U;
-  d->events |= PURRGO_GNSS_DUTY_EV_CONT;
-  if (d->ops.enter_continuous != NULL)
-  {
-    d->ops.enter_continuous(d->ctx);
-  }
 }
 
 static void accept(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_duty_input_t *in, const char *why)
@@ -236,21 +218,6 @@ static void accept(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_dut
   d->last_fix_ms = now_ms;
   d->why = why;
   d->events |= PURRGO_GNSS_DUTY_EV_ACCEPT;
-  if (!d->long_timeout)
-  {
-    /* Горячее окно: тяжёлое, если оно заняло больше доли периода (счёт в 64 битах: период может быть часами). */
-    const bool heavy = ((uint64_t)on_ms * 100U) > ((uint64_t)d->cfg.period_ms * d->cfg.heavy_pct);
-
-    d->heavy_run = heavy ? ((d->heavy_run < UINT8_MAX) ? (uint8_t)(d->heavy_run + 1U) : d->heavy_run) : 0U;
-  }
-  /* Холодное окно длинное из-за холодного старта, а не слабого неба: счёт тяжёлых не меняется. */
-
-  if ((d->cfg.heavy_count != 0U) && (d->heavy_run >= d->cfg.heavy_count))
-  {
-    enter_continuous(d, now_ms);
-    return;
-  }
-
   do_power_off(d, why);
   /* Период считается от начала включения: пауза = период минус время работы. */
   uint32_t pause = (d->cfg.period_ms > on_ms) ? (d->cfg.period_ms - on_ms) : 0U;
@@ -273,7 +240,6 @@ void purrgo_gnss_duty_start(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo
     in = &none;
   }
   d->misses = 0U;
-  d->heavy_run = 0U;
   d->have_fix = recent_fix;
   d->last_fix_ms = now_ms;
   d->last_pause_ms = d->cfg.period_ms;
@@ -358,33 +324,6 @@ static void tick_hold(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_
   }
 }
 
-static void tick_cont(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_duty_input_t *in)
-{
-  if (in->fix_seq != d->seq_seen)
-  {
-    d->seq_seen = in->fix_seq;
-    if (fix_ok(d, in))
-    {
-      d->t_cont_fix = now_ms;
-      d->have_fix = true;
-      d->last_fix_ms = now_ms;
-      d->misses = 0U;
-    }
-  }
-  if (since(now_ms, d->t_cont_fix) >= d->cfg.cont_loss_ms)
-  {
-    miss(d, now_ms, "lost in continuous mode");
-    return;
-  }
-  if (since(now_ms, d->t_cont_start) >= d->cfg.cont_retry_ms)
-  {
-    do_power_off(d, "continuous retry");
-    d->heavy_run = 0U;
-    d->events |= PURRGO_GNSS_DUTY_EV_RETRY;
-    go_off(d, now_ms, d->cfg.min_pause_ms);
-  }
-}
-
 void purrgo_gnss_duty_tick(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_duty_input_t *in)
 {
   purrgo_gnss_duty_input_t none;
@@ -412,9 +351,6 @@ void purrgo_gnss_duty_tick(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_
     break;
   case PURRGO_GNSS_DUTY_HOLD:
     tick_hold(d, now_ms, in);
-    break;
-  case PURRGO_GNSS_DUTY_CONT:
-    tick_cont(d, now_ms, in);
     break;
   case PURRGO_GNSS_DUTY_STOPPED:
   default:
@@ -445,15 +381,6 @@ uint32_t purrgo_gnss_duty_wait_ms(const purrgo_gnss_duty_t *d, uint32_t now_ms)
 
     return (d->cfg.hold_ms > spent) ? (d->cfg.hold_ms - spent) : 0U;
   }
-  case PURRGO_GNSS_DUTY_CONT:
-  {
-    const uint32_t loss_spent = since(now_ms, d->t_cont_fix);
-    const uint32_t retry_spent = since(now_ms, d->t_cont_start);
-    const uint32_t loss = (d->cfg.cont_loss_ms > loss_spent) ? (d->cfg.cont_loss_ms - loss_spent) : 0U;
-    const uint32_t retry = (d->cfg.cont_retry_ms > retry_spent) ? (d->cfg.cont_retry_ms - retry_spent) : 0U;
-
-    return min_u32(loss, retry);
-  }
   case PURRGO_GNSS_DUTY_STOPPED:
   default:
     return UINT32_MAX;
@@ -465,10 +392,6 @@ uint32_t purrgo_gnss_duty_fix_timeout_ms(const purrgo_gnss_duty_t *d)
   if (d == NULL)
   {
     return FIX_TIMEOUT_MARGIN_MS;
-  }
-  if (d->state == PURRGO_GNSS_DUTY_CONT)
-  {
-    return d->cfg.cont_loss_ms + FIX_TIMEOUT_MARGIN_MS;
   }
   const uint32_t pause = (d->last_pause_ms != 0U) ? d->last_pause_ms : d->cfg.period_ms;
 
