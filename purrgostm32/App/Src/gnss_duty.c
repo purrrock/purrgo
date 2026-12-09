@@ -56,6 +56,7 @@ void purrgo_gnss_duty_cfg_default(purrgo_gnss_duty_cfg_t *cfg)
   cfg->cold_age_ms     = (uint32_t)PURRGO_GNSS_DUTY_COLD_AGE_S * 1000U;
   cfg->hold_ms         = (uint32_t)PURRGO_GNSS_DUTY_HOLD_MS;
   cfg->accept_hacc_mm  = (uint32_t)PURRGO_GNSS_DUTY_ACCEPT_HACC_M * 1000U;
+  cfg->best_hacc_mm    = (uint32_t)PURRGO_GNSS_DUTY_BEST_HACC_M * 1000U;
   cfg->min_pause_ms    = (uint32_t)PURRGO_GNSS_DUTY_MIN_PAUSE_S * 1000U;
   cfg->miss_pause_ms   = (uint32_t)PURRGO_GNSS_DUTY_MISS_PAUSE_S * 1000U;
   cfg->backoff_max_ms  = (uint32_t)PURRGO_GNSS_DUTY_BACKOFF_MAX_S * 1000U;
@@ -171,6 +172,7 @@ static void start_search(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gn
   d->cold_why = cold_reason_at_start(d, now_ms);
   d->long_timeout = (d->cold_why != NULL);
   d->time_seen = false;
+  d->best_only = false;
   d->events |= PURRGO_GNSS_DUTY_EV_ON;
   do_power_on(d);   /* может блокировать: момент включения уже взят */
 }
@@ -263,6 +265,16 @@ static bool fix_ok(const purrgo_gnss_duty_t *d, const purrgo_gnss_duty_input_t *
   return in->valid && ((in->fix_type == 0U) || (in->fix_type >= d->cfg.min_fix_type));
 }
 
+/*
+ * Лучший доступный фикс: gnssFixOK = 0, но приёмник считает позицию (тип не хуже минимального, 2D или 3D) и hAcc известна
+ * и не хуже best_hacc_mm. Тип 0 ("не передан") и 1 ("нет фикса") сюда не попадают.
+ */
+static bool fix_best(const purrgo_gnss_duty_t *d, const purrgo_gnss_duty_input_t *in)
+{
+  return !in->valid && (d->cfg.best_hacc_mm != 0U) && (in->fix_type >= 2U) && (in->fix_type >= d->cfg.min_fix_type) &&
+         in->acc_valid && (in->hacc_mm <= d->cfg.best_hacc_mm);
+}
+
 static bool good_enough(const purrgo_gnss_duty_t *d, const purrgo_gnss_duty_input_t *in)
 {
   return (d->cfg.hold_ms == 0U) || (in->acc_valid && (in->hacc_mm <= d->cfg.accept_hacc_mm));
@@ -287,12 +299,15 @@ static void tick_search(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gns
     {
       mark_cold(d, "receiver does not know the time");
     }
-    if (fix_ok(d, in))
+    const bool ok = fix_ok(d, in);
+
+    if (ok || fix_best(d, in))
     {
       d->t_fix = now_ms;
+      d->best_only = !ok;
       if (good_enough(d, in))
       {
-        accept(d, now_ms, in, "fix");
+        accept(d, now_ms, in, ok ? "fix" : "best available");
         return;
       }
       d->state = PURRGO_GNSS_DUTY_HOLD;
@@ -311,16 +326,22 @@ static void tick_hold(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_
   if (in->fix_seq != d->seq_seen)
   {
     d->seq_seen = in->fix_seq;
-    if (fix_ok(d, in) && good_enough(d, in))
+    const bool ok = fix_ok(d, in);
+
+    if (ok)
     {
-      accept(d, now_ms, in, "fix");
+      d->best_only = false;
+    }
+    if ((ok || fix_best(d, in)) && good_enough(d, in))
+    {
+      accept(d, now_ms, in, d->best_only ? "best available" : "fix");
       return;
     }
   }
   /* Фикс уже получен: по истечении ожидания принимается любой (даже если точность не улучшилась). */
   if (since(now_ms, d->t_fix) >= d->cfg.hold_ms)
   {
-    accept(d, now_ms, in, "accuracy not reached");
+    accept(d, now_ms, in, d->best_only ? "best available" : "accuracy not reached");
   }
 }
 

@@ -60,6 +60,7 @@ static purrgo_gnss_duty_cfg_t cfg_test(void)
     c.cold_age_ms = 7200000U;
     c.hold_ms = 3000U;
     c.accept_hacc_mm = 30000U;
+    c.best_hacc_mm = 100000U;
     c.min_pause_ms = 1000U;
     c.miss_pause_ms = 30000U;
     c.backoff_max_ms = 600000U;
@@ -125,6 +126,7 @@ static void test_cfg_default_from_macros(void)
     CHECK(c.cold_timeout_ms == 90000U && c.cold_step_ms == 60000U && c.cold_max_ms == 240000U);
     CHECK(c.cold_age_ms == 7200000U && c.hold_ms == 3000U && c.accept_hacc_mm == 30000U);
     CHECK(c.min_fix_type == PURRGO_GNSS_DUTY_MIN_FIX_TYPE);
+    CHECK(c.min_fix_type == 2U && c.best_hacc_mm == (uint32_t)PURRGO_GNSS_DUTY_BEST_HACC_M * 1000U && c.best_hacc_mm == 100000U);
     /* Холодный таймаут длиннее горячего, а горячий короче периода пауз: иначе цикл бессмыслен. */
     CHECK(c.cold_timeout_ms > c.fix_timeout_ms);
     CHECK(c.min_pause_ms < c.period_ms);
@@ -216,7 +218,9 @@ static void test_fix_type_and_validity_required(void)
     purrgo_gnss_duty_start(&s.d, s.now, &s.in, true);
     epoch(&s, true, 2U, true, 5000U);                               /* 2D при минимуме 3D */
     step(&s, 100U);
-    epoch(&s, false, 3U, true, 5000U);                              /* тип 3D, но gnssFixOK = 0 */
+    epoch(&s, false, 1U, true, 5000U);                              /* gnssFixOK = 0 и тип "нет фикса" */
+    step(&s, 100U);
+    epoch(&s, false, 0U, true, 5000U);                              /* gnssFixOK = 0 и тип не передан */
     step(&s, 100U);
     epoch(&s, true, 1U, true, 5000U);                               /* valid, но приёмник сам пишет "нет фикса" */
     step(&s, 100U);
@@ -240,6 +244,120 @@ static void test_fix_type_and_validity_required(void)
     epoch(&t, true, 2U, true, 5000U);
     step(&t, 100U);
     CHECK(t.off == 1);
+}
+
+static void test_best_available_fix(void)
+{
+    sim_t s;
+
+    /* 3D без gnssFixOK, hAcc 35 м (7.8b-1): окно не кончается промахом, а ждёт HOLD и принимает лучший доступный. */
+    sim_init(&s, cfg_test(), 0U);
+    purrgo_gnss_duty_start(&s.d, s.now, &s.in, true);
+    step(&s, 2000U);
+    epoch(&s, false, 3U, true, 35000U);
+    step(&s, 100U);
+    CHECK(s.d.state == PURRGO_GNSS_DUTY_HOLD && s.off == 0 && s.d.best_only);
+    step(&s, 3000U);
+    CHECK(s.off == 1 && s.d.state == PURRGO_GNSS_DUTY_OFF && s.d.misses == 0U);
+    CHECK(strcmp(s.d.why, "best available") == 0 && s.d.last_hacc_mm == 35000U);
+    CHECK(s.d.last_ttf_ms >= 2000U && s.d.last_ttf_ms <= 2200U && s.d.last_on_ms >= 5000U && s.d.last_on_ms <= 5300U);
+    const uint32_t wait = purrgo_gnss_duty_wait_ms(&s.d, s.now);
+
+    CHECK(wait >= 9000U && wait <= 10000U);                         /* обычная пауза периода, а не лестница промахов */
+
+    /* Достаточная точность (20 м) принимается сразу, тоже как лучший доступный. */
+    sim_t t;
+
+    sim_init(&t, cfg_test(), 0U);
+    purrgo_gnss_duty_start(&t.d, t.now, &t.in, true);
+    epoch(&t, false, 3U, true, 20000U);
+    step(&t, 100U);
+    CHECK(t.off == 1 && strcmp(t.d.why, "best available") == 0);
+
+    /* Потом пришёл настоящий фикс с хорошей точностью: причина "fix". */
+    sim_t u;
+
+    sim_init(&u, cfg_test(), 0U);
+    purrgo_gnss_duty_start(&u.d, u.now, &u.in, true);
+    epoch(&u, false, 3U, true, 40000U);
+    step(&u, 1000U);
+    CHECK(u.d.state == PURRGO_GNSS_DUTY_HOLD && u.d.best_only);
+    epoch(&u, true, 3U, true, 12000U);
+    step(&u, 100U);
+    CHECK(u.off == 1 && strcmp(u.d.why, "fix") == 0 && !u.d.best_only);
+
+    /* Настоящий фикс с плохой точностью и без улучшения: причина прежняя, не "best available". */
+    sim_t v;
+
+    sim_init(&v, cfg_test(), 0U);
+    purrgo_gnss_duty_start(&v.d, v.now, &v.in, true);
+    epoch(&v, false, 3U, true, 40000U);
+    step(&v, 500U);
+    epoch(&v, true, 3U, true, 60000U);
+    step(&v, 3300U);
+    CHECK(v.off == 1 && strcmp(v.d.why, "accuracy not reached") == 0);
+}
+
+static void test_best_available_limits(void)
+{
+    sim_t s;
+
+    /* hAcc хуже предела 100 м: не фикс, окно кончается промахом. */
+    sim_init(&s, cfg_test(), 0U);
+    purrgo_gnss_duty_start(&s.d, s.now, &s.in, true);
+    epoch(&s, false, 3U, true, 150000U);
+    step(&s, 26000U);
+    CHECK(s.off == 1 && s.d.misses == 1U && strcmp(s.d.why, "timeout") == 0);
+
+    /* hAcc неизвестна (acc_valid = false): не фикс. */
+    sim_t t;
+
+    sim_init(&t, cfg_test(), 0U);
+    purrgo_gnss_duty_start(&t.d, t.now, &t.in, true);
+    epoch(&t, false, 3U, true, 0xFFFFFFFFU);
+    step(&t, 26000U);
+    CHECK(t.d.misses == 1U);
+
+    /* best_hacc_mm = 0: выключено. */
+    sim_t u;
+    purrgo_gnss_duty_cfg_t c = cfg_test();
+
+    c.best_hacc_mm = 0U;
+    sim_init(&u, c, 0U);
+    purrgo_gnss_duty_start(&u.d, u.now, &u.in, true);
+    epoch(&u, false, 3U, true, 5000U);
+    step(&u, 26000U);
+    CHECK(u.d.misses == 1U);
+
+    /* 2D без gnssFixOK при минимуме 3D (cfg_test) не годится, при минимуме 2D годится. */
+    sim_t v;
+
+    sim_init(&v, cfg_test(), 0U);
+    purrgo_gnss_duty_start(&v.d, v.now, &v.in, true);
+    epoch(&v, false, 2U, true, 20000U);
+    step(&v, 100U);
+    CHECK(v.off == 0 && v.d.state == PURRGO_GNSS_DUTY_SEARCH);
+
+    sim_t w;
+    purrgo_gnss_duty_cfg_t c2 = cfg_test();
+
+    c2.min_fix_type = 2U;
+    sim_init(&w, c2, 0U);
+    purrgo_gnss_duty_start(&w.d, w.now, &w.in, true);
+    epoch(&w, false, 2U, true, 20000U);
+    step(&w, 100U);
+    CHECK(w.off == 1 && strcmp(w.d.why, "best available") == 0);
+
+    /* Новое окно начинает с best_only = false. */
+    sim_t x;
+
+    sim_init(&x, cfg_test(), 0U);
+    purrgo_gnss_duty_start(&x.d, x.now, &x.in, true);
+    epoch(&x, false, 3U, true, 20000U);
+    step(&x, 100U);
+    CHECK(x.off == 1);
+    step_until_on(&x, 1, 60000U);
+    CHECK(x.d.state == PURRGO_GNSS_DUTY_SEARCH && !x.d.best_only);
 }
 
 static void test_hold_waits_for_accuracy(void)
@@ -831,6 +949,8 @@ int main(void)
     test_null_arguments();
     test_bbr_lost_makes_window_cold();
     test_bbr_lost_window_without_fix_grows_cold_window();
+    test_best_available_fix();
+    test_best_available_limits();
     test_slow_windows_always_power_off();
     test_window_length_is_reported();
     test_events_and_reasons();
