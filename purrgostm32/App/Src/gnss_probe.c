@@ -32,6 +32,9 @@ static uint8_t s_rx_byte;
 static ubx_parser_t s_ubx;
 static uint8_t s_tx_step;        /* сколько шагов передачи выполнено */
 static uint32_t s_tx_due_ms;     /* срок следующей отправки, мс от t0 */
+static bool s_psm_req;           /* запрошен переход в PSMCT в этом окне */
+static uint8_t s_psm_step;       /* сколько ключей PSM отправлено */
+static uint32_t s_psm_due_ms;    /* срок следующей отправки, мс от t0 (0 - при ближайшем poll) */
 #if PURRGO_STAGE7_GNSS_BBR
 static bool s_bbr_known;         /* конфигурация записана в BBR модуля (живёт между окнами) */
 static bool s_bbr_check;         /* в этом окне ждём подтверждения BBR вместо отправки */
@@ -350,6 +353,10 @@ void purrgo_gnss_probe_start(uint32_t t0_ms)
   ubx_parser_reset(&s_ubx);
   s_tx_step = 0U;
   s_tx_due_ms = 0U;
+  s_psm_req = false;
+  s_psm_step = 0U;
+  s_psm_due_ms = 0U;
+  s_res.t_psm_ms = PURRGO_PROBE_NEVER;
   s_res.t_pvt_ms = PURRGO_PROBE_NEVER;
   s_res.t_pvt_time_ms = PURRGO_PROBE_NEVER;
   s_res.t_pvt_fix_ms = PURRGO_PROBE_NEVER;
@@ -560,6 +567,65 @@ static const probe_cfg_item_t k_cfg[PURRGO_PROBE_TX_STEPS - 1U] = {
   { UBX_KEY_PM_OPERATEMODE, UBX_PM_MODE_PSMCT, UBX_LAYER_RAM },
 #endif
 };
+
+/* Шаг 7.8b: ключи PSM, отправляемые в уже идущем окне (только слой RAM, см. purrgo_gnss_probe_enter_psm). */
+#define PROBE_PSM_STEPS 4U
+static const probe_cfg_item_t k_psm_cfg[PROBE_PSM_STEPS] = {
+  { UBX_KEY_SIGNAL_SBAS_ENA, 0U, UBX_LAYER_RAM },
+  { UBX_KEY_SIGNAL_BDS_B1C_ENA, 0U, UBX_LAYER_RAM },
+  { UBX_KEY_PM_DONOTENTEROFF, 1U, UBX_LAYER_RAM },
+  { UBX_KEY_PM_OPERATEMODE, UBX_PM_MODE_PSMCT, UBX_LAYER_RAM },
+};
+
+void purrgo_gnss_probe_enter_psm(void)
+{
+  if (s_running && !s_psm_req)
+  {
+    s_psm_req = true;
+    s_psm_step = 0U;
+    s_psm_due_ms = 0U;
+  }
+}
+
+static void psm_tx_poll(uint32_t now_rel)
+{
+  uint8_t f[UBX_FRAME_OVERHEAD + 9U];
+
+  if (!s_psm_req || (s_psm_step >= PROBE_PSM_STEPS))
+  {
+    return;
+  }
+  /* Сначала обычная отправка окна (MON-VER, NAV-PVT, NMEA off): окно KEPT с неё начинается с готового расписания. */
+#if PURRGO_STAGE7_GNSS_BBR
+  if (s_bbr_check || (s_tx_step < PURRGO_PROBE_TX_STEPS))
+#else
+  if (s_tx_step < PURRGO_PROBE_TX_STEPS)
+#endif
+  {
+    return;
+  }
+  if ((int32_t)(now_rel - s_psm_due_ms) < 0)
+  {
+    return;
+  }
+  const probe_cfg_item_t *it = &k_psm_cfg[s_psm_step];
+  const size_t n = ubx_build_valset_u1(f, sizeof f, it->layers, it->key, it->value);
+
+  if (s_res.t_psm_ms == PURRGO_PROBE_NEVER)
+  {
+    s_res.t_psm_ms = now_rel;
+  }
+  if (tx_frame(f, n))
+  {
+    s_res.psm_tx_sent++;
+  }
+  else
+  {
+    s_res.psm_tx_fail++;
+  }
+  s_psm_step++;
+  s_psm_due_ms = now_rel + PURRGO_STAGE7_MSGSET_GAP_MS;
+}
 
 static void tx_poll(uint32_t now_rel)
 {
@@ -833,6 +899,7 @@ void purrgo_gnss_probe_poll(void)
     s_res.t_last_ms = HAL_GetTick() - s_t0_ms;
 #if PURRGO_STAGE7_GNSS_TX
     tx_poll(s_res.t_last_ms);
+    psm_tx_poll(s_res.t_last_ms);
 #endif
   }
 #else

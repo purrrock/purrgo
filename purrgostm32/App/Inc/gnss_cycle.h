@@ -36,14 +36,29 @@
  *     или по таймауту: горячий 25 с, холодный 90 с (растёт на 60 с после каждого промаха до 240 с);
  *   - холодное окно: первое включение, фикс старше 2 ч, приёмник не знает времени, конфигурация в BBR потеряна (RESENT);
  *   - пауза после принятого фикса: период 15 с минус время работы; после промахов 30, 60, 120, 240, 480, 600 с;
- *   - непрерывный режим (PSMCT) при слабом небе в 7.8a отключён (slow_count = 0): включается шагом 7.8b.
+ *   - непрерывный режим (PSMCT) при слабом небе включается флагом PURRGO_STAGE7_GNSS_CONT (шаг 7.8b), без него в
+ *     этом режиме приёмник всегда выключается после окна (как в 7.8a).
  * Нужны PURRGO_STAGE4_GNSS_RX, PURRGO_STAGE7_GNSS_DMA, _TX, _MSGSET и _BBR (решения берутся из NAV-PVT), без
- * PURRGO_STAGE7_GNSS_PSM (PSMCT в 7.8b включается только в непрерывном режиме). Пример:
+ * PURRGO_STAGE7_GNSS_PSM (PSMCT включается только в непрерывном режиме). Пример:
  *   cmake --preset Release "-DCMAKE_C_FLAGS=-DPURRGO_STAGE4_GNSS_RX=1 -DPURRGO_STAGE7_GNSS_DMA=1 -DPURRGO_STAGE7_GNSS_TX=1
  *     -DPURRGO_STAGE7_GNSS_STOP=1 -DPURRGO_STAGE7_GNSS_MSGSET=1 -DPURRGO_STAGE7_GNSS_BBR=1 -DPURRGO_STAGE7_GNSS_DUTY=1"
  */
 #ifndef PURRGO_STAGE7_GNSS_DUTY
 #define PURRGO_STAGE7_GNSS_DUTY 0
+#endif
+/*
+ * Шаг 7.8b: -DPURRGO_STAGE7_GNSS_CONT=1 (только с PURRGO_STAGE7_GNSS_DUTY=1) - непрерывный режим. Если несколько
+ * горячих окон подряд заняли больше PURRGO_GNSS_DUTY_HEAVY_PCT % периода (gnss_duty.h, слабое небо), приёмник не
+ * выключается после принятого фикса, а переводится в PSMCT (purrgo_gnss_probe_enter_psm()): около 13 мА против 27.5 мА
+ * в окне. Выход: 60 с без фикса (как промах) или 600 с непрерывной работы; после выхода обычное окно без остатков PSM
+ * (ключи PSM лежат только в RAM модуля и пропадают вместе с VCC). Чтобы увидеть переход на хорошем небе, достаточно
+ * понизить порог: -DPURRGO_GNSS_DUTY_HEAVY_PCT=20 (окно 35 % периода становится тяжёлым).
+ */
+#ifndef PURRGO_STAGE7_GNSS_CONT
+#define PURRGO_STAGE7_GNSS_CONT 0
+#endif
+#if PURRGO_STAGE7_GNSS_CONT && !(PURRGO_STAGE7_GNSS_DUTY)
+#error "PURRGO_STAGE7_GNSS_CONT needs PURRGO_STAGE7_GNSS_DUTY=1"
 #endif
 #if PURRGO_STAGE7_GNSS_DUTY && ((PURRGO_STAGE4_GNSS_ON_S) == 0)
 /* Цикл включается значением ON_S != 0 (весь код под этим условием); в режиме DUTY число не используется. */

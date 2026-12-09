@@ -196,6 +196,10 @@ typedef struct
   uint32_t t_tx_ms[PURRGO_PROBE_TX_STEPS];   /* когда отправлены MON-VER и VALSET, мс от t0 (PURRGO_PROBE_NEVER - не отправлялся) */
   uint8_t  tx_sent;      /* сколько кадров отправлено */
   uint8_t  tx_fail;      /* сколько отправок не удалось */
+  /* Шаг 7.8b: ключи PSM, отправленные в идущем окне (purrgo_gnss_probe_enter_psm). */
+  uint8_t  psm_tx_sent;  /* сколько ключей PSM отправлено */
+  uint8_t  psm_tx_fail;  /* сколько отправок не удалось */
+  uint32_t t_psm_ms;     /* когда отправлен первый ключ PSM, мс от t0 (PURRGO_PROBE_NEVER - не отправлялся) */
   uint8_t  last_ack_cls; /* последний ответ ACK/NAK: класс и номер подтверждаемого кадра */
   uint8_t  last_ack_id;
   bool     last_ack_nak;
@@ -228,6 +232,17 @@ bool purrgo_gnss_probe_stop_ready(uint32_t now_ms);
 bool purrgo_gnss_probe_stop_arm(void);
 /* После сна, PRIMASK взведён: снять пробуждение по RXNE (если разрешено). */
 void purrgo_gnss_probe_stop_disarm(void);
+#endif
+
+#if PURRGO_STAGE7_GNSS_TX
+/*
+ * Шаг 7.8b: перевести приёмник в PSMCT в уже идущем окне. Ключи уходят по одному из purrgo_gnss_probe_poll() с паузой
+ * PURRGO_STAGE7_MSGSET_GAP_MS, после того как закончена обычная отправка окна: CFG-SIGNAL-SBAS_ENA = 0,
+ * CFG-SIGNAL-BDS_B1C_ENA = 0 (в PSM не поддерживаются), CFG-PM-DONOTENTEROFF = 1, CFG-PM-OPERATEMODE = 2. Все четыре
+ * только в слой RAM: после снятия VCC они пропадают вместе с питанием, BBR (NAV-PVT, NMEA off) остаётся прежним и
+ * следующие обычные окна идут с полной мощностью и всеми сигналами. Не блокирует. Запрос сбрасывается началом окна.
+ */
+void purrgo_gnss_probe_enter_psm(void);
 #endif
 
 /* Результат текущего или последнего окна. */

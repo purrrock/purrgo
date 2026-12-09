@@ -9,8 +9,8 @@
  *   - промахи: пауза 30 с, затем удваивается до 600 с, успех возвращает период;
  *   - горячий таймаут при промахах не растёт; холодный (первое включение, старый фикс, время неизвестно, BBR потерян)
  *     растёт на шаг до предела;
- *   - медленные фиксы подряд (по времени до первого годного решения) переводят приёмник в непрерывный режим;
- *     выход по потере фикса и по повтору;
+ *   - тяжёлые окна подряд (горячее окно длиннее половины периода) переводят приёмник в непрерывный режим, холодные
+ *     окна счёт не меняют; выход по потере фикса и по повтору;
  *   - устаревшее решение (fix_seq не растёт) фиксом не считается;
  *   - переполнение 32-битного счётчика времени, срок действия фикса, события для лога, остановка.
  * Модуль чистый: приёмник и часы заменены записывающими заглушками.
@@ -65,11 +65,11 @@ static purrgo_gnss_duty_cfg_t cfg_test(void)
     c.min_pause_ms = 1000U;
     c.miss_pause_ms = 30000U;
     c.backoff_max_ms = 600000U;
-    c.slow_fix_ms = 8000U;
     c.cont_retry_ms = 600000U;
     c.cont_loss_ms = 60000U;
     c.min_fix_type = 3U;
-    c.slow_count = 3U;
+    c.heavy_pct = 50U;
+    c.heavy_count = 3U;
     return c;
 }
 
@@ -129,9 +129,9 @@ static void test_cfg_default_from_macros(void)
     CHECK(c.miss_pause_ms == (uint32_t)PURRGO_GNSS_DUTY_MISS_PAUSE_S * 1000U);
     CHECK(c.miss_pause_ms == 30000U && c.backoff_max_ms == 600000U && c.fix_timeout_ms == 25000U);
     CHECK(c.cold_timeout_ms == 90000U && c.cold_step_ms == 60000U && c.cold_max_ms == 240000U);
-    CHECK(c.cold_age_ms == 7200000U && c.hold_ms == 3000U && c.accept_hacc_mm == 30000U && c.slow_fix_ms == 8000U);
+    CHECK(c.cold_age_ms == 7200000U && c.hold_ms == 3000U && c.accept_hacc_mm == 30000U);
     CHECK(c.min_fix_type == PURRGO_GNSS_DUTY_MIN_FIX_TYPE);
-    CHECK(c.slow_count == PURRGO_GNSS_DUTY_SLOW_COUNT);
+    CHECK(c.heavy_pct == PURRGO_GNSS_DUTY_HEAVY_PCT && c.heavy_count == PURRGO_GNSS_DUTY_HEAVY_COUNT);
     /* Холодный таймаут длиннее горячего, а горячий короче периода пауз: иначе цикл бессмыслен. */
     CHECK(c.cold_timeout_ms > c.fix_timeout_ms);
     CHECK(c.min_pause_ms < c.period_ms);
@@ -497,7 +497,7 @@ static void test_cold_after_old_fix(void)
     CHECK(s.d.long_timeout);                                        /* с последнего фикса прошло больше минуты */
 }
 
-static void test_slow_fixes_switch_to_continuous(void)
+static void test_heavy_windows_switch_to_continuous(void)
 {
     sim_t s;
 
@@ -519,7 +519,7 @@ static void test_slow_fixes_switch_to_continuous(void)
     CHECK(s.d.state == PURRGO_GNSS_DUTY_CONT);
 }
 
-static void test_fast_fix_resets_slow_run(void)
+static void test_light_window_resets_heavy_run(void)
 {
     sim_t s;
 
@@ -536,7 +536,7 @@ static void test_fast_fix_resets_slow_run(void)
         CHECK(s.cont == 0);
         step_until_on(&s, on_before, 60000U);
     }
-    CHECK(s.d.slow_run == 0U || s.d.slow_run < 3U);
+    CHECK(s.d.heavy_run == 2U);
 }
 
 static void test_continuous_disabled(void)
@@ -544,7 +544,7 @@ static void test_continuous_disabled(void)
     sim_t s;
     purrgo_gnss_duty_cfg_t c = cfg_test();
 
-    c.slow_count = 0U;
+    c.heavy_count = 0U;
     sim_init(&s, c, 0U);
     purrgo_gnss_duty_start(&s.d, s.now, &s.in, true);
     for (int i = 0; i < 5; i++) {
@@ -766,37 +766,155 @@ static void test_bbr_lost_window_without_fix_grows_cold_window(void)
     CHECK(purrgo_gnss_duty_search_limit_ms(&s.d) == 150000U);       /* 90 + 60 после одного промаха подряд */
 }
 
-static void test_slow_is_measured_by_first_good_fix(void)
+static void test_heavy_is_measured_by_window_length(void)
 {
     sim_t s;
 
-    /* Первый годный фикс на 6 с (быстрый), но точность 80 м: ждём до 9 с. Принято на 9-й секунде, но фикс не медленный. */
+    /* Первый годный фикс на 3 с (быстрый), но точность 80 м: ждём до 6 с. Окно 6.1 с короче половины периода (7.5 с). */
     sim_init(&s, cfg_test(), 0U);
     purrgo_gnss_duty_start(&s.d, s.now, &s.in, true);
     for (int i = 0; i < 4; i++) {
         const int on_before = s.on;
 
-        step(&s, 6000U);
+        step(&s, 3000U);
         epoch(&s, true, 3U, true, 80000U);
         step(&s, 3100U);
         CHECK(s.off == i + 1);                                      /* принят по истечении ожидания */
-        CHECK(s.d.last_ttf_ms >= 6000U && s.d.last_ttf_ms <= 6200U);
-        CHECK(s.d.last_on_ms >= 9000U && s.d.last_on_ms <= 9300U);
+        CHECK(s.d.last_ttf_ms >= 3000U && s.d.last_ttf_ms <= 3200U);
+        CHECK(s.d.last_on_ms >= 6000U && s.d.last_on_ms <= 6300U);
         CHECK(s.d.last_hacc_mm == 80000U);
-        CHECK(s.d.slow_run == 0U && s.cont == 0);
+        CHECK(s.d.heavy_run == 0U && s.cont == 0);
         step_until_on(&s, on_before, 60000U);
     }
     CHECK(s.d.state == PURRGO_GNSS_DUTY_SEARCH);
 
-    /* А фикс на 9-й секунде - медленный, как и раньше. */
+    /* Фикс на 6 с и ещё 3 с ожидания точности: окно 9.1 с длиннее 7.5 с, окно тяжёлое, как и фикс на 9-й секунде. */
     sim_t t;
 
     sim_init(&t, cfg_test(), 0U);
     purrgo_gnss_duty_start(&t.d, t.now, &t.in, true);
+    step(&t, 6000U);
+    epoch(&t, true, 3U, true, 80000U);
+    step(&t, 3100U);
+    CHECK(t.d.heavy_run == 1U && t.d.last_ttf_ms < 6200U && t.d.last_on_ms > 9000U);
+
+    sim_t u;
+
+    sim_init(&u, cfg_test(), 0U);
+    purrgo_gnss_duty_start(&u.d, u.now, &u.in, true);
+    step(&u, 9000U);
+    good_epoch(&u);
+    step(&u, 100U);
+    CHECK(u.d.heavy_run == 1U && u.d.last_ttf_ms > 8000U);
+
+    /* Ровно половина периода (7.5 с) ещё не тяжёлое окно. */
+    sim_t v;
+
+    sim_init(&v, cfg_test(), 0U);
+    purrgo_gnss_duty_start(&v.d, v.now, &v.in, true);
+    step(&v, 7400U);
+    good_epoch(&v);
+    step(&v, 100U);
+    CHECK(v.d.last_on_ms == 7500U && v.d.heavy_run == 0U);
+}
+
+static void test_cold_window_does_not_change_heavy_run(void)
+{
+    sim_t s;
+
+    /* Первое окно холодное: фикс на 60 с, окно намного длиннее периода, но счёт тяжёлых не меняется. */
+    sim_init(&s, cfg_test(), 0U);
+    purrgo_gnss_duty_start(&s.d, s.now, &s.in, false);
+    step(&s, 60000U);
+    good_epoch(&s);
+    step(&s, 100U);
+    CHECK(s.off == 1 && s.d.heavy_run == 0U && s.cont == 0);
+
+    /* Два тяжёлых горячих окна, затем холодное (BBR потерян): счёт остаётся 2, третье тяжёлое окно ведёт в CONT. */
+    sim_t t;
+
+    sim_init(&t, cfg_test(), 0U);
+    purrgo_gnss_duty_start(&t.d, t.now, &t.in, true);
+    for (int i = 0; i < 2; i++) {
+        const int on_before = t.on;
+
+        step(&t, 9000U);
+        good_epoch(&t);
+        step(&t, 100U);
+        step_until_on(&t, on_before, 60000U);
+    }
+    CHECK(t.d.heavy_run == 2U);
+    t.in.bbr_lost = true;                                           /* окно стало холодным в процессе */
+    step(&t, 100U);
+    CHECK(t.d.long_timeout);
+    step(&t, 20000U);
+    t.in.bbr_lost = false;
+    good_epoch(&t);
+    step(&t, 100U);
+    CHECK(t.off == 3 && t.d.heavy_run == 2U && t.cont == 0);
+    step_until_on(&t, 2, 60000U);
     step(&t, 9000U);
     good_epoch(&t);
     step(&t, 100U);
-    CHECK(t.d.slow_run == 1U && t.d.last_ttf_ms > 8000U);
+    CHECK(t.cont == 1 && t.d.state == PURRGO_GNSS_DUTY_CONT);
+}
+
+static void test_heavy_threshold_follows_period(void)
+{
+    sim_t s;
+    purrgo_gnss_duty_cfg_t c = cfg_test();
+
+    /* Период 10 мин: окно 20 с занимает 3 % периода, никогда не тяжёлое. */
+    c.period_ms = 600000U;
+    sim_init(&s, c, 0U);
+    purrgo_gnss_duty_start(&s.d, s.now, &s.in, true);
+    for (int i = 0; i < 5; i++) {
+        const int on_before = s.on;
+
+        step(&s, 20000U);
+        good_epoch(&s);
+        step(&s, 100U);
+        step_until_on(&s, on_before, 700000U);
+    }
+    CHECK(s.cont == 0 && s.d.heavy_run == 0U);
+
+    /* Порог 20 %: окно 5 с из 15 (33 %) тяжёлое (хорошее небо 7.8a при низком пороге). */
+    sim_t t;
+    purrgo_gnss_duty_cfg_t d = cfg_test();
+
+    d.heavy_pct = 20U;
+    sim_init(&t, d, 0U);
+    purrgo_gnss_duty_start(&t.d, t.now, &t.in, true);
+    for (int i = 0; (i < 3) && (t.cont == 0); i++) {
+        const int on_before = t.on;
+
+        step(&t, 5000U);
+        good_epoch(&t);
+        step(&t, 100U);
+        if (t.cont == 0) {
+            step_until_on(&t, on_before, 60000U);
+        }
+    }
+    CHECK(t.cont == 1 && t.d.state == PURRGO_GNSS_DUTY_CONT);
+}
+
+static void test_miss_resets_heavy_run(void)
+{
+    sim_t s;
+
+    sim_init(&s, cfg_test(), 0U);
+    purrgo_gnss_duty_start(&s.d, s.now, &s.in, true);
+    for (int i = 0; i < 2; i++) {
+        const int on_before = s.on;
+
+        step(&s, 9000U);
+        good_epoch(&s);
+        step(&s, 100U);
+        step_until_on(&s, on_before, 60000U);
+    }
+    CHECK(s.d.heavy_run == 2U);
+    step(&s, 26000U);                                               /* окно без фикса: промах */
+    CHECK(s.d.misses == 1U && s.d.heavy_run == 0U);
 }
 
 static void test_events_and_reasons(void)
@@ -935,8 +1053,8 @@ int main(void)
     test_time_known_keeps_hot_timeout();
     test_time_known_later_does_not_shrink_cold_timeout();
     test_cold_after_old_fix();
-    test_slow_fixes_switch_to_continuous();
-    test_fast_fix_resets_slow_run();
+    test_heavy_windows_switch_to_continuous();
+    test_light_window_resets_heavy_run();
     test_continuous_disabled();
     test_continuous_keeps_running_while_fixes_arrive();
     test_continuous_ends_on_loss();
@@ -947,7 +1065,10 @@ int main(void)
     test_null_arguments();
     test_bbr_lost_makes_window_cold();
     test_bbr_lost_window_without_fix_grows_cold_window();
-    test_slow_is_measured_by_first_good_fix();
+    test_heavy_is_measured_by_window_length();
+    test_cold_window_does_not_change_heavy_run();
+    test_heavy_threshold_follows_period();
+    test_miss_resets_heavy_run();
     test_events_and_reasons();
     test_miss_pause_zero_falls_back_to_period();
     test_backoff_never_below_miss_pause();
