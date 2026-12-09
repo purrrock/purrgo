@@ -1,0 +1,66 @@
+=~=~=~=~=~=~=~=~=~=~=~= PuTTY log 2026.12.08 15:02:02 =~=~=~=~=~=~=~=~=~=~=~=
+[304] PurrGO 7.1: boot, RCC_CSR=0x0C004400
+[309] GNSS: off, GNSS_PWR=0 GNSS_EN=0
+[314] SD pins: PA4=out/0 PB10=an PB12=an PB13=an PB14=an PB15=an SPI2=off
+[323] HAT pins: RST=out/0 SCK=out/0 MOSI=out/0 DC=out/0 CS=out/0 BUSY=an SPI1=off
+[333] LPUART1: PA2=an PA3=an LPUART1EN=0 LPDMA1EN=0 LPUART1SEL=0
+[359] BATT boot: vdda=3321 mV vref_raw=5914 pin_raw=11127 pin=2256 mV pack=4545 mV (18 ms)
+[369] BATT: CCIPR3=0x00000400 ADCDACSEL=0
+[382] GNSS #1: on, first window (GNSS_PWR=1 GNSS_EN=1)
+[14841] GNSS #1: HOT (fix+hold) fix=4301 ms sats=10 rtc=kept date=081226
+[14850] GNSS #1: STOP2 entries=58 sleep=0 | LPDMA ht=1 tc=0
+[14857] GNSS #1: first byte=511 nmea=-1 date=-1 ms, CCIPR3=0x00000400
+[14866] GNSS #1: bytes=1788 ok=0 bad=0 rxerr=0 lost=0
+[14873] RMC first: -
+[14876] RMC last: -
+[14879] GGA: -
+[14882] GNSS #1: TX sent=3 fail=0 MON-VER at 1015 ms, VALSET at 2026 ms
+[14890] GNSS #1: CFG SENT (TX sent=3, first PVT 513 ms)
+[14897] GNSS #1: TX step 2 at 2534 ms
+[14902] GNSS #1: UBX frames=19 bad=0 ack=2 nak=0 last_ack=06/8A(ACK)
+[14911] GNSS #1: PVT n=16 first=513 ms fix=3 flags=0x01 sv=10
+[14919] GNSS #1: TTFF NMEA fix=4301 | PVT time=513 fix2d=4301 fix3d=4301 ms
+[14928] GNSS #1: PVT hAcc first=44320 last=7220 mm pDOP=3.11 valid=0xF7
+[14936] GNSS #1: MSGSET NMEA off at 2534 ms, last NMEA at -1 ms, stream: 1310 B in 11927 ms = 109 B/s
+[14948] VER: sw=ROM SPG 5.10 (7b202e)
+[14953] VER: FWVER=SPG 5.10 | PROTVER=34.10
+[14958] VER: GPS;GLO;GAL;BDS | SBAS;QZSS
+[15064] GNSS #1: off (GNSS_PWR=0 GNSS_EN=0)
+[1815073] GNSS #2: on after 1800 s off (GNSS_PWR=1 GNSS_EN=1)
+[1827645] GNSS #2: HOT (fix+hold) fix=2530 ms sats=9 rtc=kept date=081226
+[1827654] GNSS #2: STOP2 entries=50 sleep=0 | LPDMA ht=1 tc=0
+[1827661] GNSS #2: first byte=512 nmea=-1 date=-1 ms, CCIPR3=0x00000400
+[1827670] GNSS #2: bytes=1500 ok=0 bad=0 rxerr=0 lost=0
+[1827677] RMC first: -
+[1827681] RMC last: -
+[1827684] GGA: -
+[1827687] GNSS #2: TX sent=0 fail=0 MON-VER at -1 ms, VALSET at -1 ms
+[1827695] GNSS #2: CFG KEPT in BBR (nothing sent) (TX sent=0, first PVT 514 ms)
+[1827704] GNSS #2: TX step 2 at -1 ms
+[1827709] GNSS #2: UBX frames=15 bad=0 ack=0 nak=0 last_ack=00/00(ACK)
+[1827718] GNSS #2: PVT n=15 first=514 ms fix=3 flags=0x01 sv=9
+[1827726] GNSS #2: TTFF NMEA fix=2530 | PVT time=514 fix2d=2530 fix3d=2530 ms
+[1827735] GNSS #2: PVT hAcc first=74560 last=4666 mm pDOP=3.26 valid=0xF7
+[1827744] GNSS #2: MSGSET NMEA off at -1 ms, last NMEA at -1 ms, stream: 1500 B in 12574 ms = 119 B/s
+[1827755] VER: sw=-
+[1827860] GNSS #2: off (GNSS_PWR=0 GNSS_EN=0)
+[3627869] GNSS #3: on after 1800 s off (GNSS_PWR=1 GNSS_EN=1)
+[3687878] GNSS #3: NOFIX (window end) fix=-1 ms sats=0 rtc=kept date=081226
+[3687887] GNSS #3: STOP2 entries=243 sleep=0 | LPDMA ht=4 tc=3
+[3687895] GNSS #3: first byte=261 nmea=261 date=-1 ms, CCIPR3=0x00000400
+[3687903] GNSS #3: bytes=7410 ok=40 bad=0 rxerr=0 lost=0
+[3687911] RMC first: GNRMC,,V,,,,,,,,,,N,V
+[3687916] RMC last: GNRMC,,V,,,,,,,,,,N,V
+[3687921] GGA: GNGGA,,,,,,0,00,99.99,,,,,,
+[3687926] GNSS #3: TX sent=3 fail=0 MON-VER at 262 ms, VALSET at 1290 ms
+[3687935] GNSS #3: CFG RESENT (BBR lost) (TX sent=3, first PVT 2306 ms)
+[3687943] GNSS #3: TX step 2 at 1798 ms
+[3687949] GNSS #3: UBX frames=62 bad=0 ack=2 nak=0 last_ack=06/8A(ACK)
+[3687958] GNSS #3: PVT n=59 first=2306 ms fix=0 flags=0x00 sv=0
+[3687966] GNSS #3: TTFF NMEA fix=-1 | PVT time=14722 fix2d=-1 fix3d=-1 ms
+[3687974] GNSS #3: PVT hAcc first=-1 last=59229 mm pDOP=99.99 valid=0xF3
+[3687983] GNSS #3: MSGSET NMEA off at 1798 ms, last NMEA at 1546 ms, stream: 5910 B in 58213 ms = 101 B/s
+[3687995] VER: sw=ROM SPG 5.10 (7b202e)
+[3688000] VER: FWVER=SPG 5.10 | PROTVER=34.10
+[3688005] VER: GPS;GLO;GAL;BDS | SBAS;QZSS
+[3688112] GNSS #3: off (GNSS_PWR=0 GNSS_EN=0)
