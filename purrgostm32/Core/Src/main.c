@@ -29,6 +29,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "battery.h"
+#include "buzzer.h"
 #include "clkdump.h"
 #include "gnss_cycle.h"
 #include "gnss_power.h"
@@ -72,6 +73,20 @@
  * Шаг 3.5e: -DPURRGO_DUMP_CLK=1 - дамп RCC/PWR перед каждым Stop 2 в лог (см. App/Inc/clkdump.h). По умолчанию выключен.
  * Сборка: cmake --preset Release -DCMAKE_C_FLAGS=-DPURRGO_DUMP_CLK=1
  */
+
+/*
+ * Шаг 8.1: пьезоизлучатель на TIM16 (см. App/Inc/buzzer.h). Выводы PA6 и PB6 при старте - выходы в Low всегда.
+ * PURRGO_STAGE8_BUZZER_TEST: 0 - звука нет; 1 - при старте один сигнал 200 мс мостом (PA6 и PB6 в противофазе), затем
+ * каждое нажатие кнопки - щелчок 30 мс; 2 - то же, но играет только PA6 (PB6 остаётся Low). Частота -
+ * PURRGO_STAGE8_BUZZER_HZ. После сигнала TIM16 выключен, а выводы в Low: ток в простое должен остаться 0.26-0.27 мА.
+ * Сборка: cmake --preset Release -DCMAKE_C_FLAGS=-DPURRGO_STAGE8_BUZZER_TEST=1
+ */
+#ifndef PURRGO_STAGE8_BUZZER_TEST
+#define PURRGO_STAGE8_BUZZER_TEST 0
+#endif
+#ifndef PURRGO_STAGE8_BUZZER_HZ
+#define PURRGO_STAGE8_BUZZER_HZ 4000U
+#endif
 
 /* Диагностика: каждое N-е пробуждение по будильнику - вспышка светодиода 20 мс (0 - выключено). */
 #ifndef PURRGO_STAGE2_LED_EVERY
@@ -379,6 +394,18 @@ int main(void)
   /* Шаг 6.1: линии HAT во сне: контроль по фактическим режимам выводов (RST, SCK, MOSI, DC, CS: out/0, BUSY: an, SPI1=off). */
   purrgo_hat_log_pins();
 
+  /* Шаг 8.1: PA6 и PB6 - выходы в Low, TIM16 выключен (после сброса выводы в analog, CubeMX их не настраивает). */
+  purrgo_buzzer_init();
+  purrgo_buzzer_log_pins();
+#if PURRGO_STAGE8_BUZZER_TEST != 0
+  {
+    const bool ok = purrgo_buzzer_beep(PURRGO_STAGE8_BUZZER_HZ, 50U, 200U, PURRGO_STAGE8_BUZZER_TEST == 1);
+
+    purrgo_log("BUZZER: boot beep %s", ok ? "done" : "failed");
+    purrgo_buzzer_log_pins();   /* после сигнала: снова out/0, out/0, TIM16 off */
+  }
+#endif
+
   /* Шаг 7.1: LPUART1 и LPDMA1 выключены: PA2 и PA3 в analog, тактирование выключено, источник LPUART1 = PCLK3 (CCIPR3 = 0). */
   purrgo_gnss_log_uart_state();
 
@@ -436,6 +463,9 @@ int main(void)
       __enable_irq();
 
       alive_led_blink(50);
+#if PURRGO_STAGE8_BUZZER_TEST != 0
+      (void)purrgo_buzzer_beep(PURRGO_STAGE8_BUZZER_HZ, 10U, 30U, PURRGO_STAGE8_BUZZER_TEST == 1);
+#endif
       /* Шаг 3.4: в лог идёт последняя нажатая кнопка и число нажатий, накопленных с прошлого раза. */
       purrgo_log("KEY: %s (presses=%lu)", key_name(pin), (unsigned long)presses);
     }

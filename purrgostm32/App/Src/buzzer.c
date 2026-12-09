@@ -1,0 +1,129 @@
+/*
+ * Пьезоизлучатель на TIM16, см. buzzer.h.
+ */
+#include "buzzer.h"
+
+#include "log.h"
+#include "main.h"
+#include "tim.h"
+
+#define BUZZER_FREQ_MIN_HZ 200U
+#define BUZZER_FREQ_MAX_HZ 20000U
+#define BUZZER_MS_MAX      10000U
+
+/* Частота тактирования TIM16 (APB2): при предделителе APB2 не 1 таймеры работают на удвоенной. */
+static uint32_t timer_clock_hz(void)
+{
+  const uint32_t ppre2 = (RCC->CFGR2 & RCC_CFGR2_PPRE2) >> RCC_CFGR2_PPRE2_Pos;   /* 0..3 - без деления */
+  const uint32_t pclk2 = HAL_RCC_GetPCLK2Freq();
+
+  return (ppre2 < 4U) ? pclk2 : (pclk2 * 2U);
+}
+
+/* Вывод - обычный выход в Low. */
+static void pin_low(GPIO_TypeDef *port, uint16_t pin)
+{
+  GPIO_InitTypeDef gpio = {0};
+
+  HAL_GPIO_WritePin(port, pin, GPIO_PIN_RESET);
+  gpio.Pin = pin;
+  gpio.Mode = GPIO_MODE_OUTPUT_PP;
+  gpio.Pull = GPIO_NOPULL;
+  gpio.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(port, &gpio);
+}
+
+static void pins_low(void)
+{
+  pin_low(BUZZER_P_GPIO_Port, BUZZER_P_Pin);
+  pin_low(BUZZER_N_GPIO_Port, BUZZER_N_Pin);
+}
+
+void purrgo_buzzer_init(void)
+{
+  __HAL_RCC_GPIOA_CLK_ENABLE();
+  __HAL_RCC_GPIOB_CLK_ENABLE();
+  pins_low();
+}
+
+bool purrgo_buzzer_beep(uint32_t freq_hz, uint8_t duty_pct, uint32_t ms, bool bridge)
+{
+  if ((freq_hz < BUZZER_FREQ_MIN_HZ) || (freq_hz > BUZZER_FREQ_MAX_HZ) || (duty_pct == 0U) || (duty_pct > 99U) || (ms == 0U) ||
+      (ms > BUZZER_MS_MAX))
+  {
+    return false;
+  }
+
+  /* Предделитель 0 (CubeMX): тик таймера = частота APB2 (при MSIS 4 МГц - 4 МГц), период тона arr тиков. */
+  uint32_t arr = timer_clock_hz() / freq_hz;
+
+  if (arr < 2U)
+  {
+    arr = 2U;
+  }
+  if (arr > 65536U)
+  {
+    arr = 65536U;
+  }
+  uint32_t ccr = (arr * duty_pct) / 100U;
+
+  if (ccr == 0U)
+  {
+    ccr = 1U;
+  }
+
+  MX_TIM16_Init();   /* тактирование TIM16, PA6 и PB6 в AF14 (HAL_TIM_MspPostInit) */
+  __HAL_TIM_SET_AUTORELOAD(&htim16, arr - 1U);
+
+  TIM_OC_InitTypeDef oc = {0};
+
+  oc.OCMode = TIM_OCMODE_PWM1;
+  oc.Pulse = ccr;
+  oc.OCPolarity = TIM_OCPOLARITY_HIGH;
+  oc.OCNPolarity = TIM_OCNPOLARITY_HIGH;
+  oc.OCFastMode = TIM_OCFAST_DISABLE;
+  oc.OCIdleState = TIM_OCIDLESTATE_RESET;
+  oc.OCNIdleState = TIM_OCNIDLESTATE_RESET;
+  if (HAL_TIM_OC_ConfigChannel(&htim16, &oc, TIM_CHANNEL_1) != HAL_OK)
+  {
+    (void)HAL_TIM_Base_DeInit(&htim16);
+    pins_low();
+    return false;
+  }
+  if (!bridge)
+  {
+    pin_low(BUZZER_N_GPIO_Port, BUZZER_N_Pin);   /* PB6 назад в Low, комплементарный канал не запускается */
+  }
+  (void)HAL_TIM_OC_Start(&htim16, TIM_CHANNEL_1);
+  if (bridge)
+  {
+    (void)HAL_TIMEx_OCN_Start(&htim16, TIM_CHANNEL_1);
+  }
+
+  HAL_Delay(ms);
+
+  if (bridge)
+  {
+    (void)HAL_TIMEx_OCN_Stop(&htim16, TIM_CHANNEL_1);
+  }
+  (void)HAL_TIM_OC_Stop(&htim16, TIM_CHANNEL_1);
+  (void)HAL_TIM_Base_DeInit(&htim16);   /* тактирование TIM16 отключено */
+  pins_low();
+  return true;
+}
+
+/* Режим вывода по MODER: in, out, af, an. */
+static const char *pin_mode_name(const GPIO_TypeDef *port, uint32_t pin_idx)
+{
+  static const char *const names[4] = {"in", "out", "af", "an"};
+
+  return names[(port->MODER >> (pin_idx * 2U)) & 3U];
+}
+
+void purrgo_buzzer_log_pins(void)
+{
+  purrgo_log("BUZZER pins: PA6=%s/%d PB6=%s/%d TIM16=%s", pin_mode_name(BUZZER_P_GPIO_Port, 6U),
+             (int)HAL_GPIO_ReadPin(BUZZER_P_GPIO_Port, BUZZER_P_Pin), pin_mode_name(BUZZER_N_GPIO_Port, 6U),
+             (int)HAL_GPIO_ReadPin(BUZZER_N_GPIO_Port, BUZZER_N_Pin),
+             (__HAL_RCC_TIM16_IS_CLK_ENABLED() != 0U) ? "on" : "off");
+}

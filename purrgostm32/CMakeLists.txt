@@ -49,6 +49,7 @@ set(PURRGO_OLD_FATFS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../stm32/port/storage/fatfs
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     App/Src/battery.c
+    App/Src/buzzer.c
     App/Src/clkdump.c
     App/Src/eink_selftest.c
     App/Src/gnss_cycle.c
