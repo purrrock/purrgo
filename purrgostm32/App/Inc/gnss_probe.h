@@ -18,15 +18,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "gnss_config.h"   /* PURRGO_STAGE7_GNSS_DMA/_TX/_STOP/_MSGSET/_BBR (по умолчанию включены вместе с DUTY) */
+
 /*
  * Шаг 7.2: -DPURRGO_STAGE7_GNSS_DMA=1 - приём LPUART1 -> LPDMA1 (круговой linked-list в SRAM4, буфер 2048 байт), вместо
  * приёма по прерыванию байт за байтом (шаг 4.4). Разбор NMEA и результат те же. Основной цикл забирает накопленное из
  * буфера в purrgo_gnss_probe_poll() (в окне будильник не реже раза в 250 мс). Канал LPDMA1 и LPUART1 включаются в
  * purrgo_gnss_probe_start() и выключаются в purrgo_gnss_probe_stop() (HAL_DMA_DeInit, тактирование LPDMA1 отключено).
  */
-#ifndef PURRGO_STAGE7_GNSS_DMA
-#define PURRGO_STAGE7_GNSS_DMA 0
-#endif
 
 /*
  * Шаг 7.2b: -DPURRGO_STAGE7_GNSS_TX=1 (только вместе с PURRGO_STAGE7_GNSS_DMA=1) - передача модулю по LPUART1 TX (PA2)
@@ -35,9 +34,6 @@
  * MON-VER, через PURRGO_STAGE7_TX_GAP_MS после него - VALSET CFG-MSGOUT-UBX_NAV_PVT_UART1 = 1; в итоге окна: ACK/NAK,
  * версия модуля, число принятых кадров UBX и NAV-PVT (тип фикса и число спутников).
  */
-#ifndef PURRGO_STAGE7_GNSS_TX
-#define PURRGO_STAGE7_GNSS_TX 0
-#endif
 #if (PURRGO_STAGE7_GNSS_TX) && !(PURRGO_STAGE7_GNSS_DMA)
 #error "PURRGO_STAGE7_GNSS_TX needs PURRGO_STAGE7_GNSS_DMA=1"
 #endif
@@ -62,9 +58,6 @@
  *
  * -DPURRGO_STAGE7_HSI_KERNEL_ON=1 - запасной вариант, если в Stop 2 теряется первый байт: HSIKERON = 1 на время окна.
  */
-#ifndef PURRGO_STAGE7_GNSS_STOP
-#define PURRGO_STAGE7_GNSS_STOP 0
-#endif
 #if (PURRGO_STAGE7_GNSS_STOP) && !(PURRGO_STAGE7_GNSS_DMA)
 #error "PURRGO_STAGE7_GNSS_STOP needs PURRGO_STAGE7_GNSS_DMA=1"
 #endif
@@ -93,9 +86,6 @@
  * NMEA). -DPURRGO_STAGE7_MSGSET_SAT=1 - дополнительно NAV-SAT (ключ CFG-MSGOUT-UBX_NAV_SAT_UART1 = 1), чтобы увидеть цену
  * этого сообщения в потоке (~260 байт при 20 спутниках).
  */
-#ifndef PURRGO_STAGE7_GNSS_MSGSET
-#define PURRGO_STAGE7_GNSS_MSGSET 0
-#endif
 #if (PURRGO_STAGE7_GNSS_MSGSET) && !(PURRGO_STAGE7_GNSS_TX)
 #error "PURRGO_STAGE7_GNSS_MSGSET needs PURRGO_STAGE7_GNSS_TX=1"
 #endif
@@ -112,9 +102,6 @@
  * KEPT). Если пошёл NMEA (BBR потерян: резервное питание модуля, аппаратный сброс) или нет NAV-PVT за
  * PURRGO_STAGE7_BBR_WAIT_MS, конфигурация отправляется заново (cfg_mode = RESENT).
  */
-#ifndef PURRGO_STAGE7_GNSS_BBR
-#define PURRGO_STAGE7_GNSS_BBR 0
-#endif
 #if (PURRGO_STAGE7_GNSS_BBR) && !(PURRGO_STAGE7_GNSS_MSGSET)
 #error "PURRGO_STAGE7_GNSS_BBR needs PURRGO_STAGE7_GNSS_MSGSET=1"
 #endif

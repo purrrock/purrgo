@@ -250,7 +250,10 @@ Analog (0.27 мА). С проснувшимся HAT ток 2.2-2.5 мА, ком�
   (`HEAVY_COUNT`) - `CONT`; холодное окно счёт не меняет, лёгкое окно и промах обнуляют), `gnss_probe.c`
   (`purrgo_gnss_probe_enter_psm()`: SBAS off, BDS-B1C off, DONOTENTEROFF, OPERATEMODE = PSMCT, только слой RAM, по одному
   ключу с паузой 500 мс из `poll()` после обычной отправки окна), `gnss_cycle.c` (флаг `PURRGO_STAGE7_GNSS_CONT`, в
-  логе `PSM keys sent`, `PSM states`). Host-тест 247 проверок. Замер: флаги 7.8a и `-DPURRGO_STAGE7_GNSS_CONT=1`. Прогоны:
+  логе `PSM keys sent`, `PSM states`). Host-тест 247 проверок. Флаги сборки: отлаженные `RX`, `DMA`, `TX`, `STOP`, `MSGSET`, `BBR` включаются сами вместе с
+  `PURRGO_STAGE7_GNSS_DUTY=1` (`App/Inc/gnss_config.h`, явное `-D...=0` сильнее; без `DUTY` умолчания нулевые и старые
+  команды сборки из `Curr_measure.txt` работают как раньше). Замер: `-DPURRGO_STAGE7_GNSS_DUTY=1
+  -DPURRGO_STAGE7_GNSS_CONT=1`. Прогоны:
   (1) слабое небо (как 7.8a-3): `continuous mode` через 3 окна, ток около 13 мА после `opt`, выход по сроку 600 с или по
   потере фикса; (2) хорошее небо с `-DPURRGO_GNSS_DUTY_HEAVY_PCT=20` (окно 35 % становится тяжёлым): переход и ток
   `opt` на хорошем небе, затем антенна закрыта: выход через 60 с без фикса (`lost in continuous mode`), пауза 30 с;

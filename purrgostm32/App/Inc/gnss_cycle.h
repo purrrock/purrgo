@@ -19,6 +19,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "gnss_config.h"   /* PURRGO_STAGE7_GNSS_DUTY/_CONT и умолчания составных флагов */
+
 #ifndef PURRGO_STAGE4_GNSS_ON_S
 #define PURRGO_STAGE4_GNSS_ON_S 0
 #endif
@@ -38,14 +40,11 @@
  *   - пауза после принятого фикса: период 15 с минус время работы; после промахов 30, 60, 120, 240, 480, 600 с;
  *   - непрерывный режим (PSMCT) при слабом небе включается флагом PURRGO_STAGE7_GNSS_CONT (шаг 7.8b), без него в
  *     этом режиме приёмник всегда выключается после окна (как в 7.8a).
- * Нужны PURRGO_STAGE4_GNSS_RX, PURRGO_STAGE7_GNSS_DMA, _TX, _MSGSET и _BBR (решения берутся из NAV-PVT), без
- * PURRGO_STAGE7_GNSS_PSM (PSMCT включается только в непрерывном режиме). Пример:
- *   cmake --preset Release "-DCMAKE_C_FLAGS=-DPURRGO_STAGE4_GNSS_RX=1 -DPURRGO_STAGE7_GNSS_DMA=1 -DPURRGO_STAGE7_GNSS_TX=1
- *     -DPURRGO_STAGE7_GNSS_STOP=1 -DPURRGO_STAGE7_GNSS_MSGSET=1 -DPURRGO_STAGE7_GNSS_BBR=1 -DPURRGO_STAGE7_GNSS_DUTY=1"
+ * Составные флаги (PURRGO_STAGE4_GNSS_RX, PURRGO_STAGE7_GNSS_DMA, _TX, _STOP, _MSGSET, _BBR) в этом режиме включены
+ * по умолчанию (gnss_config.h; решения берутся из NAV-PVT), PURRGO_STAGE7_GNSS_PSM должен быть 0 (PSMCT включается
+ * только в непрерывном режиме). Пример:
+ *   cmake --preset Release "-DCMAKE_C_FLAGS=-DPURRGO_STAGE7_GNSS_DUTY=1"
  */
-#ifndef PURRGO_STAGE7_GNSS_DUTY
-#define PURRGO_STAGE7_GNSS_DUTY 0
-#endif
 /*
  * Шаг 7.8b: -DPURRGO_STAGE7_GNSS_CONT=1 (только с PURRGO_STAGE7_GNSS_DUTY=1) - непрерывный режим. Если несколько
  * горячих окон подряд заняли больше PURRGO_GNSS_DUTY_HEAVY_PCT % периода (gnss_duty.h, слабое небо), приёмник не
@@ -54,9 +53,6 @@
  * (ключи PSM лежат только в RAM модуля и пропадают вместе с VCC). Чтобы увидеть переход на хорошем небе, достаточно
  * понизить порог: -DPURRGO_GNSS_DUTY_HEAVY_PCT=20 (окно 35 % периода становится тяжёлым).
  */
-#ifndef PURRGO_STAGE7_GNSS_CONT
-#define PURRGO_STAGE7_GNSS_CONT 0
-#endif
 #if PURRGO_STAGE7_GNSS_CONT && !(PURRGO_STAGE7_GNSS_DUTY)
 #error "PURRGO_STAGE7_GNSS_CONT needs PURRGO_STAGE7_GNSS_DUTY=1"
 #endif
@@ -73,9 +69,6 @@
  * Пример (пауза между окнами 10 минут, ждать фикс до 5 минут):
  *   cmake --preset Release "-DCMAKE_C_FLAGS=-DPURRGO_STAGE4_GNSS_ON_S=300 -DPURRGO_STAGE4_GNSS_OFF_S=600 -DPURRGO_STAGE4_GNSS_RX=1"
  */
-#ifndef PURRGO_STAGE4_GNSS_RX
-#define PURRGO_STAGE4_GNSS_RX 0
-#endif
 #ifndef PURRGO_STAGE4_GNSS_HOLD_S
 #define PURRGO_STAGE4_GNSS_HOLD_S 30
 #endif
