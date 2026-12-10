@@ -39,6 +39,7 @@
 #include "gnss_probe.h"
 #include "eink_selftest.h"
 #include "timebase.h"
+#include "watchdog.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -88,6 +89,17 @@
 #define PURRGO_STAGE8_BUZZER_HZ 4000U
 #endif
 
+/*
+ * Шаг 8.2: -DPURRGO_STAGE8_IWDG_TEST_HANG=1 - любое нажатие кнопки зацикливает МК в Run без обслуживания IWDG: через
+ * PURRGO_STAGE8_IWDG_S секунд должен быть сброс, а в логе после него "IWDG: previous reset was by the watchdog".
+ */
+#ifndef PURRGO_STAGE8_IWDG_TEST_HANG
+#define PURRGO_STAGE8_IWDG_TEST_HANG 0
+#endif
+#if (PURRGO_STAGE8_IWDG_TEST_HANG != 0) && (PURRGO_STAGE8_IWDG_S == 0)
+#error "PURRGO_STAGE8_IWDG_TEST_HANG needs PURRGO_STAGE8_IWDG_S"
+#endif
+
 /* Диагностика: каждое N-е пробуждение по будильнику - вспышка светодиода 20 мс (0 - выключено). */
 #ifndef PURRGO_STAGE2_LED_EVERY
 #define PURRGO_STAGE2_LED_EVERY 10
@@ -106,11 +118,21 @@
 #endif
 /* Будильник не длиннее этого (мс): между вызовами HAL_GetTick() должно проходить меньше 60 с (timebase.h). */
 #define PURRGO_STAGE3_WAKE_CAP_MS 30000U
+#if PURRGO_IWDG_COUNTS_IN_STOP
+/* Шаг 8.2: IWDG считает в Stop 2 - будить МК не реже половины его таймаута (watchdog.h). */
+#if (PURRGO_STAGE3_WAKE_CAP_MS) > ((PURRGO_STAGE8_IWDG_S) * 500U)
+#undef PURRGO_STAGE3_WAKE_CAP_MS
+#define PURRGO_STAGE3_WAKE_CAP_MS ((PURRGO_STAGE8_IWDG_S) * 500U)
+#endif
+#if (PURRGO_STAGE2_WAKE_MS) > ((PURRGO_STAGE8_IWDG_S) * 500U)
+#error "PURRGO_STAGE2_WAKE_MS must not exceed half of PURRGO_STAGE8_IWDG_S while the IWDG counts in Stop"
+#endif
+#endif
 #if (PURRGO_STAGE3_BATT_PERIOD_S) > 3600
 #error "PURRGO_STAGE3_BATT_PERIOD_S must be 0..3600"
 #endif
 /* Будильник нужен, если задан STAGE2_WAKE_MS, период измерения батареи или цикл включения GNSS (шаг 4.3). */
-#if (PURRGO_STAGE2_WAKE_MS != 0) || (PURRGO_STAGE3_BATT_PERIOD_S != 0) || (PURRGO_STAGE4_GNSS_ON_S != 0)
+#if (PURRGO_STAGE2_WAKE_MS != 0) || (PURRGO_STAGE3_BATT_PERIOD_S != 0) || (PURRGO_STAGE4_GNSS_ON_S != 0) || PURRGO_IWDG_COUNTS_IN_STOP
 #define PURRGO_WAKE_ENABLED 1
 #else
 #define PURRGO_WAKE_ENABLED 0
@@ -382,6 +404,7 @@ int main(void)
 
   /* Шаг 3.3: одна строка в лог при старте (причина сброса), затем флаги сброса очищаются. */
   purrgo_log("PurrGO 7.1: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
+  purrgo_iwdg_note_reset(RCC->CSR);   /* шаг 8.2: причина сброса (IWDG, option byte loader) до очистки флагов */
   __HAL_RCC_CLEAR_RESET_FLAGS();
   /* Шаг 4.1: контроль выключенного состояния по фактическим уровням выводов (оба должны быть 0). */
   purrgo_log("GNSS: off, GNSS_PWR=%d GNSS_EN=%d", (int)HAL_GPIO_ReadPin(GNSS_PWR_GPIO_Port, GNSS_PWR_Pin),
@@ -440,6 +463,9 @@ int main(void)
 #endif
   /* Шаг 6.2: один цикл пробуждение HAT - вывод кадра - сон HAT (см. eink_selftest.h; при выключенном флаге пусто). */
   purrgo_eink_selftest();
+  /* Шаг 8.2: IWDG запускается последним в инициализации (при PURRGO_STAGE8_IWDG_S = 0 только строка в лог). MX_IWDG_Init()
+   * не вызывается (CubeMX: Do Not Generate Function Call), см. watchdog.h. */
+  purrgo_iwdg_start();
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -449,6 +475,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    purrgo_iwdg_refresh();     /* шаг 8.2: каждое пробуждение (пусто, пока IWDG не запущен) */
     purrgo_clkdump_report();   /* шаг 3.5e: снимок, сделанный перед последним сном (пусто, если флаг выключен) */
     /* Всё время в Stop 2. Будят кнопки K1..K4 и смена уровня на PWR_SRC (EXTI):
      * нажатие кнопки - одна вспышка светодиода, смена источника питания - две, затем снова сон.
@@ -468,6 +495,12 @@ int main(void)
 #endif
       /* Шаг 3.4: в лог идёт последняя нажатая кнопка и число нажатий, накопленных с прошлого раза. */
       purrgo_log("KEY: %s (presses=%lu)", key_name(pin), (unsigned long)presses);
+#if PURRGO_STAGE8_IWDG_TEST_HANG != 0
+      purrgo_log("IWDG test: hanging in Run, reset expected in about %u s", (unsigned)PURRGO_STAGE8_IWDG_S);
+      for (;;)
+      {
+      }
+#endif
     }
     if (s_src_events != 0U)
     {
