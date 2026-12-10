@@ -87,6 +87,10 @@ bool purrgo_battery_measure(purrgo_battery_t *out)
 {
   bool ok = false;
 
+  /* Шаг 8.3: ядро АЦП тактируется HCLK. На 80 МГц делим на 16 (5 МГц), чтобы выборка высокоомного делителя осталась
+   * того же порядка, что на 4 МГц (814 тактов: 163 мкс против 203 мкс). */
+  hadc1.Init.ClockPrescaler = (HAL_RCC_GetHCLKFreq() > 5000000U) ? ADC_CLOCK_ASYNC_DIV16 : ADC_CLOCK_ASYNC_DIV1;
+
   /* После HAL_ADC_DeInit() состояние хендла RESET: HAL_ADC_Init() вызовет HAL_ADC_MspInit() (тактирование, PB1). */
   if (HAL_ADC_Init(&hadc1) == HAL_OK)
   {

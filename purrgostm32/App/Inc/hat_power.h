@@ -20,11 +20,14 @@
 void purrgo_hat_sleep_lines(void);
 
 /*
- * Вернуть линии: CS, RST, DC = High (в таком порядке), SPI1 включён (MX_SPI1_Init(): делитель из CubeMX, SCK и MOSI в
- * AF5), BUSY - вход. Панель после этого не инициализирована: первой командой библиотеки epd4g должен быть init (он сам
+ * Вернуть линии: CS, RST, DC = High (в таком порядке), SPI1 включён (MX_SPI1_Init(): SCK и MOSI в
+ * AF5; затем делитель по частоте PCLK2, SPI не быстрее 10 МГц), BUSY - вход. Панель после этого не инициализирована: первой командой библиотеки epd4g должен быть init (он сам
  * делает аппаратный сброс). Если HAT не спал, ничего не делает.
  */
 void purrgo_hat_wake_lines(void);
+
+/* Частота шин сменилась (clock.c): включённый SPI1 получает новый делитель. */
+void purrgo_hat_clock_changed(void);
 
 /* true между purrgo_hat_sleep_lines() и purrgo_hat_wake_lines(). */
 bool purrgo_hat_asleep(void);

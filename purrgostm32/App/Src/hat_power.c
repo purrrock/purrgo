@@ -3,6 +3,7 @@
  */
 #include "hat_power.h"
 
+#include "clock.h"
 #include "log.h"
 #include "main.h"
 #include "spi.h"
@@ -13,7 +14,23 @@
 #define HAT_MOSI_PORT GPIOA
 #define HAT_MOSI_PIN  GPIO_PIN_7
 
+/* Предел SPI дисплея (epd4g: <= 10 МГц): на 4 МГц это делитель /2, на 80 МГц - /8. */
+#define HAT_SPI_MAX_HZ 10000000U
+
 static bool s_asleep;
+
+void purrgo_hat_clock_changed(void)
+{
+  if (hspi1.State == HAL_SPI_STATE_RESET)
+  {
+    return;
+  }
+  hspi1.Init.BaudRatePrescaler = purrgo_clock_spi_prescaler(HAL_RCC_GetPCLK2Freq(), HAT_SPI_MAX_HZ);
+  if (HAL_SPI_Init(&hspi1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+}
 
 /* Выход Push-Pull: сначала уровень, потом режим (без короткого выброса на линии). */
 static void pin_out(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState level)
@@ -76,6 +93,7 @@ void purrgo_hat_wake_lines(void)
   pin_out(EINK_RST_GPIO_Port, EINK_RST_Pin, GPIO_PIN_SET);
   pin_out(EINK_DC_GPIO_Port, EINK_DC_Pin, GPIO_PIN_SET);
   MX_SPI1_Init();                        /* тактирование SPI1, SCK и MOSI в AF5 */
+  purrgo_hat_clock_changed();            /* делитель CubeMX (/2) годится только для 4 МГц */
   busy_input();
   s_asleep = false;
 }

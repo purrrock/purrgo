@@ -3,6 +3,7 @@
  */
 #include "sd_drv.h"
 
+#include "clock.h"
 #include "ff.h"
 #include "diskio.h"
 #include "log.h"
@@ -13,10 +14,10 @@
 #include <stddef.h>
 #include <string.h>
 
-/* Инициализация карты: не быстрее 400 кГц, PCLK1 = MSIS 4 МГц / 16 = 250 кГц. */
-#define SD_SPI_PRESCALER_INIT SPI_BAUDRATEPRESCALER_16
-/* После идентификации карты: 4 МГц / 2 = 2 МГц (скорость на этом этапе не важна). */
-#define SD_SPI_PRESCALER_RUN  SPI_BAUDRATEPRESCALER_2
+/* Инициализация карты - не быстрее 400 кГц (4 МГц / 16 = 250 кГц, 80 МГц / 256 = 312 кГц). */
+#define SD_SPI_MAX_HZ_INIT 400000U
+/* После идентификации карты: не быстрее 20 МГц, как в старом проекте (4 МГц / 2 = 2 МГц, 80 МГц / 4 = 20 МГц). */
+#define SD_SPI_MAX_HZ_RUN  20000000U
 
 /* Таймаут одного обмена, мс (512 байт на 250 кГц - около 16 мс). */
 #define SD_SPI_TIMEOUT_MS 1000U
@@ -86,6 +87,25 @@ static void spi_set_prescaler(uint32_t prescaler)
     (void)HAL_SPI_DeInit(&hspi2);
   }
   hspi2.Init.BaudRatePrescaler = prescaler;
+  if (HAL_SPI_Init(&hspi2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+}
+
+static uint32_t spi_prescaler(uint32_t max_hz)
+{
+  return purrgo_clock_spi_prescaler(HAL_RCC_GetPCLK1Freq(), max_hz);
+}
+
+void purrgo_sd_clock_changed(void)
+{
+  if (hspi2.State == HAL_SPI_STATE_RESET)
+  {
+    return;   /* SPI2 выключен: делитель посчитается при включении */
+  }
+  /* Без DeInit: выводы остаются в AF, HAL_SPI_Init() только перезаписывает регистры. */
+  hspi2.Init.BaudRatePrescaler = spi_prescaler(s_card.initialized ? SD_SPI_MAX_HZ_RUN : SD_SPI_MAX_HZ_INIT);
   if (HAL_SPI_Init(&hspi2) != HAL_OK)
   {
     Error_Handler();
@@ -274,7 +294,7 @@ static uint32_t port_tick(void *ctx)
 static void port_fast(void *ctx)
 {
   (void)ctx;
-  spi_set_prescaler(SD_SPI_PRESCALER_RUN);
+  spi_set_prescaler(spi_prescaler(SD_SPI_MAX_HZ_RUN));
 }
 
 static const sd_spi_port_t s_port = {
@@ -330,7 +350,7 @@ bool purrgo_sd_power_on(void)
   pin_output(SD_SCK_GPIO_Port, SD_SCK_Pin, GPIO_PIN_RESET);
   pin_analog(SD_MISO_GPIO_Port, SD_MISO_Pin);
   pin_detect_input();
-  spi_set_prescaler(SD_SPI_PRESCALER_INIT);
+  spi_set_prescaler(spi_prescaler(SD_SPI_MAX_HZ_INIT));
 
   const sd_spi_res_t r = sd_spi_init(&s_card, &s_port);
   if (r != SD_SPI_OK)

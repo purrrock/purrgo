@@ -30,6 +30,7 @@
 #include "battery.h"
 #include "buzzer.h"
 #include "clkdump.h"
+#include "clock.h"
 #include "gnss_cycle.h"
 #include "gnss_power.h"
 #include "log.h"
@@ -73,6 +74,10 @@
  * Шаг 3.5e: -DPURRGO_DUMP_CLK=1 - дамп RCC/PWR перед каждым Stop 2 в лог (см. App/Inc/clkdump.h). По умолчанию выключен.
  * Сборка: cmake --preset Release -DCMAKE_C_FLAGS=-DPURRGO_DUMP_CLK=1
  */
+
+#if PURRGO_STAGE8_CLOCK_TEST && PURRGO_STAGE4_GNSS_RX && !PURRGO_STAGE7_GNSS_STOP
+#error "PURRGO_STAGE8_CLOCK_TEST with GNSS RX needs PURRGO_STAGE7_GNSS_STOP=1 (LPUART1 on HSI16)"
+#endif
 
 /* Диагностика: каждое N-е пробуждение по будильнику - вспышка светодиода 20 мс (0 - выключено). */
 #ifndef PURRGO_STAGE2_LED_EVERY
@@ -422,12 +427,19 @@ int main(void)
 #endif
   /* Шаг 4.3: цикл включения GNSS (при PURRGO_STAGE4_GNSS_ON_S = 0 пусто). */
   purrgo_gnss_cycle_init();
+#if PURRGO_STAGE8_CLOCK_TEST
+  (void)purrgo_clock_fast();   /* шаг 8.3: проверки SD и дисплея ниже идут на 80 МГц */
+#endif
 #if PURRGO_STAGE5_SD_TEST
   /* Шаг 5.2: один цикл включение карты - чтение/запись файла - выключение (см. sd_drv.h). */
   purrgo_sd_selftest();
 #endif
   /* Шаг 6.2: один цикл пробуждение HAT - вывод кадра - сон HAT (см. eink_selftest.h; при выключенном флаге пусто). */
   purrgo_eink_selftest();
+  purrgo_clock_slow();
+#if PURRGO_STAGE8_CLOCK_TEST
+  purrgo_clock_test_run();     /* шаг 8.3, см. clock.h */
+#endif
   /* Шаг 8.2: IWDG запускается последним в инициализации. MX_IWDG_Init() не вызывается (CubeMX: Do Not Generate Function
    * Call), см. watchdog.h. */
   purrgo_iwdg_start();
@@ -457,6 +469,10 @@ int main(void)
       alive_led_blink(50);
       /* Шаг 3.4: в лог идёт последняя нажатая кнопка и число нажатий, накопленных с прошлого раза. */
       purrgo_log("KEY: %s (presses=%lu)", key_name(pin), (unsigned long)presses);
+#if PURRGO_STAGE8_CLOCK_TEST
+      purrgo_clock_test_run();
+      s_key_presses = 0U;   /* дребезг и нажатия за время проверки не запускают её повторно */
+#endif
     }
     if (s_src_events != 0U)
     {
@@ -501,6 +517,9 @@ int main(void)
       battery_report("periodic");
     }
 #endif
+
+    /* Шаг 8.3: в Stop 2 только с MSIS: PLL и HSI16 выключены (см. clock.h). В режиме slow это проверка регистров. */
+    purrgo_clock_slow();
 
     /* При PRIMASK=1 ожидающее прерывание всё равно выводит из WFI, а флаг
      * проверяется без окна гонки между проверкой и входом в сон. */

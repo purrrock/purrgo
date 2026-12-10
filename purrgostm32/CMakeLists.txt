@@ -51,6 +51,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Src/battery.c
     App/Src/buzzer.c
     App/Src/clkdump.c
+    App/Src/clock.c
+    App/Src/clock_test.c
     App/Src/eink_selftest.c
     App/Src/gnss_cycle.c
     App/Src/gnss_duty.c

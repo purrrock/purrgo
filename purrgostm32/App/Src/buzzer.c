@@ -54,8 +54,10 @@ bool purrgo_buzzer_beep(uint32_t freq_hz, uint8_t duty_pct, uint32_t ms, bool br
     return false;
   }
 
-  /* Предделитель 0 (CubeMX): тик таймера = частота APB2 (при MSIS 4 МГц - 4 МГц), период тона arr тиков. */
-  uint32_t arr = timer_clock_hz() / freq_hz;
+  /* Период тона в тактах APB2. Счётчик 16-битный: на 80 МГц низкие тоны не помещаются, тогда нужен предделитель. */
+  const uint32_t ticks = timer_clock_hz() / freq_hz;
+  const uint32_t psc = (ticks - 1U) / 65536U;
+  uint32_t arr = ticks / (psc + 1U);
 
   if (arr < 2U)
   {
@@ -73,7 +75,9 @@ bool purrgo_buzzer_beep(uint32_t freq_hz, uint8_t duty_pct, uint32_t ms, bool br
   }
 
   MX_TIM16_Init();   /* тактирование TIM16, PA6 и PB6 в AF14 (HAL_TIM_MspPostInit) */
+  __HAL_TIM_SET_PRESCALER(&htim16, psc);
   __HAL_TIM_SET_AUTORELOAD(&htim16, arr - 1U);
+  htim16.Instance->EGR = TIM_EGR_UG;   /* PSC загружается только по событию обновления */
 
   TIM_OC_InitTypeDef oc = {0};
 
