@@ -10,8 +10,9 @@
  *   - перед каждым входом в Stop 2 вызывать purrgo_clock_slow(): PLL и HSI16 выключены (урок этапа 3). Приём GNSS на
  *     HSI16 это не трогает: LPUART1 сам запрашивает HSI16, бит HSION ему не нужен;
  *   - переключать только из основного цикла, не во время обмена по SPI и вывода звука;
+ *   - батареи всегда измеряются в режиме slow: purrgo_battery_measure() сам понижает частоту и возвращает её;
  *   - всё, что зависит от частоты шин, считает делители от фактической частоты: SPI1 (hat_power.c), SPI2 (sd_drv.c),
- *     TIM16 (buzzer.c), АЦП (battery.c), USART1 (log.c, HAL_UART_Init() на каждую строку). LPUART1 в окне GNSS тактируется
+ *     TIM16 (buzzer.c), USART1 (log.c, HAL_UART_Init() на каждую строку). LPUART1 в окне GNSS тактируется
  *     от HSI16 только при PURRGO_STAGE7_GNSS_STOP=1: без него смена частоты во время окна ломает скорость порта.
  */
 #ifndef PURRGO_CLOCK_H
@@ -39,6 +40,9 @@ bool purrgo_clock_fast(void);
 
 /* Вернуться на MSIS 4 МГц, выключить PLL1 и HSI16, Scale 4. В режиме slow только проверяет регистры. */
 void purrgo_clock_slow(void);
+
+/* true - SYSCLK от PLL (режим fast). */
+bool purrgo_clock_is_fast(void);
 
 /* Делитель SPI (SPI_BAUDRATEPRESCALER_x): наименьший, при котором pclk_hz / делитель <= max_hz (не больше /256). */
 uint32_t purrgo_clock_spi_prescaler(uint32_t pclk_hz, uint32_t max_hz);

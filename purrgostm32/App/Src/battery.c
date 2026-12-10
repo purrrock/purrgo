@@ -8,6 +8,7 @@
 #include "battery.h"
 
 #include "adc.h"
+#include "clock.h"
 #include "main.h"
 
 #define BATT_SAMPLES       16U
@@ -87,9 +88,13 @@ bool purrgo_battery_measure(purrgo_battery_t *out)
 {
   bool ok = false;
 
-  /* Шаг 8.3: ядро АЦП тактируется HCLK. На 80 МГц делим на 16 (5 МГц), чтобы выборка высокоомного делителя осталась
-   * того же порядка, что на 4 МГц (814 тактов: 163 мкс против 203 мкс). */
-  hadc1.Init.ClockPrescaler = (HAL_RCC_GetHCLKFreq() > 5000000U) ? ADC_CLOCK_ASYNC_DIV16 : ADC_CLOCK_ASYNC_DIV1;
+  /* Шаг 8.3: на 80 МГц блок читается на 50-100 мВ ниже, чем на 4 МГц, поэтому измеряем всегда в режиме slow. */
+  const bool was_fast = purrgo_clock_is_fast();
+
+  if (was_fast)
+  {
+    purrgo_clock_slow();
+  }
 
   /* После HAL_ADC_DeInit() состояние хендла RESET: HAL_ADC_Init() вызовет HAL_ADC_MspInit() (тактирование, PB1). */
   if (HAL_ADC_Init(&hadc1) == HAL_OK)
@@ -102,5 +107,9 @@ bool purrgo_battery_measure(purrgo_battery_t *out)
   }
 
   (void)HAL_ADC_DeInit(&hadc1);
+  if (was_fast)
+  {
+    (void)purrgo_clock_fast();   /* при неудаче остаёмся в slow, причина уже в логе */
+  }
   return ok;
 }

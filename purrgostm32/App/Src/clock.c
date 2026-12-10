@@ -41,6 +41,11 @@ static bool is_slow(void)
          (HAL_PWREx_GetVoltageRange() == PWR_REGULATOR_VOLTAGE_SCALE4);
 }
 
+bool purrgo_clock_is_fast(void)
+{
+  return __HAL_RCC_GET_SYSCLK_SOURCE() == RCC_SYSCLKSOURCE_STATUS_PLLCLK;
+}
+
 bool purrgo_clock_fast(void)
 {
   if (__HAL_RCC_GET_SYSCLK_SOURCE() == RCC_SYSCLKSOURCE_STATUS_PLLCLK)
