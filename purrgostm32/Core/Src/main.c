@@ -74,31 +74,6 @@
  * Сборка: cmake --preset Release -DCMAKE_C_FLAGS=-DPURRGO_DUMP_CLK=1
  */
 
-/*
- * Шаг 8.1: пьезоизлучатель на TIM16 (см. App/Inc/buzzer.h). Выводы PA6 и PB6 при старте - выходы в Low всегда.
- * PURRGO_STAGE8_BUZZER_TEST: 0 - звука нет; 1 - при старте один сигнал 200 мс мостом (PA6 и PB6 в противофазе), затем
- * каждое нажатие кнопки - щелчок 30 мс; 2 - то же, но играет только PA6 (PB6 остаётся Low). Частота -
- * PURRGO_STAGE8_BUZZER_HZ. После сигнала TIM16 выключен, а выводы в Low: ток в простое должен остаться 0.26-0.27 мА.
- * Сборка: cmake --preset Release -DCMAKE_C_FLAGS=-DPURRGO_STAGE8_BUZZER_TEST=1
- */
-#ifndef PURRGO_STAGE8_BUZZER_TEST
-#define PURRGO_STAGE8_BUZZER_TEST 0
-#endif
-#ifndef PURRGO_STAGE8_BUZZER_HZ
-#define PURRGO_STAGE8_BUZZER_HZ 4000U
-#endif
-
-/*
- * Шаг 8.2: -DPURRGO_STAGE8_IWDG_TEST_HANG=1 - любое нажатие кнопки зацикливает МК в Run без обслуживания IWDG: через
- * PURRGO_STAGE8_IWDG_S секунд должен быть сброс, а в логе после него "IWDG: previous reset was by the watchdog".
- */
-#ifndef PURRGO_STAGE8_IWDG_TEST_HANG
-#define PURRGO_STAGE8_IWDG_TEST_HANG 0
-#endif
-#if (PURRGO_STAGE8_IWDG_TEST_HANG != 0) && (PURRGO_STAGE8_IWDG_S == 0)
-#error "PURRGO_STAGE8_IWDG_TEST_HANG needs PURRGO_STAGE8_IWDG_S"
-#endif
-
 /* Диагностика: каждое N-е пробуждение по будильнику - вспышка светодиода 20 мс (0 - выключено). */
 #ifndef PURRGO_STAGE2_LED_EVERY
 #define PURRGO_STAGE2_LED_EVERY 10
@@ -117,21 +92,21 @@
 #endif
 /* Будильник не длиннее этого (мс): между вызовами HAL_GetTick() должно проходить меньше 60 с (timebase.h). */
 #define PURRGO_STAGE3_WAKE_CAP_MS 30000U
-#if PURRGO_IWDG_COUNTS_IN_STOP
-/* Шаг 8.2: IWDG считает в Stop 2 - будить МК не реже половины его таймаута (watchdog.h). */
+#if PURRGO_IWDG_ENABLED
+/* Шаг 8.2: IWDG считает и в Stop 2 - будить МК не реже половины его таймаута (watchdog.h). */
 #if (PURRGO_STAGE3_WAKE_CAP_MS) > ((PURRGO_STAGE8_IWDG_S) * 500U)
 #undef PURRGO_STAGE3_WAKE_CAP_MS
 #define PURRGO_STAGE3_WAKE_CAP_MS ((PURRGO_STAGE8_IWDG_S) * 500U)
 #endif
 #if (PURRGO_STAGE2_WAKE_MS) > ((PURRGO_STAGE8_IWDG_S) * 500U)
-#error "PURRGO_STAGE2_WAKE_MS must not exceed half of PURRGO_STAGE8_IWDG_S while the IWDG counts in Stop"
+#error "PURRGO_STAGE2_WAKE_MS must not exceed half of PURRGO_STAGE8_IWDG_S"
 #endif
 #endif
 #if (PURRGO_STAGE3_BATT_PERIOD_S) > 3600
 #error "PURRGO_STAGE3_BATT_PERIOD_S must be 0..3600"
 #endif
-/* Будильник нужен, если задан STAGE2_WAKE_MS, период измерения батареи или цикл включения GNSS (шаг 4.3). */
-#if (PURRGO_STAGE2_WAKE_MS != 0) || (PURRGO_STAGE3_BATT_PERIOD_S != 0) || (PURRGO_STAGE4_GNSS_ON_S != 0) || PURRGO_IWDG_COUNTS_IN_STOP
+/* Будильник нужен, если задан STAGE2_WAKE_MS, период измерения батареи, цикл включения GNSS (шаг 4.3) или работает IWDG. */
+#if (PURRGO_STAGE2_WAKE_MS != 0) || (PURRGO_STAGE3_BATT_PERIOD_S != 0) || (PURRGO_STAGE4_GNSS_ON_S != 0) || PURRGO_IWDG_ENABLED
 #define PURRGO_WAKE_ENABLED 1
 #else
 #define PURRGO_WAKE_ENABLED 0
@@ -418,14 +393,6 @@ int main(void)
   /* Шаг 8.1: PA6 и PB6 - выходы в Low, TIM16 выключен (после сброса выводы в analog, CubeMX их не настраивает). */
   purrgo_buzzer_init();
   purrgo_buzzer_log_pins();
-#if PURRGO_STAGE8_BUZZER_TEST != 0
-  {
-    const bool ok = purrgo_buzzer_beep(PURRGO_STAGE8_BUZZER_HZ, 50U, 200U, PURRGO_STAGE8_BUZZER_TEST == 1);
-
-    purrgo_log("BUZZER: boot beep %s", ok ? "done" : "failed");
-    purrgo_buzzer_log_pins();   /* после сигнала: снова out/0, out/0, TIM16 off */
-  }
-#endif
 
   /* Шаг 7.1: LPUART1 и LPDMA1 выключены: PA2 и PA3 в analog, тактирование выключено, источник LPUART1 = PCLK3 (CCIPR3 = 0). */
   purrgo_gnss_log_uart_state();
@@ -461,8 +428,8 @@ int main(void)
 #endif
   /* Шаг 6.2: один цикл пробуждение HAT - вывод кадра - сон HAT (см. eink_selftest.h; при выключенном флаге пусто). */
   purrgo_eink_selftest();
-  /* Шаг 8.2: IWDG запускается последним в инициализации (при PURRGO_STAGE8_IWDG_S = 0 только строка в лог). MX_IWDG_Init()
-   * не вызывается (CubeMX: Do Not Generate Function Call), см. watchdog.h. */
+  /* Шаг 8.2: IWDG запускается последним в инициализации. MX_IWDG_Init() не вызывается (CubeMX: Do Not Generate Function
+   * Call), см. watchdog.h. */
   purrgo_iwdg_start();
   /* USER CODE END 2 */
 
@@ -488,17 +455,8 @@ int main(void)
       __enable_irq();
 
       alive_led_blink(50);
-#if PURRGO_STAGE8_BUZZER_TEST != 0
-      (void)purrgo_buzzer_beep(PURRGO_STAGE8_BUZZER_HZ, 10U, 30U, PURRGO_STAGE8_BUZZER_TEST == 1);
-#endif
       /* Шаг 3.4: в лог идёт последняя нажатая кнопка и число нажатий, накопленных с прошлого раза. */
       purrgo_log("KEY: %s (presses=%lu)", key_name(pin), (unsigned long)presses);
-#if PURRGO_STAGE8_IWDG_TEST_HANG != 0
-      purrgo_log("IWDG test: hanging in Run, reset expected in about %u s", (unsigned)PURRGO_STAGE8_IWDG_S);
-      for (;;)
-      {
-      }
-#endif
     }
     if (s_src_events != 0U)
     {
