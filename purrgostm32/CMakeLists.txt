@@ -92,6 +92,7 @@ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../third_party/epd4g ${CMAKE_BINARY
 # Add project symbols (macros)
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined symbols
+    EPD4G_USER_CONFIG="epd4g_cfg.h"
 )
 
 # Remove wrong libob.a library dependency when using cpp files

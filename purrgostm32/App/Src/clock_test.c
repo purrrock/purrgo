@@ -23,6 +23,21 @@
 
 static volatile uint32_t s_sink;
 
+static void log_battery(const char *tag)
+{
+  purrgo_battery_t batt;
+
+  if (purrgo_battery_measure(&batt))
+  {
+    purrgo_log("CLOCK %s: BATT vdda=%u mV vref_raw=%u pin_raw=%u pack=%u mV", tag, (unsigned)batt.vdda_mv,
+               (unsigned)batt.vrefint_raw, (unsigned)batt.pin_raw, (unsigned)batt.pack_mv);
+  }
+  else
+  {
+    purrgo_log("CLOCK %s: battery measurement FAILED", tag);
+  }
+}
+
 static void beeps(uint32_t count)
 {
   for (uint32_t i = 0U; i < count; i++)
@@ -111,23 +126,14 @@ void purrgo_clock_test_run(void)
   beeps(3U);
   sleep_for(PHASE_MS);
 
-  purrgo_battery_t batt;
-
-  if (purrgo_battery_measure(&batt))
-  {
-    purrgo_log("CLOCK fast: BATT vdda=%u mV vref_raw=%u pin_raw=%u pack=%u mV", (unsigned)batt.vdda_mv,
-               (unsigned)batt.vrefint_raw, (unsigned)batt.pin_raw, (unsigned)batt.pack_mv);
-  }
-  else
-  {
-    purrgo_log("CLOCK fast: battery measurement FAILED");
-  }
+  log_battery("fast");
 
   t0 = HAL_GetTick();
   purrgo_clock_slow();
   const uint32_t down_ms = HAL_GetTick() - t0;
 
   log_clocks("after");
+  log_battery("after");   /* сразу после fast: отличить просадку батарей от влияния частоты на АЦП */
   purrgo_log("CLOCK: busy chunks 4 MHz=%lu 80 MHz=%lu (x%lu.%lu), switch up %lu ms, down %lu ms",
              (unsigned long)slow_chunks, (unsigned long)fast_chunks,
              (unsigned long)((slow_chunks != 0U) ? (fast_chunks / slow_chunks) : 0U),
