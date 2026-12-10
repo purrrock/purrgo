@@ -365,8 +365,12 @@ LPDMA1 (пока внутри `gnss_probe`), окна и автомат `gnss_du
   `core: logger ok, system_time=... ms`. Проверочный вызов в `main.c` убрать в 9.1.10.
 
 *Блок B. Хранилище.*
-- [ ] **9.1.4** `fs_hal`, чтение: open/read/seek/size, opendir/readdir/closedir, exists, пути; карта включается по требованию
-  (`sd_drv`). Ворота: прочитать `PURRGO.CFG` и перечислить `MAPS/` на плате.
+- [x] **9.1.4** `fs_hal`, чтение: open/read/seek/size, opendir/readdir/closedir, exists, пути; карта включается по требованию
+  (`App/Src/port/fs_hal.c`): первое обращение включает карту и монтирует том, `purrgo_fs_idle_hint()` при закрытых
+  файлах размонтирует и снимает питание. Запись, кэш секторов, read-ahead, CLMT - заглушки до 9.1.5-9.1.6, `seek` без
+  логического указателя (прямой `f_lseek`). Проверки: host-тест `tests/fs_hal_test.c` (настоящий FatFs на образе FAT16,
+  ASan и UBSan), на плате `-DPURRGO_STAGE9_FS_TEST=1` (`fs_selftest.c`): `PURRGO.CFG`, каталог `MAPS`, скорость чтения,
+  перемотка, `exists`, `idle_hint` и ток после него 0.27 мА. Флаг и `fs_selftest.c` убрать в 9.1.19.
 - [ ] **9.1.5** `fs_hal`, запись: write/sync/truncate/replace/no_space/close; конфиг сохраняется и читается обратно после
   перезапуска (`config.c`, UTC-подсказка); запись SD-лога (`purrgo_logger_sd_*`: кольцо, `LOG.TXT`/`LOG.OLD`) и
   `get_fattime()` по времени ядра. Ворота: запись и `replace` с контролем файла на ПК.

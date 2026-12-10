@@ -204,8 +204,9 @@ SDL2-приложение, которое запускает ядро на ко�
 | `Drivers/` | **Код от ST** (HAL и CMSIS) |
 | `Middlewares/FatFs/` | Сторонний FatFs R0.16 (ChaN) и `ffconf.h` проекта; интерфейс диска `disk_*` реализует `App/Src/drv/sd_drv.c` |
 | `App/Inc/drv`, `App/Src/drv` | Драйверы с замеренным током: `log` (лог в USART1 с включением на время вывода), `timebase` (LPTIM1), `battery` (ADC с опорой VREFINT), `buzzer` (TIM16), `gnss_power` (ключ MT9700-N, линии GNSS_PWR/GNSS_EN), `gnss_probe`, `gnss_duty` (политика окон), `gnss_config.h` (флаги сборки GNSS), `ubx` (кадры UBX), `sd_drv`, `sd_spi` (microSD по SPI2 с ключом питания), `hat_power`, `epd4g_cfg.h` (E-Ink HAT), `watchdog` (IWDG), `clock` (переключение MSIS 4 МГц ↔ PLL 80 МГц) |
-| `App/Inc/app`, `App/Src/app` | Прикладной слой и временная диагностика: `gnss_cycle` (цикл окон GNSS), `sd_selftest`, `eink_selftest`, `clkdump` (дамп тактирования перед Stop 2). Реализации интерфейсов ядра (`App/Src/port`) и главный цикл появятся в шаге 9.1 (`Plan.md`) |
-| `tests/` | Host-тесты чистой логики: `ubx_test.c`, `gnss_duty_test.c` |
+| `App/Inc/app`, `App/Src/app` | Прикладной слой и временная диагностика: `gnss_cycle` (цикл окон GNSS), `sd_selftest`, `eink_selftest`, `fs_selftest`, `clkdump` (дамп тактирования перед Stop 2). Главный цикл появится в шаге 9.1.10 (`Plan.md`) |
+| `App/Src/port` | Реализации интерфейсов ядра (`include/purrgo/*.h`): `system_time.c`, `logger.c` (SD-лог пока заглушка), `fs_hal.c` (чтение с SD через FatFs; запись и кэш секторов - заглушки до 9.1.5-9.1.6). Остальное добавляется по шагам 9.1.x |
+| `tests/` | Host-тесты: `ubx_test.c`, `gnss_duty_test.c` (чистая логика), `fs_hal_test.c` (порт файловой системы на образе FAT, команда сборки в шапке файла) |
 
 ---
 

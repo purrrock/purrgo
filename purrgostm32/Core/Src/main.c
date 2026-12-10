@@ -38,6 +38,7 @@
 #include "hat_power.h"
 #include "gnss_probe.h"
 #include "eink_selftest.h"
+#include "fs_selftest.h"
 #include "timebase.h"
 #include "purrgo/logger.h"
 #include "purrgo/system_time.h"
@@ -435,6 +436,8 @@ int main(void)
 #endif
   /* Шаг 6.2: один цикл пробуждение HAT - вывод кадра - сон HAT (см. eink_selftest.h; при выключенном флаге пусто). */
   purrgo_eink_selftest();
+  /* Шаг 9.1.4: проверка purrgo/fs_hal.h на плате (при выключенном флаге пусто, см. fs_selftest.h). */
+  purrgo_fs_selftest();
   /* Шаг 8.2: IWDG запускается последним в инициализации. MX_IWDG_Init() не вызывается (CubeMX: Do Not Generate Function
    * Call), см. watchdog.h. */
   purrgo_iwdg_start();
