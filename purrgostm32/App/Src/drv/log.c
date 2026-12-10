@@ -13,7 +13,7 @@
 /* 128 символов при 115200 бод - около 11 мс; запас на тактирование 4 МГц и паузы. */
 #define LOG_TX_TIMEOUT  100U
 
-void purrgo_log(const char *fmt, ...)
+void purrgo_log_v(const char *fmt, va_list ap)
 {
     char line[LOG_LINE_MAX];
 
@@ -23,10 +23,7 @@ void purrgo_log(const char *fmt, ...)
         return;
     }
 
-    va_list ap;
-    va_start(ap, fmt);
     const int m = vsnprintf(line + n, sizeof line - (size_t)n, fmt, ap);
-    va_end(ap);
     if (m < 0)
     {
         return;
@@ -43,4 +40,13 @@ void purrgo_log(const char *fmt, ...)
     MX_USART1_UART_Init();   /* HAL_UART_Init + MspInit: тактирование USART1 и вывод PA9 */
     (void)HAL_UART_Transmit(&huart1, (const uint8_t *)line, (uint16_t)len, LOG_TX_TIMEOUT);   /* ждёт и TC */
     (void)HAL_UART_DeInit(&huart1);   /* тактирование отключено, PA9 и PA10 в analog */
+}
+
+void purrgo_log(const char *fmt, ...)
+{
+    va_list ap;
+
+    va_start(ap, fmt);
+    purrgo_log_v(fmt, ap);
+    va_end(ap);
 }

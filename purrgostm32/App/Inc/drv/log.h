@@ -11,10 +11,15 @@
 #ifndef PURRGO_LOG_H
 #define PURRGO_LOG_H
 
+#include <stdarg.h>
+
 /*
  * printf-подобный вывод строки "[время мс] текст\r\n" (слишком длинная строка обрезается). Время - HAL_GetTick(),
  * то есть часы LPTIM1 на LSI: идут и в Stop 2.
  */
 void purrgo_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+
+/* То же с va_list (шаг 9.1.3: на нём построен purrgo_logger_write() ядра, port/logger.c). */
+void purrgo_log_v(const char *fmt, va_list ap) __attribute__((format(printf, 1, 0)));
 
 #endif /* PURRGO_LOG_H */

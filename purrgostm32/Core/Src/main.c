@@ -39,6 +39,8 @@
 #include "gnss_probe.h"
 #include "eink_selftest.h"
 #include "timebase.h"
+#include "purrgo/logger.h"
+#include "purrgo/system_time.h"
 #include "watchdog.h"
 /* USER CODE END Includes */
 
@@ -378,6 +380,10 @@ int main(void)
 
   /* Шаг 3.3: одна строка в лог при старте (причина сброса), затем флаги сброса очищаются. */
   purrgo_log("PurrGO 7.1: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
+  /* Шаг 9.1.3: проверка интерфейсов ядра (логгер и системное время). Убрать, когда ядро заработает (шаг 9.1.10). */
+  purrgo_logger_init();
+  purrgo_logger_write("core: logger ok, system_time=%lu ms (HAL tick %lu ms)", (unsigned long)purrgo_system_time_ms(),
+                      (unsigned long)HAL_GetTick());
   purrgo_iwdg_note_reset(RCC->CSR);   /* шаг 8.2: причина сброса (IWDG, option byte loader) до очистки флагов */
   __HAL_RCC_CLEAR_RESET_FLAGS();
   /* Шаг 4.1: контроль выключенного состояния по фактическим уровням выводов (оба должны быть 0). */

@@ -359,14 +359,17 @@ LPDMA1 (пока внутри `gnss_probe`), окна и автомат `gnss_du
 - [x] **9.1.2** FatFs (`ff.c`, `ffunicode.c`, `ffsystem.c`, `ffconf.h`) скопирован в `purrgostm32/Middlewares/FatFs`, зависимость от
   `../stm32` снята. `get_fattime()` пока остаётся в `sd_drv.c` (фиксированная дата), версия по времени ядра - в 9.1.3/9.1.5.
   Проверка: прошивка с `PURRGO_STAGE5_SD_TEST=1` бинарно идентична (md5) сборке до переноса.
-- [ ] **9.1.3** Время и лог: `purrgo_system_time_ms()` поверх `timebase`, `purrgo_logger_write()` поверх `purrgo_log()`
-  (уровни `PURRGO_LOG_LEVEL`); SD-лог пока заглушкой. Ворота: загрузочный лог идёт через интерфейс ядра.
+- [x] **9.1.3** Время и лог: `purrgo_system_time_ms()` поверх `timebase`, `purrgo_logger_write()` поверх `purrgo_log()`
+  (уровни `PURRGO_LOG_LEVEL`, вывод - `purrgo_log_v()` в `drv/log.c`); реализации лежат в `App/Src/port/`. SD-лог
+  пока заглушкой (настройка запоминается, файл не пишется): запись - в 9.1.5. Ворота: при старте в логе строка
+  `core: logger ok, system_time=... ms`. Проверочный вызов в `main.c` убрать в 9.1.10.
 
 *Блок B. Хранилище.*
 - [ ] **9.1.4** `fs_hal`, чтение: open/read/seek/size, opendir/readdir/closedir, exists, пути; карта включается по требованию
   (`sd_drv`). Ворота: прочитать `PURRGO.CFG` и перечислить `MAPS/` на плате.
 - [ ] **9.1.5** `fs_hal`, запись: write/sync/truncate/replace/no_space/close; конфиг сохраняется и читается обратно после
-  перезапуска (`config.c`, UTC-подсказка). Ворота: запись и `replace` с контролем файла на ПК.
+  перезапуска (`config.c`, UTC-подсказка); запись SD-лога (`purrgo_logger_sd_*`: кольцо, `LOG.TXT`/`LOG.OLD`) и
+  `get_fattime()` по времени ядра. Ворота: запись и `replace` с контролем файла на ПК.
 - [ ] **9.1.6** Кэш секторов, read-ahead, CLMT и парковка карты по простою (`purrgo_fs_idle_hint`, `SD_PWR` Low).
   Ворота: скорость чтения не хуже старой (FatFs `f_read` 4 КБ 1.84 МБ/с, seek + read 0.51 мс), после парковки 0.27 мА.
 
