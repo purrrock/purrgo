@@ -202,7 +202,8 @@ SDL2-приложение, которое запускает ядро на ко�
 | `*.log` | Логи UART прогонов шага 8.3 (переключение тактирования) |
 | `Core/Inc`, `Core/Src` | Сгенерированный CubeMX код |
 | `Drivers/` | **Код от ST** (HAL и CMSIS) |
-| `App/Inc`, `App/Src` | Наш код, по модулям: `log` (лог в USART1 с включением на время вывода), `timebase` (LPTIM1), `battery` (ADC с опорой VREFINT), `buzzer` (TIM16), `gnss_power` (ключ MT9700-N, линии GNSS_PWR/GNSS_EN), `gnss_probe`, `gnss_cycle`, `gnss_duty` (политика окон), `gnss_config.h` (флаги сборки GNSS), `ubx` (кадры UBX), `sd_drv`, `sd_spi`, `sd_selftest` (microSD по SPI2 с ключом питания), `hat_power`, `eink_selftest`, `epd4g_cfg.h` (E-Ink HAT), `watchdog` (IWDG), `clock`, `clock_test` (переключение MSIS 4 МГц ↔ PLL 80 МГц), `clkdump` (дамп тактирования перед Stop 2) |
+| `App/Inc/drv`, `App/Src/drv` | Драйверы с замеренным током: `log` (лог в USART1 с включением на время вывода), `timebase` (LPTIM1), `battery` (ADC с опорой VREFINT), `buzzer` (TIM16), `gnss_power` (ключ MT9700-N, линии GNSS_PWR/GNSS_EN), `gnss_probe`, `gnss_duty` (политика окон), `gnss_config.h` (флаги сборки GNSS), `ubx` (кадры UBX), `sd_drv`, `sd_spi` (microSD по SPI2 с ключом питания), `hat_power`, `epd4g_cfg.h` (E-Ink HAT), `watchdog` (IWDG), `clock` (переключение MSIS 4 МГц ↔ PLL 80 МГц) |
+| `App/Inc/app`, `App/Src/app` | Прикладной слой и временная диагностика: `gnss_cycle` (цикл окон GNSS), `sd_selftest`, `eink_selftest`, `clkdump` (дамп тактирования перед Stop 2). Реализации интерфейсов ядра (`App/Src/port`) и главный цикл появятся в шаге 9.1 (`Plan.md`) |
 | `tests/` | Host-тесты чистой логики: `ubx_test.c`, `gnss_duty_test.c` |
 
 ---

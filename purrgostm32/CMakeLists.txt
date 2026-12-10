@@ -42,29 +42,57 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined library search paths
 )
 
+# Шаг 9.1.1: общее портативное ядро (src/core, то же, что у PC-эмулятора и старой прошивки). Модули и настройки берутся из
+# корня репозитория. Пока ни один вызов ядра в код не добавлен: линкер (--gc-sections) его выбрасывает, размер прошивки
+# не меняется. Предупреждения ядра: -DPURRGO_WERROR=ON превращает их в ошибки (как в CI старой прошивки).
+set(PURRGO_ROOT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
+list(APPEND CMAKE_MODULE_PATH ${PURRGO_ROOT_DIR}/cmake)
+
+# Уровень лога ядра PURRGO_LOG_LEVEL (include/purrgo/logger.h): 0 NONE, 1 ERROR, 2 WARN, 3 INFO, 4 DEBUG. Пусто - по типу
+# сборки: Release -> 1, остальное -> 4 (как в корневом CMakeLists.txt).
+set(PURRGO_LOG_LEVEL "" CACHE STRING "Core log level 0..4 (empty = auto by build type)")
+if("${PURRGO_LOG_LEVEL}" STREQUAL "")
+    if(CMAKE_BUILD_TYPE MATCHES "^(Release|MinSizeRel)$")
+        set(_purrgo_log_level 1)
+    else()
+        set(_purrgo_log_level 4)
+    endif()
+else()
+    if(NOT PURRGO_LOG_LEVEL MATCHES "^[0-4]$")
+        message(FATAL_ERROR "PURRGO_LOG_LEVEL must be 0..4 (got '${PURRGO_LOG_LEVEL}')")
+    endif()
+    set(_purrgo_log_level ${PURRGO_LOG_LEVEL})
+endif()
+message(STATUS "PurrGO core log level: ${_purrgo_log_level}")
+
+include(PurrgoWarnings)
+include(PurrgoVersion)   # purrgo_version.h для загрузочного баннера ядра
+add_subdirectory(${PURRGO_ROOT_DIR}/src/core ${CMAKE_BINARY_DIR}/purrgo_core)
+target_compile_definitions(purrgo_core PRIVATE PURRGO_LOG_LEVEL=${_purrgo_log_level})
+
 # FatFs из старого проекта (ffconf.h там же: FF_CODE_PAGE 866, LFN в UTF-8, один том)
 set(PURRGO_OLD_FATFS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../stm32/port/storage/fatfs)
 
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
-    App/Src/battery.c
-    App/Src/buzzer.c
-    App/Src/clkdump.c
-    App/Src/clock.c
-    App/Src/eink_selftest.c
-    App/Src/gnss_cycle.c
-    App/Src/gnss_duty.c
-    App/Src/gnss_power.c
-    App/Src/gnss_probe.c
-    App/Src/hat_power.c
-    App/Src/log.c
-    App/Src/sd_drv.c
-    App/Src/sd_selftest.c
-    App/Src/sd_spi.c
-    App/Src/timebase.c
-    App/Src/ubx.c
-    App/Src/watchdog.c
+    App/Src/drv/battery.c
+    App/Src/drv/buzzer.c
+    App/Src/app/clkdump.c
+    App/Src/drv/clock.c
+    App/Src/app/eink_selftest.c
+    App/Src/app/gnss_cycle.c
+    App/Src/drv/gnss_duty.c
+    App/Src/drv/gnss_power.c
+    App/Src/drv/gnss_probe.c
+    App/Src/drv/hat_power.c
+    App/Src/drv/log.c
+    App/Src/drv/sd_drv.c
+    App/Src/app/sd_selftest.c
+    App/Src/drv/sd_spi.c
+    App/Src/drv/timebase.c
+    App/Src/drv/ubx.c
+    App/Src/drv/watchdog.c
 
     # Шаг 5.2: FatFs R0.16 пока берём из старого проекта (одна копия, 24 тыс. строк). Переезд в этот проект - шаг 9.1.
     ${PURRGO_OLD_FATFS_DIR}/ff.c
@@ -75,7 +103,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
-    App/Inc
+    App/Inc/drv
+    App/Inc/app
     ${PURRGO_OLD_FATFS_DIR}
 )
 
@@ -100,6 +129,7 @@ list(REMOVE_ITEM CMAKE_C_IMPLICIT_LINK_LIBRARIES ob)
 # Add linked libraries
 target_link_libraries(${CMAKE_PROJECT_NAME}
     stm32cubemx
+    purrgo_core
     epd4g
 
     # Add user defined libraries

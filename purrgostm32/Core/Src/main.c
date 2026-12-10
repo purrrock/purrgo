@@ -71,7 +71,7 @@
 #define PURRGO_STAGE2_WAKE_MS 0
 #endif
 /*
- * Шаг 3.5e: -DPURRGO_DUMP_CLK=1 - дамп RCC/PWR перед каждым Stop 2 в лог (см. App/Inc/clkdump.h). По умолчанию выключен.
+ * Шаг 3.5e: -DPURRGO_DUMP_CLK=1 - дамп RCC/PWR перед каждым Stop 2 в лог (см. App/Inc/app/clkdump.h). По умолчанию выключен.
  * Сборка: cmake --preset Release -DCMAKE_C_FLAGS=-DPURRGO_DUMP_CLK=1
  */
 

@@ -1,7 +1,7 @@
 /*
- * Хост-тест App/Src/gnss_duty.c (шаг 7.8):
- *   gcc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -I App/Inc tests/gnss_duty_test.c \
- *       App/Src/gnss_duty.c -o /tmp/gnss_duty_test && /tmp/gnss_duty_test
+ * Хост-тест App/Src/drv/gnss_duty.c (шаг 7.8):
+ *   gcc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -I App/Inc/drv tests/gnss_duty_test.c \
+ *       App/Src/drv/gnss_duty.c -o /tmp/gnss_duty_test && /tmp/gnss_duty_test
  *
  * Проверяется политика окон GNSS:
  *   - включение, ожидание фикса, приём фикса и выключение, период между началами включений;

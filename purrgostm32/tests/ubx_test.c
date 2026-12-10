@@ -1,6 +1,6 @@
 /*
- * Хост-тест App/Src/ubx.c (шаг 7.2b):
- *   gcc -Wall -Wextra -Werror -I App/Inc tests/ubx_test.c App/Src/ubx.c -o /tmp/ubx_test && /tmp/ubx_test
+ * Хост-тест App/Src/drv/ubx.c (шаг 7.2b):
+ *   gcc -Wall -Wextra -Werror -I App/Inc/drv tests/ubx_test.c App/Src/drv/ubx.c -o /tmp/ubx_test && /tmp/ubx_test
  */
 #include "ubx.h"
 
