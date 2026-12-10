@@ -8,10 +8,6 @@
 #include "main.h"
 #include "sd_drv.h"
 
-#if (PURRGO_STAGE8_CLOCK_HOLD_S) < 1 || (PURRGO_STAGE8_CLOCK_HOLD_S) > 10
-#error "PURRGO_STAGE8_CLOCK_HOLD_S must be 1..10"
-#endif
-
 /* Все шины без деления, SYSCLK из source. */
 static bool set_sysclk(uint32_t source, uint32_t latency)
 {

@@ -15,10 +15,8 @@
 #define HAT_MOSI_PIN  GPIO_PIN_7
 
 /* Предел SPI дисплея (epd4g: <= 10 МГц): на 4 МГц это делитель /2, на 80 МГц - /8. */
-/* -DPURRGO_HAT_SPI_MAX_HZ=2500000 - для поиска неисправности: тот же порядок частоты SPI, что на 4 МГц. */
-#ifndef PURRGO_HAT_SPI_MAX_HZ
-#define PURRGO_HAT_SPI_MAX_HZ 10000000U
-#endif
+/* Предел SPI дисплея (epd4g: <= 10 МГц): на 4 МГц это делитель /2, на 80 МГц - /8. */
+#define HAT_SPI_MAX_HZ 10000000U
 
 static bool s_asleep;
 
@@ -28,7 +26,7 @@ void purrgo_hat_clock_changed(void)
   {
     return;
   }
-  hspi1.Init.BaudRatePrescaler = purrgo_clock_spi_prescaler(HAL_RCC_GetPCLK2Freq(), PURRGO_HAT_SPI_MAX_HZ);
+  hspi1.Init.BaudRatePrescaler = purrgo_clock_spi_prescaler(HAL_RCC_GetPCLK2Freq(), HAT_SPI_MAX_HZ);
   if (HAL_SPI_Init(&hspi1) != HAL_OK)
   {
     Error_Handler();

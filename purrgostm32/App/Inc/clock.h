@@ -21,20 +21,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/*
- * 1 (-DPURRGO_STAGE8_CLOCK_TEST=1): проверка шага 8.3 (clock_test.c) при старте и по каждому нажатию кнопки. Проверки
- * SD и дисплея при старте (PURRGO_STAGE5_SD_TEST, PURRGO_STAGE6_EINK_TEST), если включены, идут на 80 МГц.
- * По умолчанию 0: прошивка всё время на MSIS 4 МГц.
- */
-#ifndef PURRGO_STAGE8_CLOCK_TEST
-#define PURRGO_STAGE8_CLOCK_TEST 0
-#endif
-
-/* Длительность каждой фазы проверки, с (1..10): время на чтение мультиметра. */
-#ifndef PURRGO_STAGE8_CLOCK_HOLD_S
-#define PURRGO_STAGE8_CLOCK_HOLD_S 5
-#endif
-
 /* Перейти на 80 МГц. false - не вышло, тактирование возвращено в slow. Повторный вызов ничего не делает (true). */
 bool purrgo_clock_fast(void);
 
@@ -46,10 +32,5 @@ bool purrgo_clock_is_fast(void);
 
 /* Делитель SPI (SPI_BAUDRATEPRESCALER_x): наименьший, при котором pclk_hz / делитель <= max_hz (не больше /256). */
 uint32_t purrgo_clock_spi_prescaler(uint32_t pclk_hz, uint32_t max_hz);
-
-#if PURRGO_STAGE8_CLOCK_TEST
-/* Фазы: 4 МГц нагрузка, 80 МГц нагрузка, 80 МГц Sleep, возврат. Результаты в лог (clock_test.c). */
-void purrgo_clock_test_run(void);
-#endif
 
 #endif /* PURRGO_CLOCK_H */

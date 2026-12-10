@@ -62,13 +62,9 @@ void purrgo_eink_selftest(void)
   purrgo_hat_wake_lines();
   purrgo_log("EINK test: HAT awake, SPI1 divider /%lu", (unsigned long)(2UL << (hspi1.Init.BaudRatePrescaler >> 28)));
 
-  purrgo_log("EINK test: SYSCLK=%lu BUSY=%d before init", (unsigned long)HAL_RCC_GetSysClockFreq(),
-             (int)HAL_GPIO_ReadPin(EINK_BUSY_GPIO_Port, EINK_BUSY_Pin));
   const int rc_init = epd4g_init();
   const uint32_t t_init = HAL_GetTick();
   purrgo_log("EINK test: init rc=%d (%lu ms)", rc_init, (unsigned long)(t_init - t0));
-
-  purrgo_log("EINK test: BUSY=%d after init", (int)HAL_GPIO_ReadPin(EINK_BUSY_GPIO_Port, EINK_BUSY_Pin));
 
   int rc_full = EPD4G_ERR_NOT_INIT;
   if (rc_init == EPD4G_OK)
