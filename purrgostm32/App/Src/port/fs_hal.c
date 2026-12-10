@@ -1,12 +1,14 @@
 /*
- * Шаг 9.1.4: файловая система для ядра (purrgo/fs_hal.h), чтение. FatFs (Middlewares/FatFs) поверх sd_drv.
+ * Шаги 9.1.4 (чтение) и 9.1.5 (запись): файловая система для ядра (purrgo/fs_hal.h). FatFs (Middlewares/FatFs) поверх
+ * sd_drv.
  *
  * Питание карты по требованию: первое обращение к ФС включает карту (purrgo_sd_power_on) и монтирует том; карта остаётся
  * включённой, пока её не выключит purrgo_fs_idle_hint() (при закрытых файлах и каталогах сразу размонтирует и снимает
- * питание). Парковка по таймауту простоя - шаг 9.1.6.
+ * питание). Парковка по таймауту простоя - шаг 9.1.6. После ошибки обмена, когда открытых объектов не осталось, карта
+ * тоже выключается: следующее обращение инициализирует её заново (вынули и вставили).
  *
- * Пока не сделано (заглушки, пустые или возвращают ошибку): запись, truncate, sync, replace (шаг 9.1.5); кэш секторов,
- * read-ahead и CLMT (шаг 9.1.6). Чтение идёт напрямую через f_read: каждый промах - обращение к карте.
+ * Пока не сделано (заглушки): кэш секторов, read-ahead и CLMT (шаг 9.1.6). Чтение идёт напрямую через f_read: каждый
+ * промах - обращение к карте. Запрет записи при низком питании на уровне ФС - шаг 9.1.16 (config.c проверяет сам).
  *
  * Вызывать из основного цикла (блокирующие обращения к карте), не из прерываний.
  */
@@ -31,6 +33,14 @@ struct purrgo_file_s
   bool read_only;
 };
 
+/*
+ * Внутренние флаги FIL::flag из ff.c (в ff.h не экспортируются), значения сверены с FatFs R0.16 (FF_DEFINED 80386).
+ * Нужны обходному пути в purrgo_fs_close().
+ */
+#define FS_FA_MODIFIED 0x40U
+#define FS_FA_DIRTY    0x80U
+_Static_assert(FF_DEFINED == 80386, "FatFs updated: recheck FA_MODIFIED/FA_DIRTY workaround in purrgo_fs_close");
+
 struct purrgo_dir_s
 {
   DIR  dir;
@@ -39,6 +49,7 @@ struct purrgo_dir_s
 
 static FATFS s_fs;
 static bool  s_mounted;
+static bool  s_write_no_space;   /* последняя запись не поместилась на том */
 static struct purrgo_file_s s_files[FS_MAX_FILES];
 static struct purrgo_dir_s  s_dirs[FS_MAX_DIRS];
 
@@ -61,6 +72,32 @@ static uint32_t open_objects(void)
     }
   }
   return n;
+}
+
+static void make_dir(const char *path)
+{
+  const FRESULT fr = f_mkdir(path);
+
+  if ((fr != FR_OK) && (fr != FR_EXIST))
+  {
+    PURRGO_LOGE("fs: mkdir %s error %d", path, (int)fr);
+  }
+}
+
+/* Структура каталогов прибора (как в старом проекте). LOGS создаётся последним и служит признаком, что всё на месте. */
+static void make_tree(void)
+{
+  if (f_stat("0:/PURRGO/LOGS", NULL) == FR_OK)
+  {
+    return;
+  }
+  make_dir("0:/PURRGO");
+  make_dir(purrgo_fs_get_maps_path());
+  make_dir(purrgo_fs_get_tracks_path());
+  make_dir(purrgo_fs_get_books_path());
+  make_dir(purrgo_fs_get_waypts_path());
+  make_dir(purrgo_fs_get_routes_path());
+  make_dir("0:/PURRGO/LOGS");
 }
 
 /* Карта включена и том смонтирован. false - карты нет или она не ответила (питание в этом случае уже снято). */
@@ -87,6 +124,7 @@ static bool fs_ready(void)
     return false;
   }
   s_mounted = true;
+  make_tree();
   return true;
 }
 
@@ -101,6 +139,15 @@ void purrgo_fs_idle_hint(void)
   purrgo_sd_power_off();
 }
 
+/* Ошибка обмена с картой: выключить её, если это ничего не оборвёт (открытых объектов нет). */
+static void drop_card_on_error(FRESULT fr)
+{
+  if ((fr == FR_DISK_ERR) || (fr == FR_NOT_READY))
+  {
+    purrgo_fs_idle_hint();
+  }
+}
+
 /* ------------------------------------------------------------------------- */
 /* Пути                                                                       */
 /* ------------------------------------------------------------------------- */
@@ -113,19 +160,23 @@ const char *purrgo_fs_get_waypts_path(void)  { return "0:/PURRGO/WAYPTS"; }
 const char *purrgo_fs_get_books_path(void)   { return "0:/PURRGO/BOOKS"; }
 
 /* ------------------------------------------------------------------------- */
-/* Файлы: чтение                                                              */
+/* Файлы                                                                   */
 /* ------------------------------------------------------------------------- */
 
 purrgo_file_t *purrgo_fs_open(const char *filepath, fs_mode_t mode)
 {
+  BYTE ff_mode;
+
   if (filepath == NULL)
   {
     return NULL;
   }
-  if (mode != FS_READ)
+  switch (mode)
   {
-    PURRGO_LOGE("fs_open: %s: write modes are not implemented yet (step 9.1.5)", filepath);
-    return NULL;
+    case FS_READ:         ff_mode = FA_READ | FA_OPEN_EXISTING;  break;
+    case FS_WRITE_CREATE: ff_mode = FA_WRITE | FA_CREATE_ALWAYS; break;
+    case FS_WRITE_APPEND: ff_mode = FA_WRITE | FA_OPEN_APPEND;   break;   /* создаёт файл, если его нет */
+    default:              return NULL;
   }
   if (!fs_ready())
   {
@@ -148,7 +199,7 @@ purrgo_file_t *purrgo_fs_open(const char *filepath, fs_mode_t mode)
     return NULL;
   }
 
-  const FRESULT fr = f_open(&file->fil, filepath, FA_READ | FA_OPEN_EXISTING);
+  const FRESULT fr = f_open(&file->fil, filepath, ff_mode);
 
   if (fr != FR_OK)
   {
@@ -161,10 +212,11 @@ purrgo_file_t *purrgo_fs_open(const char *filepath, fs_mode_t mode)
     {
       PURRGO_LOGE("fs_open: %s error %d", filepath, (int)fr);
     }
+    drop_card_on_error(fr);
     return NULL;
   }
   file->in_use = true;
-  file->read_only = true;
+  file->read_only = (mode == FS_READ);
   return file;
 }
 
@@ -191,8 +243,10 @@ bool purrgo_fs_seek(purrgo_file_t *file, uint32_t offset)
   {
     return false;
   }
-  /* Для файла, открытого на чтение, FatFs сам ограничивает позицию размером файла. */
-  return f_lseek(&file->fil, offset) == FR_OK;
+  /* Позиция не дальше конца файла: на файле, открытом на запись, f_lseek за конец увеличил бы его. */
+  const FSIZE_t size = f_size(&file->fil);
+
+  return f_lseek(&file->fil, (offset > size) ? size : (FSIZE_t)offset) == FR_OK;
 }
 
 bool purrgo_fs_size(purrgo_file_t *file, uint32_t *size_out)
@@ -216,8 +270,18 @@ bool purrgo_fs_close(purrgo_file_t *file)
   if (fr != FR_OK)
   {
     PURRGO_LOGE("fs_close: error %d", (int)fr);
+    /*
+     * f_close() при ошибке внутреннего f_sync() не освобождает запись в таблице блокировок (FF_FS_LOCK), и повторное
+     * открытие того же файла вернуло бы FR_LOCKED. Данные уже потеряны: снимаем признак "изменён" и закрываем снова.
+     */
+    if (file->fil.obj.fs != NULL)
+    {
+      file->fil.flag &= (BYTE)~(FS_FA_MODIFIED | FS_FA_DIRTY);
+      (void)f_close(&file->fil);
+    }
   }
   file->in_use = false;
+  drop_card_on_error(fr);
   return fr == FR_OK;
 }
 
@@ -295,40 +359,102 @@ void purrgo_fs_closedir(purrgo_dir_t *dir)
 }
 
 /* ------------------------------------------------------------------------- */
-/* Заглушки: запись (шаг 9.1.5)                                               */
+/* Запись                                                                     */
 /* ------------------------------------------------------------------------- */
+
+static bool writable(const purrgo_file_t *file)
+{
+  return (file != NULL) && file->in_use && !file->read_only;
+}
 
 uint32_t purrgo_fs_write(purrgo_file_t *file, const uint8_t *data, uint32_t size)
 {
-  (void)file;
-  (void)data;
-  (void)size;
-  return 0U;
+  if (!writable(file) || (data == NULL) || (size == 0U))
+  {
+    return 0U;
+  }
+  s_write_no_space = false;
+
+  UINT put = 0U;
+  const FRESULT fr = f_write(&file->fil, data, size, &put);
+
+  if (fr != FR_OK)
+  {
+    PURRGO_LOGE("fs_write: error %d", (int)fr);
+  }
+  else if (put < size)
+  {
+    /* Полный том: FatFs возвращает FR_OK и меньшее число байт. */
+    s_write_no_space = true;
+    PURRGO_LOGE("fs_write: no space left on card (%u of %u bytes)", (unsigned)put, (unsigned)size);
+  }
+  return (uint32_t)put;
 }
 
 bool purrgo_fs_write_no_space(void)
 {
-  return false;
+  return s_write_no_space;
 }
 
 bool purrgo_fs_truncate(purrgo_file_t *file, uint32_t size)
 {
-  (void)file;
-  (void)size;
-  return false;
+  if (!writable(file) || (size > (uint32_t)f_size(&file->fil)))
+  {
+    return false;
+  }
+  /* f_truncate() режет файл по текущей позиции, позиция остаётся в новом конце файла. */
+  FRESULT fr = f_lseek(&file->fil, size);
+
+  if (fr == FR_OK)
+  {
+    fr = f_truncate(&file->fil);
+  }
+  if (fr != FR_OK)
+  {
+    PURRGO_LOGE("fs_truncate: error %d", (int)fr);
+  }
+  return fr == FR_OK;
 }
 
 bool purrgo_fs_sync(purrgo_file_t *file)
 {
-  /* Файлы пока только на чтение: сбрасывать нечего. */
-  return (file != NULL) && file->in_use && file->read_only;
+  if ((file == NULL) || !file->in_use)
+  {
+    return false;
+  }
+  const FRESULT fr = f_sync(&file->fil);
+
+  if (fr != FR_OK)
+  {
+    PURRGO_LOGE("fs_sync: error %d", (int)fr);
+  }
+  return fr == FR_OK;
 }
 
 bool purrgo_fs_replace(const char *src, const char *dst)
 {
-  (void)src;
-  (void)dst;
-  return false;
+  /* Без этой проверки отсутствие src стоило бы удаления dst. */
+  if ((src == NULL) || (dst == NULL) || !fs_ready() || (f_stat(src, NULL) != FR_OK))
+  {
+    return false;
+  }
+  /* f_rename() не перезаписывает существующий файл: сначала удаляем (восстановление после обрыва - в config.c). */
+  FRESULT fr = f_unlink(dst);
+
+  if ((fr != FR_OK) && (fr != FR_NO_FILE) && (fr != FR_NO_PATH))
+  {
+    PURRGO_LOGE("fs_replace: unlink %s error %d", dst, (int)fr);
+    drop_card_on_error(fr);
+    return false;
+  }
+  fr = f_rename(src, dst);
+  if (fr != FR_OK)
+  {
+    PURRGO_LOGE("fs_replace: rename %s error %d", src, (int)fr);
+    drop_card_on_error(fr);
+    return false;
+  }
+  return true;
 }
 
 /* ------------------------------------------------------------------------- */

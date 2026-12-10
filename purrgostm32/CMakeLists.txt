@@ -71,7 +71,7 @@ add_subdirectory(${PURRGO_ROOT_DIR}/src/core ${CMAKE_BINARY_DIR}/purrgo_core)
 target_compile_definitions(purrgo_core PUBLIC PURRGO_LOG_LEVEL=${_purrgo_log_level})
 
 # Шаг 9.1.2: FatFs R0.16 лежит в этом проекте (Middlewares/FatFs, копия из старого проекта; ffconf.h там же: FF_CODE_PAGE 866,
-# LFN в UTF-8, один том). Интерфейс диска disk_* и get_fattime() реализует App/Src/drv/sd_drv.c.
+# LFN в UTF-8, один том). Интерфейс диска disk_* реализует App/Src/drv/sd_drv.c, get_fattime() - App/Src/port/fattime.c.
 set(PURRGO_FATFS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/FatFs)
 
 # Add sources to executable
@@ -104,6 +104,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 
 # Шаг 9.1.3: App/Src/port - реализации интерфейсов ядра (include/purrgo/*_hal.h и др.). Предупреждения проекта, как у ядра.
 set(PURRGO_PORT_SOURCES
+    App/Src/port/fattime.c
     App/Src/port/fs_hal.c
     App/Src/port/logger.c
     App/Src/port/system_time.c
@@ -116,6 +117,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     App/Inc/drv
     App/Inc/app
+    App/Inc/port
     ${PURRGO_FATFS_DIR}
 )
 

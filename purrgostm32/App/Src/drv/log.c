@@ -13,6 +13,13 @@
 /* 128 символов при 115200 бод - около 11 мс; запас на тактирование 4 МГц и паузы. */
 #define LOG_TX_TIMEOUT  100U
 
+static purrgo_log_sink_t s_sink;
+
+void purrgo_log_set_sink(purrgo_log_sink_t sink)
+{
+    s_sink = sink;
+}
+
 void purrgo_log_v(const char *fmt, va_list ap)
 {
     char line[LOG_LINE_MAX];
@@ -34,12 +41,22 @@ void purrgo_log_v(const char *fmt, va_list ap)
     {
         len = sizeof line - 3U;   /* обрезано: место под "\r\n" */
     }
+    /* Сообщения ядра сами заканчиваются "\r\n" или "\n\r": без этого в логе были бы пустые строки. */
+    while ((len > (size_t)n) && ((line[len - 1U] == '\r') || (line[len - 1U] == '\n')))
+    {
+        len--;
+    }
     line[len++] = '\r';
     line[len++] = '\n';
 
     MX_USART1_UART_Init();   /* HAL_UART_Init + MspInit: тактирование USART1 и вывод PA9 */
     (void)HAL_UART_Transmit(&huart1, (const uint8_t *)line, (uint16_t)len, LOG_TX_TIMEOUT);   /* ждёт и TC */
     (void)HAL_UART_DeInit(&huart1);   /* тактирование отключено, PA9 и PA10 в analog */
+
+    if (s_sink != NULL)
+    {
+        s_sink(line, len);
+    }
 }
 
 void purrgo_log(const char *fmt, ...)

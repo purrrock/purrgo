@@ -1,11 +1,13 @@
 /*
- * Шаг 9.1.4: проверка файловой системы ядра. См. fs_selftest.h.
+ * Шаги 9.1.4 и 9.1.5: проверка файловой системы ядра. См. fs_selftest.h.
  */
 #include "fs_selftest.h"
 
 #if PURRGO_STAGE9_FS_TEST
 
+#include "purrgo/config.h"
 #include "purrgo/fs_hal.h"
+#include "purrgo/logger.h"
 #include "purrgo/purrgo_format.h"
 
 #include "log.h"
@@ -170,12 +172,123 @@ static void test_maps(void)
   (void)purrgo_fs_close(f);
 }
 
+#if PURRGO_STAGE9_FS_TEST >= 2
+
+#define TEST_PATH     "0:/PURRGO/FSTEST.TXT"
+#define TEST_TMP_PATH "0:/PURRGO/FSTEST.TMP"
+
+/* PURRGO.CFG: загрузить, сохранить, загрузить снова - значения должны совпасть, временный файл исчезнуть. */
+static void test_config_save(void)
+{
+  static purrgo_config_t saved;
+  const bool loaded = purrgo_config_load();
+  const bool ok = purrgo_config_save();
+
+  saved = app_config;
+
+  const bool reloaded = purrgo_config_load();
+  char tmp[64];
+
+  (void)purrgo_snprintf(tmp, sizeof tmp, "%s.TMP", purrgo_fs_get_config_path());
+  purrgo_log("FS test: config load=%d save=%d reload=%d same=%d tmp_left=%d", (int)loaded, (int)ok, (int)reloaded,
+             (int)(memcmp(&saved, &app_config, sizeof saved) == 0), (int)purrgo_fs_exists(tmp));
+  purrgo_log("FS test: LAST_UTC=%lu TZ_MIN=%d SD_LOG=%d", (unsigned long)app_config.last_utc_epoch,
+             (int)app_config.tz_offset_minutes, (int)app_config.sd_log);
+}
+
+static uint32_t read_text(const char *path, char *out, uint32_t size)
+{
+  purrgo_file_t *f = purrgo_fs_open(path, FS_READ);
+  uint32_t n = 0U;
+
+  if (f != NULL)
+  {
+    n = purrgo_fs_read(f, (uint8_t *)out, size - 1U);
+    (void)purrgo_fs_close(f);
+  }
+  out[n] = '\0';
+  return n;
+}
+
+static bool put(purrgo_file_t *f, const char *text)
+{
+  const uint32_t len = (uint32_t)strlen(text);
+
+  return purrgo_fs_write(f, (const uint8_t *)text, len) == len;
+}
+
+/*
+ * Счётчик запусков в FSTEST.TXT (переживает перезапуск): запись во временный файл и replace, затем дозапись двух строк,
+ * truncate последней и дозапись третьей. Итог: "boot=N", "line A", "line C".
+ */
+static void test_write(void)
+{
+  char text[96];
+  char expect[96];
+  unsigned long boot = 0UL;
+
+  if ((read_text(TEST_PATH, text, sizeof text) > 5U) && (memcmp(text, "boot=", 5U) == 0))
+  {
+    for (const char *p = text + 5; (*p >= '0') && (*p <= '9'); p++)
+    {
+      boot = boot * 10UL + (unsigned long)(*p - '0');
+    }
+  }
+  purrgo_log("FS test: previous boot count=%lu", boot);
+  boot++;
+
+  char line[32];
+
+  (void)purrgo_snprintf(line, sizeof line, "boot=%lu\r\n", boot);
+
+  purrgo_file_t *f = purrgo_fs_open(TEST_TMP_PATH, FS_WRITE_CREATE);
+  bool ok = (f != NULL) && put(f, line) && purrgo_fs_sync(f);
+
+  ok = (f != NULL) && purrgo_fs_close(f) && ok;
+  ok = ok && purrgo_fs_replace(TEST_TMP_PATH, TEST_PATH);
+  purrgo_log("FS test: create+sync+replace %s", ok ? "OK" : "FAILED");
+
+  uint32_t size = 0U;
+
+  f = purrgo_fs_open(TEST_PATH, FS_WRITE_APPEND);
+  ok = (f != NULL) && put(f, "line A\r\n") && put(f, "line B\r\n") && purrgo_fs_size(f, &size) && (size >= 8U) &&
+       purrgo_fs_truncate(f, size - 8U) && put(f, "line C\r\n");
+  ok = (f != NULL) && purrgo_fs_close(f) && ok;
+
+  (void)purrgo_snprintf(expect, sizeof expect, "boot=%lu\r\nline A\r\nline C\r\n", boot);
+  (void)read_text(TEST_PATH, text, sizeof text);
+  purrgo_log("FS test: append+truncate %s, content %s", ok ? "OK" : "FAILED",
+             (strcmp(text, expect) == 0) ? "OK" : "MISMATCH");
+}
+
+/* Лог на SD: открыть (прошлый LOG.TXT -> LOG.OLD), записать пачку строк по сроку. */
+static void test_sd_log(void)
+{
+  purrgo_logger_sd_set_enabled(true);
+  purrgo_logger_sd_service(HAL_GetTick());
+  for (unsigned i = 0U; i < 20U; i++)
+  {
+    purrgo_log("FS test: SD log line %u of 20", i + 1U);
+  }
+  HAL_Delay(2100U);
+  purrgo_logger_sd_service(HAL_GetTick());
+#if PURRGO_STAGE9_FS_TEST == 2
+  purrgo_logger_sd_shutdown();
+#endif
+}
+#endif /* PURRGO_STAGE9_FS_TEST >= 2 */
+
 void purrgo_fs_selftest(void)
 {
   const uint32_t t0 = HAL_GetTick();
 
   test_config();
   test_maps();
+#if PURRGO_STAGE9_FS_TEST >= 2
+  test_config_save();
+  test_write();
+  test_sd_log();
+#endif
 
   purrgo_log("FS test: exists(config)=%d exists(nonexistent)=%d open(nonexistent)=%s",
              (int)purrgo_fs_exists(purrgo_fs_get_config_path()), (int)purrgo_fs_exists("0:/PURRGO/NOPE_9_1_4.BIN"),

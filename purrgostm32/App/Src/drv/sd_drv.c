@@ -474,9 +474,3 @@ DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void *buff)
       return RES_PARERR;
   }
 }
-
-/* Метка времени файлов: часов в проекте пока нет, фиксированная дата 06.12.2026 00:00:00 (FF_FS_NORTC = 0). */
-DWORD get_fattime(void)
-{
-  return ((DWORD)(2026U - 1980U) << 25) | ((DWORD)12U << 21) | ((DWORD)6U << 16);
-}

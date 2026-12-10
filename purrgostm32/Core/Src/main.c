@@ -40,6 +40,7 @@
 #include "eink_selftest.h"
 #include "fs_selftest.h"
 #include "timebase.h"
+#include "logger_port.h"
 #include "purrgo/logger.h"
 #include "purrgo/system_time.h"
 #include "watchdog.h"
@@ -300,6 +301,15 @@ static uint32_t next_wake_ms(void)
       ms = gnss_ms;
     }
   }
+  {
+    /* Шаг 9.1.5: срок записи лога на SD (UINT32_MAX - выключена). 0 означает "уже пора": будильник минимум на 1 мс. */
+    const uint32_t log_ms = purrgo_logger_sd_next_ms(HAL_GetTick());
+
+    if (log_ms < ms)
+    {
+      ms = (log_ms == 0U) ? 1U : log_ms;
+    }
+  }
   return ms;
 }
 #endif
@@ -511,6 +521,8 @@ int main(void)
       battery_report("periodic");
     }
 #endif
+
+    purrgo_logger_sd_service(HAL_GetTick());   /* шаг 9.1.5: лог на SD (пусто, пока не включён) */
 
     /* Шаг 8.3: в Stop 2 только с MSIS: PLL и HSI16 выключены (см. clock.h). В режиме slow это проверка регистров. */
     purrgo_clock_slow();

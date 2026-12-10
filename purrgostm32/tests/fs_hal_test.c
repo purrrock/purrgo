@@ -1,15 +1,18 @@
 /*
- * Хост-тест App/Src/port/fs_hal.c (шаг 9.1.4): чтение через интерфейс purrgo/fs_hal.h с настоящим FatFs на образе
- * FAT16 (диск и питание карты подменены файлом). Образ (нужны dosfstools и mtools):
+ * Хост-тест App/Src/port/{fs_hal,logger,fattime}.c (шаги 9.1.4, 9.1.5): чтение и запись через purrgo/fs_hal.h,
+ * сохранение конфигурации ядра и лог на SD с настоящим FatFs на образе FAT16 (диск и питание карты подменены файлом).
+ * Тест пишет в образ: перед каждым запуском создавать заново. Образ (нужны dosfstools и mtools):
  *   cd /tmp && dd if=/dev/zero of=fs_hal_test.img bs=1M count=16 && mkfs.vfat -F 16 fs_hal_test.img
  *   export MTOOLS_SKIP_CHECK=1; mmd -i fs_hal_test.img ::/PURRGO ::/PURRGO/MAPS ::/PURRGO/MAPS/BY
  *   printf 'LOG=1\r\nSD_LOG=0\r\nLAST_UTC=2026-12-10\r\n' > cfg; mcopy -i fs_hal_test.img cfg ::/PURRGO/PURRGO.CFG
  *   cp cfg readme.txt; mcopy -i fs_hal_test.img readme.txt ::/PURRGO/MAPS/readme.txt
  *   head -c 70000 /dev/urandom > a.mlp; mcopy -i fs_hal_test.img a.mlp ::/PURRGO/MAPS/BY/a.mlp
  * Сборка и запуск (из каталога purrgostm32):
- *   gcc -std=gnu11 -Wall -Wextra -fsanitize=address,undefined -I ../include -I App/Inc/drv -I Middlewares/FatFs \
- *       tests/fs_hal_test.c App/Src/port/fs_hal.c Middlewares/FatFs/ff.c Middlewares/FatFs/ffsystem.c \
- *       Middlewares/FatFs/ffunicode.c ../src/core/sys/purrgo_format.c -o /tmp/fs_hal_test && /tmp/fs_hal_test /tmp/fs_hal_test.img
+ *   gcc -std=gnu11 -Wall -Wextra -fsanitize=address,undefined -I ../include -I App/Inc/drv -I App/Inc/port \
+ *       -I Middlewares/FatFs tests/fs_hal_test.c App/Src/port/fs_hal.c App/Src/port/logger.c App/Src/port/fattime.c \
+ *       Middlewares/FatFs/ff.c Middlewares/FatFs/ffsystem.c Middlewares/FatFs/ffunicode.c ../src/core/sys/config.c \
+ *       ../src/core/sys/utc_clock.c ../src/core/sys/purrgo_time.c ../src/core/sys/purrgo_format.c \
+ *       -ffunction-sections -Wl,--gc-sections -o /tmp/fs_hal_test && /tmp/fs_hal_test /tmp/fs_hal_test.img
  */
 #include "purrgo/fs_hal.h"
 #include <stdio.h>
@@ -18,27 +21,75 @@
 #include "ff.h"
 #include "diskio.h"
 #include "sd_drv.h"
+#include "log.h"
+#include "logger_port.h"
+#include "purrgo/config.h"
+#include "purrgo/logger.h"
+#include <stdarg.h>
 
 static const char *s_path = "fs_hal_test.img";
 static FILE *img; static bool on; static int power_cycles;
-bool purrgo_sd_power_on(void){ if(!on){ img=fopen(s_path,"rb"); on=img!=NULL; power_cycles++;} return on; }
+bool purrgo_sd_power_on(void){ if(!on){ img=fopen(s_path,"r+b"); on=img!=NULL; power_cycles++;} return on; }
 void purrgo_sd_power_off(void){ if(on){ fclose(img); on=false;} }
 bool purrgo_sd_is_on(void){ return on; }
 DSTATUS disk_status(BYTE p){(void)p; return on?0:STA_NOINIT;}
 DSTATUS disk_initialize(BYTE p){return disk_status(p);}
 DRESULT disk_read(BYTE p, BYTE*b, LBA_t s, UINT c){(void)p; if(!on) return RES_NOTRDY; fseek(img,(long)s*512,SEEK_SET); return fread(b,512,c,img)==c?RES_OK:RES_ERROR;}
-DRESULT disk_write(BYTE p,const BYTE*b,LBA_t s,UINT c){(void)p;(void)b;(void)s;(void)c;return RES_WRPRT;}
+DRESULT disk_write(BYTE p,const BYTE*b,LBA_t s,UINT c){(void)p; if(!on) return RES_NOTRDY; fseek(img,(long)s*512,SEEK_SET); return fwrite(b,512,c,img)==c?RES_OK:RES_ERROR;}
 DRESULT disk_ioctl(BYTE p,BYTE cmd,void*b){(void)p; if(cmd==GET_SECTOR_SIZE){*(WORD*)b=512;return RES_OK;} if(cmd==GET_BLOCK_SIZE){*(DWORD*)b=1;return RES_OK;} if(cmd==GET_SECTOR_COUNT){*(LBA_t*)b=32768;return RES_OK;} return RES_OK;}
-DWORD get_fattime(void){return 0;}
-void purrgo_logger_write(const char*f,...){(void)f;}
+static uint32_t now_ms;
+uint32_t purrgo_system_time_ms(void){ return now_ms; }
+static purrgo_log_sink_t sink;
+void purrgo_log_set_sink(purrgo_log_sink_t f){ sink=f; }
+void purrgo_log_v(const char *fmt, va_list ap){ char l[160]; int n=vsnprintf(l,sizeof l-2,fmt,ap); if(n<0)return; if(n>(int)sizeof l-3)n=(int)sizeof l-3;
+  while(n>0&&(l[n-1]=='\r'||l[n-1]=='\n'))n--;
+  l[n++]='\r'; l[n++]='\n'; if(sink) sink(l,(size_t)n); }
+bool purrgo_supply_storage_blocked(void){ return false; }
+void purrgo_logger_set_mode(track_logger_mode_t m){ (void)m; }
 #define CHECK(c) do{ if(!(c)){ printf("FAIL line %d: %s\n",__LINE__,#c); fails++; } }while(0)
+static int fails=0;
+static uint32_t slurp(const char *path, char *out, uint32_t size){ purrgo_file_t *f=purrgo_fs_open(path,FS_READ); uint32_t n=0;
+  if(f){ n=purrgo_fs_read(f,(uint8_t*)out,size-1); purrgo_fs_close(f);} out[n]=0; return n; }
+static bool put(purrgo_file_t *f, const char *t){ return purrgo_fs_write(f,(const uint8_t*)t,(uint32_t)strlen(t))==strlen(t); }
+
+static void test_write(void){
+  char t[256]; uint32_t sz=0;
+  purrgo_file_t *f=purrgo_fs_open("0:/PURRGO/T.TMP",FS_WRITE_CREATE); CHECK(f);
+  CHECK(put(f,"one\n")); CHECK(purrgo_fs_sync(f)); CHECK(!purrgo_fs_write_no_space()); CHECK(purrgo_fs_close(f));
+  CHECK(purrgo_fs_replace("0:/PURRGO/T.TMP","0:/PURRGO/T.TXT")); CHECK(!purrgo_fs_exists("0:/PURRGO/T.TMP"));
+  CHECK(!purrgo_fs_replace("0:/PURRGO/NOPE.TMP","0:/PURRGO/T.TXT")); CHECK(purrgo_fs_exists("0:/PURRGO/T.TXT"));
+  f=purrgo_fs_open("0:/PURRGO/T.TXT",FS_WRITE_APPEND); CHECK(f); CHECK(put(f,"two\nxxx\n"));
+  CHECK(purrgo_fs_size(f,&sz) && sz==12); CHECK(!purrgo_fs_truncate(f,13)); CHECK(purrgo_fs_truncate(f,8)); CHECK(put(f,"3\n"));
+  CHECK(purrgo_fs_seek(f,1000)); CHECK(purrgo_fs_size(f,&sz) && sz==10);   /* seek за конец не растит файл */
+  CHECK(purrgo_fs_close(f)); slurp("0:/PURRGO/T.TXT",t,sizeof t); CHECK(strcmp(t,"one\ntwo\n3\n")==0);
+  f=purrgo_fs_open("0:/PURRGO/T.TXT",FS_READ); CHECK(f); CHECK(!put(f,"z")); CHECK(!purrgo_fs_truncate(f,0)); purrgo_fs_close(f);
+  FILINFO fi; CHECK(f_stat("0:/PURRGO/T.TXT",&fi)==FR_OK); CHECK((fi.fdate>>9)+1980==2026);
+
+  static purrgo_config_t saved;
+  CHECK(purrgo_config_load()); app_config.tz_offset_minutes=120; app_config.last_utc_epoch=850000000u;
+  CHECK(purrgo_config_save()); saved=app_config; CHECK(purrgo_config_load()); CHECK(memcmp(&saved,&app_config,sizeof saved)==0);
+  CHECK(!purrgo_fs_exists("0:/PURRGO/PURRGO.CFG.TMP"));
+}
+
+static void test_sd_log(void){
+  static char t[8192];
+  CHECK(purrgo_logger_sd_next_ms(now_ms)==UINT32_MAX);
+  purrgo_logger_sd_set_enabled(true); purrgo_logger_write("first %d",1); CHECK(purrgo_logger_sd_next_ms(now_ms)==0);
+  purrgo_logger_sd_service(now_ms); CHECK(purrgo_logger_sd_next_ms(now_ms)==2000);
+  now_ms+=2000; purrgo_logger_sd_service(now_ms); CHECK(purrgo_logger_sd_next_ms(now_ms)==8000);
+  now_ms+=8000; purrgo_logger_sd_service(now_ms); CHECK(purrgo_logger_sd_next_ms(now_ms)==UINT32_MAX); /* всё на карте */
+  for(int i=0;i<200;i++) purrgo_logger_write("overflow line %03d ..........................",i);
+  purrgo_logger_write("last\r\n"); purrgo_logger_sd_shutdown(); CHECK(!purrgo_logger_sd_enabled()); CHECK(!purrgo_sd_is_on());
+  slurp("0:/PURRGO/LOGS/LOG.TXT",t,sizeof t); CHECK(strstr(t,"=== PURRGO log")); CHECK(strstr(t,"first 1\r\n"));
+  CHECK(strstr(t,"messages dropped")); CHECK(strstr(t,"=== PURRGO power off"));
+  purrgo_logger_sd_set_enabled(true); purrgo_logger_sd_service(now_ms); purrgo_logger_sd_set_enabled(false); CHECK(!purrgo_sd_is_on());
+  slurp("0:/PURRGO/LOGS/LOG.OLD",t,sizeof t); CHECK(strstr(t,"first 1"));
+}
 int main(int argc, char **argv){
-  int fails=0;
   if (argc > 1) s_path = argv[1];
   CHECK(!purrgo_fs_exists("0:/PURRGO/NOPE.BIN"));
   CHECK(purrgo_fs_exists(purrgo_fs_get_config_path()));
   CHECK(purrgo_fs_open("0:/PURRGO/NOPE.BIN",FS_READ)==NULL);
-  CHECK(purrgo_fs_open(purrgo_fs_get_config_path(),FS_WRITE_CREATE)==NULL);
   purrgo_file_t*f=purrgo_fs_open(purrgo_fs_get_config_path(),FS_READ); CHECK(f);
   uint32_t sz=0; CHECK(purrgo_fs_size(f,&sz)); CHECK(sz==38); printf("cfg size %u\n",(unsigned)sz);
   uint8_t b[64]; uint32_t n=purrgo_fs_read(f,b,64); CHECK(n==sz); CHECK(memcmp(b,"LOG=1",5)==0);
@@ -59,8 +110,9 @@ int main(int argc, char **argv){
   purrgo_file_t*fs[15]; int ok=0; for(int i=0;i<15;i++){ fs[i]=purrgo_fs_open(purrgo_fs_get_config_path(),FS_READ); if(fs[i])ok++; } printf("opened %d of 15\n",ok);
   CHECK(ok==13);   /* FF_FS_LOCK = 14 открытых объектов, один (a.mlp) уже открыт */ for(int i=0;i<15;i++) if(fs[i]) purrgo_fs_close(fs[i]);
   purrgo_fs_idle_hint(); CHECK(purrgo_sd_is_on());   /* f ещё открыт: карта не отпущена */
-  CHECK(on==true || on==false);
   purrgo_fs_close(f); purrgo_fs_idle_hint(); CHECK(!purrgo_sd_is_on());
   CHECK(purrgo_fs_exists(purrgo_fs_get_config_path())); CHECK(purrgo_sd_is_on()); CHECK(power_cycles==2);
+  test_write();
+  test_sd_log();
   printf("%s (%d fails)\n",fails?"FAILED":"ALL OK",fails); return fails!=0;
 }
