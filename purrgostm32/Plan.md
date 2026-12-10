@@ -260,13 +260,13 @@ Analog (0.27 мА). С проснувшимся HAT ток 2.2-2.5 мА, ком�
 ### Этап 8: остальное
 
 - [x] **8.1** TIM16 (пьезо `BUZZER_P`/`BUZZER_N`, PA6/PB6): включение на время звука, затем TIM и пины в безопасное
-  состояние (10.12.2026, `24650bb`). Код: `App/Src/buzzer.c`: `purrgo_buzzer_init()` (оба вывода выходом в Low при
+  состояние (10.12.2026, `24650bb`). Код: `App/Src/drv/buzzer.c`: `purrgo_buzzer_init()` (оба вывода выходом в Low при
   старте), `purrgo_buzzer_beep(freq, duty, ms, bridge)` (блокирующий: `MX_TIM16_Init()`, ШИМ мостом CH1 и CH1N или одним
   PA6, остановка каналов, `HAL_TIM_Base_DeInit()`, выводы в Low). `MX_TIM16_Init()` в `main.c` не вызывается (CubeMX: Do
   Not Generate Function Call). Замер: 0.27 мА в простое, во время звука до 1.55 мА мостом и до 0.70 мА одним PA6.
   Отладочные флаги `PURRGO_STAGE8_BUZZER_TEST` и `_HZ` убраны после замеров. Неблокирующий проигрыватель сигналов - этап 9.
 - [x] **8.2** IWDG: период, обслуживание из цикла с пробуждением, цена в простое (10.12.2026, `24650bb`). Код:
-  `App/Src/watchdog.c`: `purrgo_iwdg_start()` (предделитель 256, окно выключено, reload по `PURRGO_STAGE8_IWDG_S`, по
+  `App/Src/drv/watchdog.c`: `purrgo_iwdg_start()` (предделитель 256, окно выключено, reload по `PURRGO_STAGE8_IWDG_S`, по
   умолчанию 32 с; 0 - IWDG не запускается, для отладки с остановкой), `purrgo_iwdg_refresh()` в начале каждого прохода
   главного цикла, строка в лог при сбросе от IWDG. `MX_IWDG_Init()` в `main.c` не вызывается (CubeMX: Do Not Generate
   Function Call): генерируемые параметры дают таймаут 0.5 с, а запущенный IWDG остановить нельзя.
@@ -275,7 +275,7 @@ Analog (0.27 мА). С проснувшимся HAT ток 2.2-2.5 мА, ком�
   **Решение: счётчик идёт в Stop 2** (заводское значение option byte `IWDG_STOP = 1`). цена - пробуждение каждые 16 с, не видимое на мультиметре, и без записи option byte в
   прошивке. Режим заморозки и отладочные флаги (`IWDG_STOP_RUN`, `IWDG_TEST_HANG`, программирование option byte) убраны.
   Если в МК остался `IWDG_STOP = 0` после замеров, `purrgo_iwdg_start()` пишет в лог `counter FROZEN` и предупреждение.
-- [x] **8.3** Режим 80 МГц и возврат на MSIS перед Stop 2 (10.12.2026, `072a175`). Код: `App/Src/clock.c`:
+- [x] **8.3** Режим 80 МГц и возврат на MSIS перед Stop 2 (10.12.2026, `072a175`). Код: `App/Src/drv/clock.c`:
   `purrgo_clock_fast()` (PLL от HSI16, Scale 2, 2 WS) и `purrgo_clock_slow()` (MSIS 4 МГц, Scale 4, PLL и HSI16
   выключены; вызывается в главном цикле перед каждым сном). CubeMX не менялся. Делители считаются от фактической
   частоты: SPI1 (<= 10 МГц), SPI2 (<= 400 кГц, затем <= 20 МГц), TIM16 (с предделителем). Батареи измеряются только на
@@ -287,7 +287,7 @@ Analog (0.27 мА). С проснувшимся HAT ток 2.2-2.5 мА, ком�
   - На 80 МГц проверены SD (SPI 20 МГц), дисплей (SPI 10 МГц, полный кадр 2.66 с), зуммер, лог; приём GNSS при
     переключениях без потерь.
   - Один раз дисплей не прошёл (таймаут BUSY в `epd4g_init()`, прогон `89da2c2` с SD-тестом); повтор того же сочетания
-    на `072a175` прошёл, причина не установлена. Сообщения epd4g теперь идут в лог (`App/Inc/epd4g_cfg.h`), при повторе
+    на `072a175` прошёл, причина не установлена. Сообщения epd4g теперь идут в лог (`App/Inc/drv/epd4g_cfg.h`), при повторе
     будет виден шаг.
   - Отладочный код (`clock_test.c`, `PURRGO_STAGE8_CLOCK_TEST`, `PURRGO_HAT_SPI_MAX_HZ`) убран после замеров.
 
@@ -322,11 +322,11 @@ LPDMA1 (пока внутри `gnss_probe`), окна и автомат `gnss_du
 Аппаратные тесты `hwtest/` (около 3 тыс. строк) не переносятся.
 
 **Дублирование, которое нужно убрать при переносе.**
-1. `gnss_duty`: `src/core/gnss/gnss_duty.c` и `purrgostm32/App/Src/gnss_duty.c` с одинаковыми именами `purrgo_gnss_duty_*`;
+1. `gnss_duty`: `src/core/gnss/gnss_duty.c` и `purrgostm32/App/Src/drv/gnss_duty.c` с одинаковыми именами `purrgo_gnss_duty_*`;
    новый - переработка старого (без CONT, горячие и холодные окна, лестница пауз, `take_events`).
-2. UBX: `App/Src/ubx.c` (только NAV-PVT и VALSET) и `src/core/gnss/gnss_ubx.c` + `gnss_receiver.c` (профили, MGA-INI, MON-RF и др.).
+2. UBX: `App/Src/drv/ubx.c` (только NAV-PVT и VALSET) и `src/core/gnss/gnss_ubx.c` + `gnss_receiver.c` (профили, MGA-INI, MON-RF и др.).
 3. `hat_power.c`, `timebase.c`, `watchdog.c`, `sd_spi.c` есть в обоих проектах в разных версиях.
-4. FatFs лежит в `stm32/port/storage/fatfs`, а новый проект собирает его через `../stm32`.
+4. FatFs: копия в `purrgostm32/Middlewares/FatFs` (9.1.2) остаётся рядом со старой в `stm32/port/storage/fatfs` до 9.4.
 
 **Ограничения.** Корневой CMake и CI (`build-stm32u5`) собирают старую прошивку из того же ядра: правки ядра в 9.1.13
 меняют и её (D1). RAM: 768 КБ одним блоком + SRAM4 16 КБ (только LPDMA1); арена ядра `PURRGO_ARENA_BYTES` = 512 КБ,
@@ -353,11 +353,12 @@ LPDMA1 (пока внутри `gnss_probe`), окна и автомат `gnss_du
 настроены); если понадобятся, подшаг сообщит об этом заранее.
 
 *Блок A. Основа.*
-- [ ] **9.1.1** Перекладка `App/` по D6 и подключение `purrgo_core` к сборке (`add_subdirectory(../src/core)`, версия,
+- [x] **9.1.1** Перекладка `App/` по D6 и подключение `purrgo_core` к сборке (`add_subdirectory(../src/core)`, версия,
   предупреждения, `-Werror` для ядра). Вызовов ядра ещё нет. Ворота: сборка, размер Flash/RAM после `gc-sections` не
   вырос, 0.26 мА.
-- [ ] **9.1.2** FatFs, `fattime.c` и `ffconf.h` переезжают в `purrgostm32` (зависимость от `../stm32` снимается). Ворота:
-  `sd_selftest` проходит, 0.27 мА.
+- [x] **9.1.2** FatFs (`ff.c`, `ffunicode.c`, `ffsystem.c`, `ffconf.h`) скопирован в `purrgostm32/Middlewares/FatFs`, зависимость от
+  `../stm32` снята. `get_fattime()` пока остаётся в `sd_drv.c` (фиксированная дата), версия по времени ядра - в 9.1.3/9.1.5.
+  Проверка: прошивка с `PURRGO_STAGE5_SD_TEST=1` бинарно идентична (md5) сборке до переноса.
 - [ ] **9.1.3** Время и лог: `purrgo_system_time_ms()` поверх `timebase`, `purrgo_logger_write()` поверх `purrgo_log()`
   (уровни `PURRGO_LOG_LEVEL`); SD-лог пока заглушкой. Ворота: загрузочный лог идёт через интерфейс ядра.
 

@@ -70,8 +70,9 @@ include(PurrgoVersion)   # purrgo_version.h для загрузочного ба
 add_subdirectory(${PURRGO_ROOT_DIR}/src/core ${CMAKE_BINARY_DIR}/purrgo_core)
 target_compile_definitions(purrgo_core PRIVATE PURRGO_LOG_LEVEL=${_purrgo_log_level})
 
-# FatFs из старого проекта (ffconf.h там же: FF_CODE_PAGE 866, LFN в UTF-8, один том)
-set(PURRGO_OLD_FATFS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../stm32/port/storage/fatfs)
+# Шаг 9.1.2: FatFs R0.16 лежит в этом проекте (Middlewares/FatFs, копия из старого проекта; ffconf.h там же: FF_CODE_PAGE 866,
+# LFN в UTF-8, один том). Интерфейс диска disk_* и get_fattime() реализует App/Src/drv/sd_drv.c.
+set(PURRGO_FATFS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/FatFs)
 
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
@@ -94,10 +95,10 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Src/drv/ubx.c
     App/Src/drv/watchdog.c
 
-    # Шаг 5.2: FatFs R0.16 пока берём из старого проекта (одна копия, 24 тыс. строк). Переезд в этот проект - шаг 9.1.
-    ${PURRGO_OLD_FATFS_DIR}/ff.c
-    ${PURRGO_OLD_FATFS_DIR}/ffsystem.c
-    ${PURRGO_OLD_FATFS_DIR}/ffunicode.c
+    # FatFs R0.16 (сторонний код, предупреждений проекта не получает).
+    ${PURRGO_FATFS_DIR}/ff.c
+    ${PURRGO_FATFS_DIR}/ffsystem.c
+    ${PURRGO_FATFS_DIR}/ffunicode.c
 )
 
 # Add include paths
@@ -105,7 +106,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     App/Inc/drv
     App/Inc/app
-    ${PURRGO_OLD_FATFS_DIR}
+    ${PURRGO_FATFS_DIR}
 )
 
 # Шаг 7.2: линкер-скрипт с секцией .sram4 (буфер приёма GNSS для LPDMA1). Файл, который генерирует CubeMX
