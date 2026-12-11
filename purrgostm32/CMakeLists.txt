@@ -105,6 +105,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 # Шаг 9.1.3: App/Src/port - реализации интерфейсов ядра (include/purrgo/*_hal.h и др.). Предупреждения проекта, как у ядра.
 set(PURRGO_PORT_SOURCES
     App/Src/port/fattime.c
+    App/Src/port/fs_cache.c
     App/Src/port/fs_hal.c
     App/Src/port/logger.c
     App/Src/port/system_time.c

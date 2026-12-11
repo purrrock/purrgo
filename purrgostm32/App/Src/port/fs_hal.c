@@ -1,14 +1,16 @@
 /*
- * Шаги 9.1.4 (чтение) и 9.1.5 (запись): файловая система для ядра (purrgo/fs_hal.h). FatFs (Middlewares/FatFs) поверх
+ * Шаги 9.1.4 (чтение), 9.1.5 (запись), 9.1.6 (кэш, read-ahead, CLMT, парковка): файловая система для ядра (purrgo/fs_hal.h). FatFs (Middlewares/FatFs) поверх
  * sd_drv.
  *
  * Питание карты по требованию: первое обращение к ФС включает карту (purrgo_sd_power_on) и монтирует том; карта остаётся
  * включённой, пока её не выключит purrgo_fs_idle_hint() (при закрытых файлах и каталогах сразу размонтирует и снимает
- * питание). Парковка по таймауту простоя - шаг 9.1.6. После ошибки обмена, когда открытых объектов не осталось, карта
+ * питание). Без подсказки карта выключается после PURRGO_FS_PARK_TIMEOUT_MS простоя (purrgo_fs_service). После ошибки обмена, когда открытых объектов не осталось, карта
  * тоже выключается: следующее обращение инициализирует её заново (вынули и вставили).
  *
- * Пока не сделано (заглушки): кэш секторов, read-ahead и CLMT (шаг 9.1.6). Чтение идёт напрямую через f_read: каждый
- * промах - обращение к карте. Запрет записи при низком питании на уровне ФС - шаг 9.1.16 (config.c проверяет сам).
+ * Файлы FS_READ читаются через кэш секторов (fs_cache.c): seek только запоминает позицию, карта нужна при промахе.
+ * Read-ahead читает при промахе блок секторов одним запросом. Большие файлы (карты) получают CLMT: быстрый seek.
+ *
+ * Запрет записи при низком питании на уровне ФС - шаг 9.1.16 (config.c проверяет сам).
  *
  * Вызывать из основного цикла (блокирующие обращения к карте), не из прерываний.
  */
@@ -17,20 +19,40 @@
 #include "purrgo/logger.h"
 #include "purrgo/purrgo_format.h"
 
+#include "purrgo/system_time.h"
+
 #include "ff.h"
+#include "fs_port.h"
 #include "sd_drv.h"
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
 
-#define FS_MAX_FILES 14   /* как в старом проекте; FF_FS_LOCK = 14 открытых объектов (ffconf.h) */
+#define FS_MAX_FILES PURRGO_FS_MAX_FILES
 #define FS_MAX_DIRS  2
+
+/*
+ * CLMT (fast seek FatFs): без неё f_lseek() назад идёт по цепочке кластеров от начала файла (для карты в 95 МБ около
+ * 10 мс). Таблица строится при открытии файла от FS_CLMT_MIN_SIZE; FS_CLMT_ENTRIES = 64 хватает на 31 фрагмент.
+ */
+#define FS_CLMT_MIN_SIZE (256U * 1024U)
+#define FS_CLMT_ENTRIES  64U
+
+_Static_assert(PURRGO_FS_READ_AHEAD_MAX_SECTORS < PURRGO_FS_LRU_ENTRIES, "read-ahead block must fit into the cache");
 
 struct purrgo_file_s
 {
   FIL  fil;
   bool in_use;
   bool read_only;
+  /* Только для FS_READ: */
+  uint32_t pos;        /* позиция чтения; f_lseek - только при промахе кэша */
+  uint32_t ra_next;    /* адаптивный read-ahead: сектор за концом последнего прочитанного блока */
+  uint8_t  read_ahead; /* секторов за запрос при промахе (1 - по одному), у адаптивного - максимум */
+  uint8_t  ra_cur;     /* размер последнего блока */
+  bool     ra_adaptive;
+  DWORD    clmt[FS_CLMT_ENTRIES];
 };
 
 /*
@@ -52,6 +74,9 @@ static bool  s_mounted;
 static bool  s_write_no_space;   /* последняя запись не поместилась на том */
 static struct purrgo_file_s s_files[FS_MAX_FILES];
 static struct purrgo_dir_s  s_dirs[FS_MAX_DIRS];
+static uint32_t s_last_use_ms;   /* отсчёт простоя для парковки */
+/* Буфер многосекторного чтения. */
+static uint8_t s_ra_buf[PURRGO_FS_READ_AHEAD_MAX_SECTORS * PURRGO_FS_SECTOR_SIZE] __attribute__((aligned(4)));
 
 static uint32_t open_objects(void)
 {
@@ -103,6 +128,7 @@ static void make_tree(void)
 /* Карта включена и том смонтирован. false - карты нет или она не ответила (питание в этом случае уже снято). */
 static bool fs_ready(void)
 {
+  s_last_use_ms = purrgo_system_time_ms();
   if (s_mounted && purrgo_sd_is_on())
   {
     return true;
@@ -137,6 +163,26 @@ void purrgo_fs_idle_hint(void)
   (void)f_mount(NULL, "0:", 0);
   s_mounted = false;
   purrgo_sd_power_off();
+}
+
+uint32_t purrgo_fs_next_ms(uint32_t now_ms)
+{
+  if ((PURRGO_FS_PARK_TIMEOUT_MS == 0U) || !s_mounted || (open_objects() != 0U))
+  {
+    return UINT32_MAX;
+  }
+  const uint32_t idle = now_ms - s_last_use_ms;
+
+  return (idle >= PURRGO_FS_PARK_TIMEOUT_MS) ? 0U : (PURRGO_FS_PARK_TIMEOUT_MS - idle);
+}
+
+void purrgo_fs_service(uint32_t now_ms)
+{
+  if (purrgo_fs_next_ms(now_ms) == 0U)
+  {
+    PURRGO_LOGI("fs: SD idle %lu ms, parking", (unsigned long)(now_ms - s_last_use_ms));
+    purrgo_fs_idle_hint();
+  }
 }
 
 /* Ошибка обмена с картой: выключить её, если это ничего не оборвёт (открытых объектов нет). */
@@ -217,24 +263,125 @@ purrgo_file_t *purrgo_fs_open(const char *filepath, fs_mode_t mode)
   }
   file->in_use = true;
   file->read_only = (mode == FS_READ);
+  file->pos = 0U;
+  file->read_ahead = 1U;
+  file->ra_adaptive = false;
+  file->ra_cur = 1U;
+  file->ra_next = UINT32_MAX;
+  purrgo_fs_cache_drop((uint8_t)(file - s_files));
+
+  if (file->read_only && (f_size(&file->fil) >= FS_CLMT_MIN_SIZE))
+  {
+    file->clmt[0] = FS_CLMT_ENTRIES;
+    file->fil.cltbl = file->clmt;
+
+    const FRESULT res = f_lseek(&file->fil, CREATE_LINKMAP);
+
+    if (res != FR_OK)   /* фрагментов больше, чем помещается: обычный seek */
+    {
+      PURRGO_LOGW("fs_open: %s CLMT off: error %d, needs %lu entries", filepath, (int)res, (unsigned long)file->clmt[0]);
+      file->fil.cltbl = NULL;
+    }
+  }
   return file;
+}
+
+/*
+ * Промах кэша: прочитать блок секторов одним f_read (многосекторное чтение SD) и положить в кэш. Размер блока:
+ *  - обычный: read_ahead секторов, начало выровнено по read_ahead;
+ *  - адаптивный: 1 сектор, а если промах пришёлся на сектор сразу за прошлым блоком, вдвое больше прошлого (до
+ *    read_ahead), начало - нужный сектор.
+ * Запрошенный сектор кладётся последним (самый свежий). valid - сколько байт в нём есть.
+ */
+static const uint8_t *read_miss(purrgo_file_t *file, uint32_t sector, uint32_t *valid)
+{
+  uint32_t n = file->read_ahead;
+  uint32_t base = sector;
+
+  if (file->ra_adaptive)
+  {
+    const uint32_t grown = (uint32_t)file->ra_cur * 2U;
+
+    n = (file->ra_next != sector) ? 1U : ((grown < n) ? grown : n);
+  }
+  else
+  {
+    base = sector - (sector % n);
+  }
+
+  const FSIZE_t offset = (FSIZE_t)base * PURRGO_FS_SECTOR_SIZE;
+  UINT got = 0U;
+  FRESULT fr = (f_tell(&file->fil) == offset) ? FR_OK : f_lseek(&file->fil, offset);
+
+  if (fr == FR_OK)
+  {
+    fr = f_read(&file->fil, s_ra_buf, (UINT)(n * PURRGO_FS_SECTOR_SIZE), &got);
+  }
+
+  const uint32_t wanted = (sector - base) * PURRGO_FS_SECTOR_SIZE;
+
+  if ((fr != FR_OK) || (got <= wanted))
+  {
+    PURRGO_LOGE("fs_read: error %d at sector %lu", (int)fr, (unsigned long)sector);
+    return NULL;
+  }
+  file->ra_cur = (uint8_t)n;
+  file->ra_next = base + ((uint32_t)got + PURRGO_FS_SECTOR_SIZE - 1U) / PURRGO_FS_SECTOR_SIZE;
+
+  const uint8_t slot = (uint8_t)(file - s_files);
+
+  for (uint32_t off = 0U; off < got; off += PURRGO_FS_SECTOR_SIZE)
+  {
+    if (off != wanted)
+    {
+      const uint32_t left = got - off;
+
+      (void)purrgo_fs_cache_put(slot, base + off / PURRGO_FS_SECTOR_SIZE, &s_ra_buf[off],
+                                (left < PURRGO_FS_SECTOR_SIZE) ? left : PURRGO_FS_SECTOR_SIZE);
+    }
+  }
+  *valid = ((got - wanted) < PURRGO_FS_SECTOR_SIZE) ? (got - wanted) : PURRGO_FS_SECTOR_SIZE;
+  return purrgo_fs_cache_put(slot, sector, &s_ra_buf[wanted], *valid);
 }
 
 uint32_t purrgo_fs_read(purrgo_file_t *file, uint8_t *buffer, uint32_t size)
 {
-  if ((file == NULL) || !file->in_use || (buffer == NULL) || (size == 0U))
+  /* Файлы, открытые на запись, не читаются. */
+  if ((file == NULL) || !file->in_use || !file->read_only || (buffer == NULL))
   {
     return 0U;
   }
-  UINT got = 0U;
-  const FRESULT fr = f_read(&file->fil, buffer, size, &got);
+  const uint32_t fsize = (uint32_t)f_size(&file->fil);
+  const uint32_t left = (file->pos < fsize) ? (fsize - file->pos) : 0U;
+  const uint32_t want = (size < left) ? size : left;
+  uint32_t done = 0U;
 
-  if (fr != FR_OK)
+  while (done < want)
   {
-    PURRGO_LOGE("fs_read: error %d", (int)fr);
-    return 0U;
+    const uint32_t sector = file->pos / PURRGO_FS_SECTOR_SIZE;
+    const uint32_t in_sector = file->pos % PURRGO_FS_SECTOR_SIZE;
+    uint32_t valid = PURRGO_FS_SECTOR_SIZE;   /* в кэше хвост файла дополнен нулями, а want его не выходит */
+    const uint8_t *data = purrgo_fs_cache_find((uint8_t)(file - s_files), sector);
+
+    if (data == NULL)
+    {
+      data = read_miss(file, sector, &valid);
+    }
+    if ((data == NULL) || (valid <= in_sector))
+    {
+      break;
+    }
+    uint32_t n = valid - in_sector;
+
+    if (n > (want - done))
+    {
+      n = want - done;
+    }
+    memcpy(&buffer[done], &data[in_sector], n);
+    done += n;
+    file->pos += n;
   }
-  return (uint32_t)got;
+  return done;
 }
 
 bool purrgo_fs_seek(purrgo_file_t *file, uint32_t offset)
@@ -244,9 +391,15 @@ bool purrgo_fs_seek(purrgo_file_t *file, uint32_t offset)
     return false;
   }
   /* Позиция не дальше конца файла: на файле, открытом на запись, f_lseek за конец увеличил бы его. */
-  const FSIZE_t size = f_size(&file->fil);
+  const uint32_t size = (uint32_t)f_size(&file->fil);
+  const uint32_t pos = (offset > size) ? size : offset;
 
-  return f_lseek(&file->fil, (offset > size) ? size : (FSIZE_t)offset) == FR_OK;
+  if (file->read_only)
+  {
+    file->pos = pos;   /* без обращения к карте */
+    return true;
+  }
+  return f_lseek(&file->fil, pos) == FR_OK;
 }
 
 bool purrgo_fs_size(purrgo_file_t *file, uint32_t *size_out)
@@ -281,6 +434,8 @@ bool purrgo_fs_close(purrgo_file_t *file)
     }
   }
   file->in_use = false;
+  purrgo_fs_cache_drop((uint8_t)(file - s_files));
+  s_last_use_ms = purrgo_system_time_ms();   /* простой отсчитывается от последнего закрытия */
   drop_card_on_error(fr);
   return fr == FR_OK;
 }
@@ -356,6 +511,7 @@ void purrgo_fs_closedir(purrgo_dir_t *dir)
   }
   (void)f_closedir(&dir->dir);
   dir->in_use = false;
+  s_last_use_ms = purrgo_system_time_ms();
 }
 
 /* ------------------------------------------------------------------------- */
@@ -458,35 +614,34 @@ bool purrgo_fs_replace(const char *src, const char *dst)
 }
 
 /* ------------------------------------------------------------------------- */
-/* Заглушки: кэш секторов и read-ahead (шаг 9.1.6)                            */
+/* Read-ahead (кэш в арене - fs_cache.c)                                      */
 /* ------------------------------------------------------------------------- */
+
+static uint8_t clamp_sectors(uint8_t sectors)
+{
+  if (sectors < 1U)
+  {
+    return 1U;
+  }
+  return (sectors > PURRGO_FS_READ_AHEAD_MAX_SECTORS) ? (uint8_t)PURRGO_FS_READ_AHEAD_MAX_SECTORS : sectors;
+}
 
 void purrgo_fs_set_read_ahead(purrgo_file_t *file, uint8_t sectors)
 {
-  (void)file;
-  (void)sectors;
+  if ((file != NULL) && file->in_use && file->read_only)
+  {
+    file->read_ahead = clamp_sectors(sectors);
+    file->ra_adaptive = false;
+  }
 }
 
 void purrgo_fs_set_adaptive_read_ahead(purrgo_file_t *file, uint8_t max_sectors)
 {
-  (void)file;
-  (void)max_sectors;
-}
-
-size_t purrgo_fs_cache_bytes(uint32_t sectors)
-{
-  (void)sectors;
-  return 0U;   /* кэша в арене нет (контракт: 0 - не поддерживается) */
-}
-
-bool purrgo_fs_cache_attach(void *mem, size_t size, uint32_t sectors)
-{
-  (void)mem;
-  (void)size;
-  (void)sectors;
-  return false;
-}
-
-void purrgo_fs_cache_detach(void)
-{
+  if ((file != NULL) && file->in_use && file->read_only)
+  {
+    file->read_ahead = clamp_sectors(max_sectors);
+    file->ra_adaptive = (file->read_ahead > 1U);
+    file->ra_cur = 1U;
+    file->ra_next = UINT32_MAX;
+  }
 }

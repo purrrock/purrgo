@@ -9,7 +9,7 @@
  *   head -c 70000 /dev/urandom > a.mlp; mcopy -i fs_hal_test.img a.mlp ::/PURRGO/MAPS/BY/a.mlp
  * Сборка и запуск (из каталога purrgostm32):
  *   gcc -std=gnu11 -Wall -Wextra -fsanitize=address,undefined -I ../include -I App/Inc/drv -I App/Inc/port \
- *       -I Middlewares/FatFs tests/fs_hal_test.c App/Src/port/fs_hal.c App/Src/port/logger.c App/Src/port/fattime.c \
+ *       -I Middlewares/FatFs tests/fs_hal_test.c App/Src/port/fs_hal.c App/Src/port/fs_cache.c App/Src/port/logger.c App/Src/port/fattime.c \
  *       Middlewares/FatFs/ff.c Middlewares/FatFs/ffsystem.c Middlewares/FatFs/ffunicode.c ../src/core/sys/config.c \
  *       ../src/core/sys/utc_clock.c ../src/core/sys/purrgo_time.c ../src/core/sys/purrgo_format.c \
  *       -ffunction-sections -Wl,--gc-sections -o /tmp/fs_hal_test && /tmp/fs_hal_test /tmp/fs_hal_test.img
@@ -23,18 +23,19 @@
 #include "sd_drv.h"
 #include "log.h"
 #include "logger_port.h"
+#include "fs_port.h"
 #include "purrgo/config.h"
 #include "purrgo/logger.h"
 #include <stdarg.h>
 
 static const char *s_path = "fs_hal_test.img";
-static FILE *img; static bool on; static int power_cycles;
+static FILE *img; static bool on; static int power_cycles; static int disk_reads;
 bool purrgo_sd_power_on(void){ if(!on){ img=fopen(s_path,"r+b"); on=img!=NULL; power_cycles++;} return on; }
 void purrgo_sd_power_off(void){ if(on){ fclose(img); on=false;} }
 bool purrgo_sd_is_on(void){ return on; }
 DSTATUS disk_status(BYTE p){(void)p; return on?0:STA_NOINIT;}
 DSTATUS disk_initialize(BYTE p){return disk_status(p);}
-DRESULT disk_read(BYTE p, BYTE*b, LBA_t s, UINT c){(void)p; if(!on) return RES_NOTRDY; fseek(img,(long)s*512,SEEK_SET); return fread(b,512,c,img)==c?RES_OK:RES_ERROR;}
+DRESULT disk_read(BYTE p, BYTE*b, LBA_t s, UINT c){(void)p; if(!on) return RES_NOTRDY; disk_reads++; fseek(img,(long)s*512,SEEK_SET); return fread(b,512,c,img)==c?RES_OK:RES_ERROR;}
 DRESULT disk_write(BYTE p,const BYTE*b,LBA_t s,UINT c){(void)p; if(!on) return RES_NOTRDY; fseek(img,(long)s*512,SEEK_SET); return fwrite(b,512,c,img)==c?RES_OK:RES_ERROR;}
 DRESULT disk_ioctl(BYTE p,BYTE cmd,void*b){(void)p; if(cmd==GET_SECTOR_SIZE){*(WORD*)b=512;return RES_OK;} if(cmd==GET_BLOCK_SIZE){*(DWORD*)b=1;return RES_OK;} if(cmd==GET_SECTOR_COUNT){*(LBA_t*)b=32768;return RES_OK;} return RES_OK;}
 static uint32_t now_ms;
@@ -85,6 +86,36 @@ static void test_sd_log(void){
   purrgo_logger_sd_set_enabled(true); purrgo_logger_sd_service(now_ms); purrgo_logger_sd_set_enabled(false); CHECK(!purrgo_sd_is_on());
   slurp("0:/PURRGO/LOGS/LOG.OLD",t,sizeof t); CHECK(strstr(t,"first 1"));
 }
+/* Кэш, read-ahead и CLMT: случайное и последовательное чтение большого файла сверяется с образцом. */
+static uint8_t pat(uint32_t i){ return (uint8_t)(i*31u + (i>>9)); }
+static void check_reads(purrgo_file_t *f, uint32_t size){
+  uint8_t b[1500]; uint32_t x=7;
+  for(int it=0; it<2000; it++){ x=x*1664525u+1013904223u; uint32_t off=(it&1)?(x>>3)%size:(uint32_t)it*700u%size, len=1+(x>>11)%sizeof b;
+    CHECK(purrgo_fs_seek(f,off)); uint32_t exp=len<size-off?len:size-off; CHECK(purrgo_fs_read(f,b,len)==exp);
+    for(uint32_t i=0;i<exp;i++) if(b[i]!=pat(off+i)){ CHECK(0); return; } }
+}
+static void test_cache(void){
+  const uint32_t size=400000u+123u; static uint8_t chunk[1000];
+  purrgo_file_t *f=purrgo_fs_open("0:/PURRGO/BIG.BIN",FS_WRITE_CREATE); CHECK(f);
+  for(uint32_t o=0;o<size;){ uint32_t n=size-o<sizeof chunk?size-o:sizeof chunk; for(uint32_t i=0;i<n;i++) chunk[i]=pat(o+i); CHECK(purrgo_fs_write(f,chunk,n)==n); o+=n; }
+  CHECK(purrgo_fs_read(f,chunk,1)==0); CHECK(purrgo_fs_close(f));
+  f=purrgo_fs_open("0:/PURRGO/BIG.BIN",FS_READ); CHECK(f);
+  check_reads(f,size);
+  purrgo_fs_set_read_ahead(f,8); check_reads(f,size);
+  purrgo_fs_set_adaptive_read_ahead(f,200); check_reads(f,size);
+  static uint8_t arena[200*520+4096] __attribute__((aligned(8)));
+  CHECK(purrgo_fs_cache_bytes(8)==0); CHECK(purrgo_fs_cache_bytes(200)<=sizeof arena);
+  CHECK(purrgo_fs_cache_attach(arena,sizeof arena,200)); check_reads(f,size);
+  CHECK(purrgo_fs_seek(f,0)); purrgo_fs_read(f,chunk,1000); int r=disk_reads;
+  CHECK(purrgo_fs_seek(f,0)); purrgo_fs_read(f,chunk,1000); CHECK(disk_reads==r);   /* из кэша */
+  purrgo_fs_cache_detach(); check_reads(f,size);
+  CHECK(purrgo_fs_next_ms(now_ms)==UINT32_MAX);        /* файл открыт: не парковать */
+  CHECK(purrgo_fs_close(f));
+  CHECK(purrgo_fs_next_ms(now_ms)==PURRGO_FS_PARK_TIMEOUT_MS);
+  now_ms+=PURRGO_FS_PARK_TIMEOUT_MS-1; purrgo_fs_service(now_ms); CHECK(purrgo_sd_is_on());
+  now_ms+=1; purrgo_fs_service(now_ms); CHECK(!purrgo_sd_is_on()); CHECK(purrgo_fs_next_ms(now_ms)==UINT32_MAX);
+}
+
 int main(int argc, char **argv){
   if (argc > 1) s_path = argv[1];
   CHECK(!purrgo_fs_exists("0:/PURRGO/NOPE.BIN"));
@@ -114,5 +145,6 @@ int main(int argc, char **argv){
   CHECK(purrgo_fs_exists(purrgo_fs_get_config_path())); CHECK(purrgo_sd_is_on()); CHECK(power_cycles==2);
   test_write();
   test_sd_log();
+  test_cache();
   printf("%s (%d fails)\n",fails?"FAILED":"ALL OK",fails); return fails!=0;
 }

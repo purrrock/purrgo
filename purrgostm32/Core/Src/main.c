@@ -40,6 +40,7 @@
 #include "eink_selftest.h"
 #include "fs_selftest.h"
 #include "timebase.h"
+#include "fs_port.h"
 #include "logger_port.h"
 #include "purrgo/logger.h"
 #include "purrgo/system_time.h"
@@ -310,6 +311,15 @@ static uint32_t next_wake_ms(void)
       ms = (log_ms == 0U) ? 1U : log_ms;
     }
   }
+  {
+    /* Шаг 9.1.6: срок выключения карты SD по простою. */
+    const uint32_t sd_ms = purrgo_fs_next_ms(HAL_GetTick());
+
+    if (sd_ms < ms)
+    {
+      ms = (sd_ms == 0U) ? 1U : sd_ms;
+    }
+  }
   return ms;
 }
 #endif
@@ -523,6 +533,8 @@ int main(void)
 #endif
 
     purrgo_logger_sd_service(HAL_GetTick());   /* шаг 9.1.5: лог на SD (пусто, пока не включён) */
+
+    purrgo_fs_service(HAL_GetTick());          /* шаг 9.1.6: выключить SD после простоя */
 
     /* Шаг 8.3: в Stop 2 только с MSIS: PLL и HSI16 выключены (см. clock.h). В режиме slow это проверка регистров. */
     purrgo_clock_slow();

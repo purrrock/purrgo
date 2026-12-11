@@ -380,6 +380,8 @@ LPDMA1 (пока внутри `gnss_probe`), окна и автомат `gnss_du
   монтировании.
 - [ ] **9.1.6** Кэш секторов, read-ahead, CLMT и парковка карты по простою (`purrgo_fs_idle_hint`, `SD_PWR` Low).
   Ворота: скорость чтения не хуже старой (FatFs `f_read` 4 КБ 1.84 МБ/с, seek + read 0.51 мс), после парковки 0.27 мА.
+  Код готов, ждёт замера (`-DPURRGO_STAGE9_FS_TEST=1`, строки `FS bench`). Кэш вынесен в `port/fs_cache.c`; парковка
+  через 30 с простоя (`PURRGO_FS_PARK_TIMEOUT_MS`). Счётчики профилировки кадра - в 9.1.11.
 
 *Блок C. Дисплей и кнопки.*
 - [ ] **9.1.7** `display_hal` на epd4g: полный кадр, режимы 1-bit и 4-gray (`display_set_mode`, `flush`, `refresh`); первый

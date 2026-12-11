@@ -10,6 +10,8 @@
 #include "purrgo/logger.h"
 #include "purrgo/purrgo_format.h"
 
+#include "clock.h"
+#include "fs_port.h"
 #include "log.h"
 #include "main.h"
 #include "sd_drv.h"
@@ -278,12 +280,144 @@ static void test_sd_log(void)
 }
 #endif /* PURRGO_STAGE9_FS_TEST >= 2 */
 
+#define BENCH_BYTES (256U * 1024U)
+#define BENCH_SEEKS 200U
+
+/* Последовательное чтение блоками по 4 КБ; файл открывается заново, чтобы кэш был пуст. */
+static void bench_sequential(const char *path, uint8_t read_ahead)
+{
+  purrgo_file_t *f = purrgo_fs_open(path, FS_READ);
+
+  if (f == NULL)
+  {
+    return;
+  }
+  purrgo_fs_set_read_ahead(f, read_ahead);
+
+  const uint32_t t0 = HAL_GetTick();
+  uint32_t total = 0U;
+  uint32_t n = READ_BLK;
+
+  while ((total < BENCH_BYTES) && (n == READ_BLK))
+  {
+    n = purrgo_fs_read(f, s_buf, READ_BLK);
+    total += n;
+  }
+  const uint32_t ms = HAL_GetTick() - t0;
+
+  purrgo_log("FS bench: seq ra=%u: %lu B in %lu ms (%lu KB/s)", (unsigned)read_ahead, (unsigned long)total,
+             (unsigned long)ms, (unsigned long)((ms != 0U) ? (total / ms) : 0U));
+  (void)purrgo_fs_close(f);
+}
+
+/* Самый большой файл каталога карт (MAPS и подкаталоги первого уровня): на нём проверяется и CLMT. */
+static uint32_t biggest_map_file(const char *dir, char *best, uint32_t best_size, bool descend)
+{
+  purrgo_dir_t *d = purrgo_fs_opendir(dir);
+  purrgo_fs_dirent_t e;
+  char path[PURRGO_FS_MAX_PATH];
+
+  if (d == NULL)
+  {
+    return best_size;
+  }
+  while (purrgo_fs_readdir(d, &e))
+  {
+    (void)purrgo_snprintf(path, sizeof path, "%s/%s", dir, e.name);
+    if (e.is_directory)
+    {
+      if (descend)
+      {
+        best_size = biggest_map_file(path, best, best_size, false);   /* слотов каталогов два */
+      }
+      continue;
+    }
+    purrgo_file_t *f = purrgo_fs_open(path, FS_READ);
+    uint32_t size = 0U;
+
+    if (f != NULL)
+    {
+      if (purrgo_fs_size(f, &size) && (size > best_size))
+      {
+        best_size = size;
+        (void)purrgo_snprintf(best, PURRGO_FS_MAX_PATH, "%s", path);
+      }
+      (void)purrgo_fs_close(f);
+    }
+  }
+  purrgo_fs_closedir(d);
+  return best_size;
+}
+
+/* Скорости на 80 МГц (SPI 20 МГц), как у цифр старого проекта. */
+static void test_speed(void)
+{
+  static char path[PURRGO_FS_MAX_PATH];
+  const uint32_t size = biggest_map_file(purrgo_fs_get_maps_path(), path, 0U, true);
+
+  if (size < 64U * 1024U)
+  {
+    purrgo_log("FS bench: no file of 64 KB or more in MAPS");
+    return;
+  }
+  purrgo_log("FS bench: %s, %lu B", path, (unsigned long)size);
+  purrgo_clock_fast();
+  bench_sequential(path, 1U);
+  bench_sequential(path, 8U);
+
+  uint32_t t0 = HAL_GetTick();
+  purrgo_file_t *f = purrgo_fs_open(path, FS_READ);   /* включает построение CLMT */
+
+  if (f != NULL)
+  {
+    purrgo_log("FS bench: open %lu ms", (unsigned long)(HAL_GetTick() - t0));
+
+    /* Случайные seek + 64 байта по всему файлу. */
+    uint32_t x = 1U;
+    uint32_t ok = 0U;
+
+    t0 = HAL_GetTick();
+    for (uint32_t i = 0U; i < BENCH_SEEKS; i++)
+    {
+      x = x * 1664525U + 1013904223U;
+      if (purrgo_fs_seek(f, (x >> 4) % (size - 64U)) && (purrgo_fs_read(f, s_buf, 64U) == 64U))
+      {
+        ok++;
+      }
+    }
+    uint32_t ms = HAL_GetTick() - t0;
+
+    purrgo_log("FS bench: seek+read %lu of %u ok, %lu us each", (unsigned long)ok, (unsigned)BENCH_SEEKS,
+               (unsigned long)(ms * 1000U / BENCH_SEEKS));
+
+    /* Повторное чтение из кэша: 16 КБ, 16 проходов. */
+    t0 = HAL_GetTick();
+    for (uint32_t pass = 0U; pass < 17U; pass++)
+    {
+      if (pass == 1U)
+      {
+        t0 = HAL_GetTick();   /* первый проход заполняет кэш */
+      }
+      (void)purrgo_fs_seek(f, 0U);
+      for (uint32_t i = 0U; i < 4U; i++)
+      {
+        (void)purrgo_fs_read(f, s_buf, READ_BLK);
+      }
+    }
+    ms = HAL_GetTick() - t0;
+    purrgo_log("FS bench: cached 256 KB in %lu ms", (unsigned long)ms);
+    (void)purrgo_fs_close(f);
+  }
+  purrgo_clock_slow();
+}
+
 void purrgo_fs_selftest(void)
 {
   const uint32_t t0 = HAL_GetTick();
 
   test_config();
   test_maps();
+  test_speed();
 #if PURRGO_STAGE9_FS_TEST >= 2
   test_config_save();
   test_write();
@@ -297,6 +431,11 @@ void purrgo_fs_selftest(void)
   purrgo_fs_idle_hint();
   purrgo_log("FS test: done in %lu ms, card on=%d", (unsigned long)(HAL_GetTick() - t0), (int)purrgo_sd_is_on());
   purrgo_sd_log_pins();
+
+  /* Шаг 9.1.6: карта включается снова и остаётся без подсказки: главный цикл должен выключить её по простою. */
+  (void)purrgo_fs_exists(purrgo_fs_get_config_path());
+  purrgo_log("FS test: card on=%d, parking expected in %lu s", (int)purrgo_sd_is_on(),
+             (unsigned long)(PURRGO_FS_PARK_TIMEOUT_MS / 1000U));
 }
 
 #endif /* PURRGO_STAGE9_FS_TEST */
