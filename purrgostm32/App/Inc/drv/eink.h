@@ -1,0 +1,84 @@
+/*
+ * Драйвер E-Ink HAT (Waveshare 2.7" V2, 176 x 264) поверх библиотеки epd4g. Шаг 9.1.7 плана (Plan.md).
+ *
+ * Слой между framebuffer (port/display_hal.c) и epd4g: очередь запроса (одно обновление в работе, остальные сливаются),
+ * init панели в нужном режиме (4 gray или 1 bit), полное обновление, питание аналога (epd4g выключает его сам после
+ * EPD4G_AUTO_POWEROFF_MS простоя), сон линий HAT (hat_power.h) после простоя. Из старого проекта (stm32/port/display/
+ * display_eink.c) перенесено только это: частичные обновления, автозамена на полное и контроль сна HAT - шаг 9.1.8,
+ * отказ дисплея (hw_health) - шаг 9.1.18.
+ *
+ * Все обновления неблокирующие: purrgo_eink_request_full() только ставит запрос, а purrgo_eink_poll() (раз за проход
+ * главного цикла) продвигает автомат библиотеки (~1 мс максимум за вызов). Блокирующие только purrgo_eink_wait() и
+ * purrgo_eink_sleep().
+ *
+ * Правило этапа 6 (hat_power.h): линии HAT гасятся только после выключения аналога панели; эту очередность держит
+ * драйвер, из других мест purrgo_hat_sleep_lines() не вызывать.
+ */
+#ifndef PURRGO_EINK_H
+#define PURRGO_EINK_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "purrgo/display_hal.h"
+
+/* Сколько панель простаивает до сна HAT, мс. Питание аналога epd4g снимает раньше сам (EPD4G_AUTO_POWEROFF_MS = 500). */
+#ifndef PURRGO_EINK_SLEEP_AFTER_MS
+#define PURRGO_EINK_SLEEP_AFTER_MS 1000U
+#endif
+
+/* Пауза перед повтором после ошибки, мс, и число неудач подряд, после которого запрос снимается (до шага 9.1.18). */
+#define PURRGO_EINK_RETRY_DELAY_MS 2000U
+#define PURRGO_EINK_MAX_FAILURES   3U
+
+/* Предел блокирующего ожидания purrgo_eink_wait(), мс. */
+#define PURRGO_EINK_WAIT_LIMIT_MS 30000U
+
+/* purrgo_eink_wait_ms(): ждать нечего, purrgo_eink_poll() не нужен, пока не придут новые запросы. */
+#define PURRGO_EINK_WAIT_FOREVER 0xFFFFFFFFu
+
+/*
+ * Запомнить framebuffer (176 x 264, 2 бита на пиксель, формат epd4g) и подготовить SPI1. Панель и линии HAT не
+ * трогаются: init (сброс и регистры) выполняется при первом обновлении, линии возвращаются тогда же.
+ */
+void purrgo_eink_init(const uint8_t *framebuffer);
+
+/* Режим вывода. Смена режима панели возможна только полным обновлением: следующее обновление станет полным. */
+void purrgo_eink_set_mode(display_mode_t mode);
+
+/* Запросить полное обновление (весь экран мигает). Запросы, пришедшие за время обновления, сливаются в один. */
+void purrgo_eink_request_full(void);
+
+/* Продвинуть автомат. Не блокирует. Вызывать на каждом проходе главного цикла. */
+void purrgo_eink_poll(void);
+
+/*
+ * Сколько мс МК может спать (Sleep, Stop 2), прежде чем purrgo_eink_poll() снова сможет продвинуть дело. Вызывать сразу
+ * после purrgo_eink_poll().
+ *   0                          опрос нужен сейчас (идёт отправка кадра по SPI, ожидание кончилось, есть запрос);
+ *   PURRGO_EINK_WAIT_FOREVER   ждать нечего: HAT спит (или панель не инициализирована) и запросов нет;
+ *   иначе                      наибольший срок сна; просыпаться раньше безвредно.
+ * *on_busy (может быть NULL) = true: задание ждёт спада BUSY панели. Выводов с EXTI для BUSY в CubeMX пока нет, поэтому
+ * вызывающий в этом случае будит МК сам, не реже чем раз в 100 мс.
+ */
+uint32_t purrgo_eink_wait_ms(bool *on_busy);
+
+/* true, пока драйвер ещё может читать framebuffer. Рисовать в него можно, когда false (волна панели идёт без данных). */
+bool purrgo_eink_data_busy(void);
+
+/* true, пока есть невыполненный запрос или операция драйвера (init, кадр, выключение аналога). */
+bool purrgo_eink_is_busy(void);
+
+/* true, если последний запрос снят после PURRGO_EINK_MAX_FAILURES неудач подряд; сбрасывается новым запросом. */
+bool purrgo_eink_failed(void);
+
+/* Блокирующе дождаться окончания запрошенных обновлений (не дольше PURRGO_EINK_WAIT_LIMIT_MS). true - всё прошло. */
+bool purrgo_eink_wait(void);
+
+/*
+ * Блокирующе: purrgo_eink_wait(), затем выключение аналога и сон HAT. Изображение на панели остаётся без питания.
+ * Следующее обновление снова начнётся с init.
+ */
+void purrgo_eink_sleep(void);
+
+#endif /* PURRGO_EINK_H */

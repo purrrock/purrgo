@@ -37,6 +37,9 @@
 #include "sd_drv.h"
 #include "hat_power.h"
 #include "gnss_probe.h"
+#include "display_port.h"
+#include "display_selftest.h"
+#include "eink.h"
 #include "eink_selftest.h"
 #include "fs_selftest.h"
 #include "timebase.h"
@@ -111,8 +114,13 @@
 #if (PURRGO_STAGE3_BATT_PERIOD_S) > 3600
 #error "PURRGO_STAGE3_BATT_PERIOD_S must be 0..3600"
 #endif
-/* Будильник нужен, если задан STAGE2_WAKE_MS, период измерения батареи, цикл включения GNSS (шаг 4.3) или работает IWDG. */
-#if (PURRGO_STAGE2_WAKE_MS != 0) || (PURRGO_STAGE3_BATT_PERIOD_S != 0) || (PURRGO_STAGE4_GNSS_ON_S != 0) || PURRGO_IWDG_ENABLED
+/* Шаг 9.1.7: пока нет главного цикла ядра (шаг 9.1.10), драйвер дисплея обслуживается здесь только в проверке дисплея. */
+#define PURRGO_DISPLAY_SERVICE (PURRGO_STAGE9_DISPLAY_TEST != 0)
+/* Опрос BUSY панели без EXTI: пока задание ждёт спада BUSY, МК просыпается не реже этого срока, мс. */
+#define PURRGO_EINK_BUSY_POLL_MS 100U
+/* Будильник нужен, если задан STAGE2_WAKE_MS, период измерения батареи, цикл включения GNSS (шаг 4.3), работает IWDG или
+ * идёт проверка дисплея (шаг 9.1.7). */
+#if (PURRGO_STAGE2_WAKE_MS != 0) || (PURRGO_STAGE3_BATT_PERIOD_S != 0) || (PURRGO_STAGE4_GNSS_ON_S != 0) || PURRGO_IWDG_ENABLED || PURRGO_DISPLAY_SERVICE
 #define PURRGO_WAKE_ENABLED 1
 #else
 #define PURRGO_WAKE_ENABLED 0
@@ -139,6 +147,10 @@ static volatile uint32_t s_src_events;
 #if PURRGO_STAGE3_BATT_PERIOD_S != 0
 /* Момент следующего измерения батареи (HAL_GetTick, мс). */
 static uint32_t s_batt_due_ms;
+#endif
+#if PURRGO_DISPLAY_SERVICE
+/* Шаг 9.1.7: сколько мс МК может спать, пока дисплею ничего не нужно от главного цикла (purrgo_eink_wait_ms()). */
+static uint32_t s_eink_ms = PURRGO_EINK_WAIT_FOREVER;
 #endif
 /* USER CODE END PV */
 
@@ -320,6 +332,28 @@ static uint32_t next_wake_ms(void)
       ms = (sd_ms == 0U) ? 1U : sd_ms;
     }
   }
+#if PURRGO_DISPLAY_SERVICE
+  {
+    /* Шаг 9.1.7: срок, к которому драйверу дисплея нужен опрос (BUSY панели, автоотключение аналога, сон HAT). */
+    uint32_t eink_ms = s_eink_ms;
+
+    if (eink_ms != PURRGO_EINK_WAIT_FOREVER)
+    {
+      if (eink_ms == 0U)
+      {
+        eink_ms = 1U;
+      }
+      if (eink_ms > PURRGO_EINK_BUSY_POLL_MS)
+      {
+        eink_ms = PURRGO_EINK_BUSY_POLL_MS;   /* BUSY без прерывания: опрос раз в 100 мс */
+      }
+      if (eink_ms < ms)
+      {
+        ms = eink_ms;
+      }
+    }
+  }
+#endif
   return ms;
 }
 #endif
@@ -458,6 +492,8 @@ int main(void)
   purrgo_eink_selftest();
   /* Шаг 9.1.4: проверка purrgo/fs_hal.h на плате (при выключенном флаге пусто, см. fs_selftest.h). */
   purrgo_fs_selftest();
+  /* Шаг 9.1.7: проверка display_hal на плате (при выключенном флаге пусто, см. display_selftest.h). */
+  purrgo_display_selftest();
   /* Шаг 8.2: IWDG запускается последним в инициализации. MX_IWDG_Init() не вызывается (CubeMX: Do Not Generate Function
    * Call), см. watchdog.h. */
   purrgo_iwdg_start();
@@ -535,6 +571,18 @@ int main(void)
     purrgo_logger_sd_service(HAL_GetTick());   /* шаг 9.1.5: лог на SD (пусто, пока не включён) */
 
     purrgo_fs_service(HAL_GetTick());          /* шаг 9.1.6: выключить SD после простоя */
+#if PURRGO_DISPLAY_SERVICE
+    purrgo_display_poll();                     /* шаг 9.1.7: драйвер дисплея (кадр, выключение аналога, сон HAT) */
+    {
+      bool on_busy = false;
+
+      s_eink_ms = purrgo_eink_wait_ms(&on_busy);
+      if (on_busy && (s_eink_ms > PURRGO_EINK_BUSY_POLL_MS))
+      {
+        s_eink_ms = PURRGO_EINK_BUSY_POLL_MS;
+      }
+    }
+#endif
 
     /* Шаг 8.3: в Stop 2 только с MSIS: PLL и HSI16 выключены (см. clock.h). В режиме slow это проверка регистров. */
     purrgo_clock_slow();
@@ -542,7 +590,11 @@ int main(void)
     /* При PRIMASK=1 ожидающее прерывание всё равно выводит из WFI, а флаг
      * проверяется без окна гонки между проверкой и входом в сон. */
     __disable_irq();
-    if ((s_key_presses == 0U) && (s_src_events == 0U))
+    if ((s_key_presses == 0U) && (s_src_events == 0U)
+#if PURRGO_DISPLAY_SERVICE
+        && (s_eink_ms != 0U)   /* шаг 9.1.7: драйвер дисплея ждёт опроса прямо сейчас (отправка кадра по SPI) */
+#endif
+    )
     {
 #if PURRGO_WAKE_ENABLED
       /* false - будильник не поставлен: спать нельзя, пройти цикл ещё раз. */

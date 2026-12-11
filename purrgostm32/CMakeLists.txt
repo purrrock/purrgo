@@ -81,6 +81,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Src/drv/buzzer.c
     App/Src/app/clkdump.c
     App/Src/drv/clock.c
+    App/Src/app/display_selftest.c
+    App/Src/drv/eink.c
     App/Src/app/eink_selftest.c
     App/Src/app/fs_selftest.c
     App/Src/app/gnss_cycle.c
@@ -104,6 +106,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 
 # Шаг 9.1.3: App/Src/port - реализации интерфейсов ядра (include/purrgo/*_hal.h и др.). Предупреждения проекта, как у ядра.
 set(PURRGO_PORT_SOURCES
+    App/Src/port/display_hal.c
     App/Src/port/fattime.c
     App/Src/port/fs_cache.c
     App/Src/port/fs_hal.c
@@ -135,6 +138,9 @@ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../third_party/epd4g ${CMAKE_BINARY
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined symbols
     EPD4G_USER_CONFIG="epd4g_cfg.h"
+    # Шаг 9.1.7: 1-bit режим дисплея: только белый (3) -> белый, любой серый -> чёрный (как в старом проекте: меню и
+    # экран выключения рисуются двумя цветами). Библиотека по умолчанию считает белым и светло-серый (порог 2).
+    EPD4G_BW_THRESHOLD=3
     # Шаг 9.1.5a: запись лога на SD (port/logger.c) есть только в сборке Debug.
     PURRGO_SD_LOG=$<IF:$<CONFIG:Debug>,1,0>
 )
