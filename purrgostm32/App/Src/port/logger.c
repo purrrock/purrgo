@@ -4,7 +4,7 @@
  *
  * В файл идут все строки drv/log.c (и ядра, и драйверов), в том же виде, что в UART. Строки копятся в кольце и
  * пишутся пачками из purrgo_logger_sd_service(). Пока файл открыт, карта запитана: запись лога - отладочная функция,
- * по умолчанию выключена.
+ * по умолчанию выключена. Только сборка Debug (PURRGO_SD_LOG), в Release настройка SD LOG ничего не делает.
  *
  * Вызывать нельзя из прерываний: вывод блокирующий.
  */
@@ -20,6 +20,21 @@
 #include <stdarg.h>
 #include <stddef.h>
 #include <string.h>
+
+void purrgo_logger_init(void)
+{
+}
+
+void purrgo_logger_write(const char *format, ...)
+{
+  va_list ap;
+
+  va_start(ap, format);
+  purrgo_log_v(format, ap);
+  va_end(ap);
+}
+
+#if PURRGO_SD_LOG
 
 #define SD_LOG_DIR         "0:/PURRGO/LOGS"
 #define SD_LOG_PATH        "0:/PURRGO/LOGS/LOG.TXT"
@@ -200,19 +215,6 @@ static void finish(const char *trailer)
   purrgo_log_set_sink(NULL);
 }
 
-void purrgo_logger_init(void)
-{
-}
-
-void purrgo_logger_write(const char *format, ...)
-{
-  va_list ap;
-
-  va_start(ap, format);
-  purrgo_log_v(format, ap);
-  va_end(ap);
-}
-
 void purrgo_logger_sd_set_enabled(bool enabled)
 {
   if (enabled == s_enabled)
@@ -338,3 +340,32 @@ uint32_t purrgo_logger_sd_next_ms(uint32_t now_ms)
   }
   return ms;
 }
+
+#else /* !PURRGO_SD_LOG */
+
+void purrgo_logger_sd_set_enabled(bool enabled)
+{
+  (void)enabled;
+}
+
+void purrgo_logger_sd_shutdown(void)
+{
+}
+
+bool purrgo_logger_sd_enabled(void)
+{
+  return false;
+}
+
+void purrgo_logger_sd_service(uint32_t now_ms)
+{
+  (void)now_ms;
+}
+
+uint32_t purrgo_logger_sd_next_ms(uint32_t now_ms)
+{
+  (void)now_ms;
+  return UINT32_MAX;
+}
+
+#endif /* PURRGO_SD_LOG */

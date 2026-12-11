@@ -134,6 +134,8 @@ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../third_party/epd4g ${CMAKE_BINARY
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined symbols
     EPD4G_USER_CONFIG="epd4g_cfg.h"
+    # Шаг 9.1.5a: запись лога на SD (port/logger.c) есть только в сборке Debug.
+    PURRGO_SD_LOG=$<IF:$<CONFIG:Debug>,1,0>
 )
 
 # Remove wrong libob.a library dependency when using cpp files
