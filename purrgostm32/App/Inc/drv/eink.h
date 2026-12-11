@@ -27,6 +27,27 @@
 #define PURRGO_EINK_SLEEP_AFTER_MS 1000U
 #endif
 
+/*
+ * Частичных обновлений подряд до принудительного полного (сброс «шлейфов»). Значение по умолчанию - библиотеки epd4g
+ * (EPD4G_PARTIALS_BEFORE_FULL, EPD4G_BW_PARTIALS_BEFORE_FULL = 10): самотест старого проекта на железе (40 частичных
+ * подряд) следов не показал. Применяется в purrgo_eink_init().
+ */
+#ifndef PURRGO_EINK_GRAY_PARTIALS_BEFORE_FULL
+#define PURRGO_EINK_GRAY_PARTIALS_BEFORE_FULL 10U
+#endif
+#ifndef PURRGO_EINK_MONO_PARTIALS_BEFORE_FULL
+#define PURRGO_EINK_MONO_PARTIALS_BEFORE_FULL 10U
+#endif
+
+/*
+ * Контроль сна HAT: если HAT не спит, операции и запросов нет, а сон не назначен и прошло ещё столько мс сверх
+ * PURRGO_EINK_SLEEP_AFTER_MS, это сбой логики. В лог идёт предупреждение, аналог выключается принудительно, HAT
+ * засыпает.
+ */
+#ifndef PURRGO_EINK_HAT_WATCHDOG_MS
+#define PURRGO_EINK_HAT_WATCHDOG_MS 5000U
+#endif
+
 /* Пауза перед повтором после ошибки, мс, и число неудач подряд, после которого запрос снимается (до шага 9.1.18). */
 #define PURRGO_EINK_RETRY_DELAY_MS 2000U
 #define PURRGO_EINK_MAX_FAILURES   3U
@@ -48,6 +69,20 @@ void purrgo_eink_set_mode(display_mode_t mode);
 
 /* Запросить полное обновление (весь экран мигает). Запросы, пришедшие за время обновления, сливаются в один. */
 void purrgo_eink_request_full(void);
+
+/*
+ * Запросить обновление области (экранные пиксели, уже обрезанные до экрана; w, h > 0). Области, пришедшие до начала
+ * обновления, объединяются. 4 gray: границы не используются, сравнивается весь кадр. 1 bit: обновляется окно.
+ * Вместо частичного выполняется полное обновление, если режим панели не совпадает с запрошенным, на панели нет известной
+ * картинки (первый кадр, после ошибки) или выбран лимит частичных подряд.
+ */
+void purrgo_eink_request_region(int16_t x, int16_t y, int16_t w, int16_t h);
+
+/* Частичных обновлений подряд после последнего полного (диагностика, самотесты). */
+uint8_t purrgo_eink_partial_count(void);
+
+/* Одна строка в лог: сколько всего HAT спал и не спал, сколько раз просыпался, текущее состояние. */
+void purrgo_eink_log_stats(void);
 
 /* Продвинуть автомат. Не блокирует. Вызывать на каждом проходе главного цикла. */
 void purrgo_eink_poll(void);

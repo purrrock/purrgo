@@ -1,10 +1,11 @@
 /*
- * Шаг 9.1.7: purrgo/display_hal.h на E-Ink HAT (drv/eink.c, библиотека epd4g). Перенесено из stm32/port/display/
+ * Шаги 9.1.7-9.1.8: purrgo/display_hal.h на E-Ink HAT (drv/eink.c, библиотека epd4g). Перенесено из stm32/port/display/
  * display_stm32.c: тот же framebuffer и те же callbacks графического ядра.
  *
- * Пока (до шага 9.1.8) любое обновление - полное: display_refresh_region() только помечает кадр изменённым, а
- * display_flush() ставит один запрос на полное обновление. Частичные обновления, автозамена на полное и контроль сна HAT
- * приходят в 9.1.8.
+ * Обновления отложенные (контракт display_hal.h): display_refresh_region() только накапливает охватывающий прямоугольник,
+ * display_flush() одним запросом отдаёт его драйверу (purrgo_eink_request_region()), а display_refresh() ставит полное
+ * обновление и сбрасывает накопленное. Какое обновление выполнить (частичное, полное после лимита частичных, init после
+ * сна HAT), решает драйвер.
  */
 #include "purrgo/display_hal.h"
 
@@ -29,6 +30,7 @@ _Static_assert(FB_BYTES == EPD4G_FB_BYTES, "framebuffer size differs from epd4g"
 
 static uint8_t s_fb[FB_BYTES];
 static bool s_dirty;   /* с последнего display_flush() была запрошена область */
+static int16_t s_dx0, s_dy0, s_dx1, s_dy1;   /* охватывающий прямоугольник запрошенных областей, границы включительно */
 
 /* ------------------------------ framebuffer ------------------------------ */
 
@@ -130,7 +132,35 @@ void display_refresh_region(int16_t x, int16_t y, int16_t w, int16_t h)
   {
     return;
   }
-  s_dirty = true;   /* область запоминается в 9.1.8, сейчас обновляется весь экран */
+
+  const int16_t x1 = (int16_t)(x + w - 1);
+  const int16_t y1 = (int16_t)(y + h - 1);
+
+  if (!s_dirty)
+  {
+    s_dx0 = x;
+    s_dy0 = y;
+    s_dx1 = x1;
+    s_dy1 = y1;
+    s_dirty = true;
+    return;
+  }
+  if (x < s_dx0)
+  {
+    s_dx0 = x;
+  }
+  if (y < s_dy0)
+  {
+    s_dy0 = y;
+  }
+  if (x1 > s_dx1)
+  {
+    s_dx1 = x1;
+  }
+  if (y1 > s_dy1)
+  {
+    s_dy1 = y1;
+  }
 }
 
 void display_flush(void)
@@ -140,10 +170,11 @@ void display_flush(void)
     return;
   }
   s_dirty = false;
-  purrgo_eink_request_full();
+  purrgo_eink_request_region(s_dx0, s_dy0, (int16_t)(s_dx1 - s_dx0 + 1), (int16_t)(s_dy1 - s_dy0 + 1));
 }
 
 void display_sleep(void)
 {
+  s_dirty = false;
   purrgo_eink_sleep();
 }
