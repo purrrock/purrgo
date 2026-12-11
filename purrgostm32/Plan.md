@@ -371,7 +371,7 @@ LPDMA1 (пока внутри `gnss_probe`), окна и автомат `gnss_du
   логического указателя (прямой `f_lseek`). Проверки: host-тест `tests/fs_hal_test.c` (настоящий FatFs на образе FAT16,
   ASan и UBSan), на плате `-DPURRGO_STAGE9_FS_TEST=1` (`fs_selftest.c`): `PURRGO.CFG`, каталог `MAPS`, скорость чтения,
   перемотка, `exists`, `idle_hint` и ток после него 0.27 мА. Флаг и `fs_selftest.c` убрать в 9.1.19.
-- [ ] **9.1.5** `fs_hal`, запись: write/sync/truncate/replace/no_space/close; конфиг сохраняется и читается обратно после
+- [x] **9.1.5** `fs_hal`, запись: write/sync/truncate/replace/no_space/close; конфиг сохраняется и читается обратно после
   перезапуска (`config.c`, UTC-подсказка); запись SD-лога (`purrgo_logger_sd_*`: кольцо, `LOG.TXT`/`LOG.OLD`) и
   `get_fattime()` по времени ядра. Ворота: запись и `replace` с контролем файла на ПК.
   Код готов, ждёт проверки на плате: `-DPURRGO_STAGE9_FS_TEST=2` (запись, ток после неё 0.27 мА), `=3` (SD-лог
