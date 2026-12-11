@@ -28,6 +28,8 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "battery.h"
+#include "button_app.h"
+#include "buttons.h"
 #include "buzzer.h"
 #include "clkdump.h"
 #include "clock.h"
@@ -115,16 +117,12 @@
 #error "PURRGO_STAGE3_BATT_PERIOD_S must be 0..3600"
 #endif
 /* Шаг 9.1.7: пока нет главного цикла ядра (шаг 9.1.10), драйвер дисплея обслуживается здесь только в проверке дисплея. */
-#define PURRGO_DISPLAY_SERVICE (PURRGO_STAGE9_DISPLAY_TEST != 0)
+#define PURRGO_DISPLAY_SERVICE ((PURRGO_STAGE9_DISPLAY_TEST != 0) || (PURRGO_STAGE9_BUTTON_TEST == 2))
 /* Опрос BUSY панели без EXTI: пока задание ждёт спада BUSY, МК просыпается не реже этого срока, мс. */
 #define PURRGO_EINK_BUSY_POLL_MS 100U
-/* Будильник нужен, если задан STAGE2_WAKE_MS, период измерения батареи, цикл включения GNSS (шаг 4.3), работает IWDG или
- * идёт проверка дисплея (шаг 9.1.7). */
-#if (PURRGO_STAGE2_WAKE_MS != 0) || (PURRGO_STAGE3_BATT_PERIOD_S != 0) || (PURRGO_STAGE4_GNSS_ON_S != 0) || PURRGO_IWDG_ENABLED || PURRGO_DISPLAY_SERVICE
+/* Шаг 9.1.9: будильник нужен всегда: кнопкам требуется срок debounce и LONG (button_app.h), без них МК спал бы до фронта. Если
+ * больше никаких сроков нет, он будит не чаще раза в PURRGO_STAGE3_WAKE_CAP_MS. */
 #define PURRGO_WAKE_ENABLED 1
-#else
-#define PURRGO_WAKE_ENABLED 0
-#endif
 #if (PURRGO_STAGE2_WAKE_MS) > 32767
 #error "PURRGO_STAGE2_WAKE_MS must be 0..32767"
 #endif
@@ -138,10 +136,6 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-/* Число нажатий кнопок (спад на K1..K4), накопленных обработчиком EXTI. */
-static volatile uint32_t s_key_presses;
-/* Пин последнего нажатия кнопки (для лога). */
-static volatile uint16_t s_key_pin;
 /* Число изменений уровня на PWR_SRC (PA8, ST модуля ORing): любой фронт. */
 static volatile uint32_t s_src_events;
 #if PURRGO_STAGE3_BATT_PERIOD_S != 0
@@ -171,8 +165,8 @@ static void alive_led_blink(uint32_t ms)
   HAL_GPIO_WritePin(Alive_LED_GPIO_Port, Alive_LED_Pin, GPIO_PIN_SET);
 }
 
-/* Нажатие кнопки (кнопки замыкают вход на GND, подтяжка вверх). Отпускание
- * (Rising) кнопок игнорируется: оно тоже будит МК, но светодиодом не отмечается. */
+/* Шаг 9.1.9: фронты кнопок (оба: нажатие и отпускание) уходят в драйвер кнопок с меткой времени (buttons.h), смена
+ * уровня PWR_SRC считается здесь. */
 void HAL_GPIO_EXTI_Falling_Callback(uint16_t GPIO_Pin)
 {
   if (GPIO_Pin == PWR_SRC_Pin)
@@ -181,8 +175,7 @@ void HAL_GPIO_EXTI_Falling_Callback(uint16_t GPIO_Pin)
   }
   else
   {
-    s_key_pin = GPIO_Pin;
-    s_key_presses++;
+    (void)purrgo_buttons_edge_isr(GPIO_Pin);
   }
 }
 
@@ -192,17 +185,9 @@ void HAL_GPIO_EXTI_Rising_Callback(uint16_t GPIO_Pin)
   {
     s_src_events++;
   }
-}
-
-static const char *key_name(uint16_t pin)
-{
-  switch (pin)
+  else
   {
-    case K1_Pin: return "K1";
-    case K2_Pin: return "K2";
-    case K3_Pin: return "K3";
-    case K4_Pin: return "K4";
-    default:     return "K?";
+    (void)purrgo_buttons_edge_isr(GPIO_Pin);
   }
 }
 
@@ -281,8 +266,7 @@ static void battery_report(const char *tag)
 }
 #endif
 
-#if PURRGO_WAKE_ENABLED
-/* Через сколько мс будить МК: ближайшее из PURRGO_STAGE2_WAKE_MS и срока измерения батареи, 1..CAP. */
+/* Через сколько мс будить МК: ближайшее из PURRGO_STAGE2_WAKE_MS, срока измерения батареи и сроков модулей, 1..CAP. */
 static uint32_t next_wake_ms(void)
 {
   uint32_t ms = PURRGO_STAGE3_WAKE_CAP_MS;
@@ -354,9 +338,17 @@ static uint32_t next_wake_ms(void)
     }
   }
 #endif
+  {
+    /* Шаг 9.1.9: срок debounce или LONG кнопок, а в проверке меню - и перерисовка (UINT32_MAX - только по фронту). */
+    const uint32_t btn_ms = purrgo_button_app_next_ms();
+
+    if (btn_ms < ms)
+    {
+      ms = (btn_ms == 0U) ? 1U : btn_ms;
+    }
+  }
   return ms;
 }
-#endif
 
 /* USER CODE END 0 */
 
@@ -494,6 +486,8 @@ int main(void)
   purrgo_fs_selftest();
   /* Шаг 9.1.7: проверка display_hal на плате (при выключенном флаге пусто, см. display_selftest.h). */
   purrgo_display_selftest();
+  /* Шаг 9.1.9: кнопки K1..K4 (при PURRGO_STAGE9_BUTTON_TEST=2 ещё дисплей, графика и конечный автомат ядра). */
+  purrgo_button_app_init();
   /* Шаг 8.2: IWDG запускается последним в инициализации. MX_IWDG_Init() не вызывается (CubeMX: Do Not Generate Function
    * Call), см. watchdog.h. */
   purrgo_iwdg_start();
@@ -509,21 +503,10 @@ int main(void)
     purrgo_iwdg_refresh();     /* шаг 8.2: каждое пробуждение (пусто, пока IWDG не запущен) */
     purrgo_clkdump_report();   /* шаг 3.5e: снимок, сделанный перед последним сном (пусто, если флаг выключен) */
     /* Всё время в Stop 2. Будят кнопки K1..K4 и смена уровня на PWR_SRC (EXTI):
-     * нажатие кнопки - одна вспышка светодиода, смена источника питания - две, затем снова сон.
+     * смена источника питания - две вспышки светодиода, затем снова сон.
      * После пробуждения тактирование не меняется: Stop 2 возвращается
      * на MSIS 4 МГц, как и настроено в SystemClock_Config(). */
-    if (s_key_presses != 0U)
-    {
-      __disable_irq();
-      const uint32_t presses = s_key_presses;
-      const uint16_t pin = s_key_pin;
-      s_key_presses = 0U;
-      __enable_irq();
-
-      alive_led_blink(50);
-      /* Шаг 3.4: в лог идёт последняя нажатая кнопка и число нажатий, накопленных с прошлого раза. */
-      purrgo_log("KEY: %s (presses=%lu)", key_name(pin), (unsigned long)presses);
-    }
+    purrgo_button_app_poll();   /* шаг 9.1.9: фронты кнопок -> события (в лог или в конечный автомат ядра, см. button_app.h) */
     if (s_src_events != 0U)
     {
       __disable_irq();
@@ -590,13 +573,12 @@ int main(void)
     /* При PRIMASK=1 ожидающее прерывание всё равно выводит из WFI, а флаг
      * проверяется без окна гонки между проверкой и входом в сон. */
     __disable_irq();
-    if ((s_key_presses == 0U) && (s_src_events == 0U)
+    if (!purrgo_button_app_busy() && (s_src_events == 0U)
 #if PURRGO_DISPLAY_SERVICE
         && (s_eink_ms != 0U)   /* шаг 9.1.7: драйвер дисплея ждёт опроса прямо сейчас (отправка кадра по SPI) */
 #endif
     )
     {
-#if PURRGO_WAKE_ENABLED
       /* false - будильник не поставлен: спать нельзя, пройти цикл ещё раз. */
       if (purrgo_timebase_wake_arm(next_wake_ms()))
       {
@@ -622,10 +604,6 @@ int main(void)
         }
       }
       purrgo_timebase_wake_disarm();
-#else
-      purrgo_clkdump_snapshot();
-      HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
-#endif
     }
     __enable_irq();
   }
