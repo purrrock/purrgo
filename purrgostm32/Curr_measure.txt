@@ -92,5 +92,4 @@
 			
 11.12.2026	9.1.5	 e93acfd	-DPURRGO_STAGE9_FS_TEST=2	SD, GNSS, HAT	в простое 0.27 mA	чтение и запись на SD работают без ошибок
 			9.1.5	 e93acfd	-DPURRGO_STAGE9_FS_TEST=3	SD, GNSS, HAT	в простое 1.67 mA	чтение и запись на SD работают без ошибок
-
-
+			9.1.6	 0bf0a87	-DPURRGO_STAGE9_FS_TEST=1	SD, GNSS, HAT	10.8, 1.67, 0.27 mA
