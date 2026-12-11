@@ -1,0 +1,59 @@
+=~=~=~=~=~=~=~=~=~=~=~= PuTTY log 2026.12.11 13:54:22 =~=~=~=~=~=~=~=~=~=~=~=
+[304] PurrGO 7.1: boot, RCC_CSR=0x0C004400
+[309] core: logger ok, system_time=309 ms (HAL tick 309 ms)
+[316] GNSS: off, GNSS_PWR=0 GNSS_EN=0
+[321] SD pins: PA4=out/0 PB10=an PB12=an PB13=an PB14=an PB15=an SPI2=off
+[330] HAT pins: RST=out/0 SCK=out/0 MOSI=out/0 DC=out/0 CS=out/0 BUSY=an SPI1=off
+[341] BUZZER pins: PA6=out/0 PB6=out/0 TIM16=off
+[347] LPUART1: PA2=an PA3=an LPUART1EN=0 LPDMA1EN=0 LPUART1SEL=0
+[372] BATT boot: vdda=3319 mV vref_raw=5918 pin_raw=11090 pin=2247 mV pack=4527 mV (17 ms)
+[382] BATT: CCIPR3=0x00000400 ADCDACSEL=0
+[702] E-Ink: HAT wake, was asleep 273 ms
+[769] [epd4g] init done
+[3683] Display test: boot banner ok (2983 ms)
+[3688] Display test: banner 0.1.0 b9a0379
+[7002] Display test: pattern 1-bit ok (3221 ms)
+[7897] Display test: pattern 1-bit via region+flush ok (803 ms)
+[8054] [epd4g] init done
+[10967] Display test: pattern 4-gray ok (2976 ms)
+[13971] Display test: partial base 4-gray ok (2909 ms)
+[15444] Display test: 4-gray step 1 ok (1377 ms), partials since full 1
+[17364] Display test: 4-gray step 2 ok (1822 ms), partials since full 2
+[19287] Display test: 4-gray step 3 ok (1825 ms), partials since full 3
+[21210] Display test: 4-gray step 4 ok (1825 ms), partials since full 4
+[23132] Display test: 4-gray step 5 ok (1824 ms), partials since full 5
+[24607] Display test: 4-gray step 6 ok (1377 ms), partials since full 6
+[26527] Display test: 4-gray step 7 ok (1822 ms), partials since full 7
+[28450] Display test: 4-gray step 8 ok (1825 ms), partials since full 8
+[30373] Display test: 4-gray step 9 ok (1825 ms), partials since full 9
+[32296] Display test: 4-gray step 10 ok (1825 ms), partials since full 10
+[35370] Display test: 4-gray step 11 ok (2976 ms), partials since full 0 (limit was reached: full refresh expected)
+[37294] Display test: 4-gray step 12 ok (1822 ms), partials since full 1
+[38294] E-Ink: HAT sleep (idle), was awake 37593 ms; total awake 37 s, asleep 0 s, wakes 1
+[38306] Display test: 4-gray: HAT asleep after 1004 ms idle
+[38403] E-Ink: HAT wake, was asleep 108 ms
+[38471] [epd4g] init done
+[40299] Display test: 4-gray step 13 ok (1897 ms), partials since full 2
+[43618] Display test: partial base 1-bit ok (3221 ms)
+[44315] Display test: 1-bit step 1 ok (601 ms), partials since full 1
+[45002] Display test: 1-bit step 2 ok (589 ms), partials since full 2
+[45691] Display test: 1-bit step 3 ok (592 ms), partials since full 3
+[46380] Display test: 1-bit step 4 ok (591 ms), partials since full 4
+[47133] Display test: 1-bit step 5 ok (655 ms), partials since full 5
+[47849] Display test: 1-bit step 6 ok (618 ms), partials since full 6
+[48538] Display test: 1-bit step 7 ok (591 ms), partials since full 7
+[49227] Display test: 1-bit step 8 ok (591 ms), partials since full 8
+[49916] Display test: 1-bit step 9 ok (591 ms), partials since full 9
+[50669] Display test: 1-bit step 10 ok (655 ms), partials since full 10
+[53790] Display test: 1-bit step 11 ok (3023 ms), partials since full 0 (limit was reached: full refresh expected)
+[54510] Display test: 1-bit step 12 ok (618 ms), partials since full 1
+[55506] E-Ink: HAT sleep (idle), was awake 17104 ms; total awake 54 s, asleep 0 s, wakes 2
+[55518] Display test: 1-bit: HAT asleep after 1000 ms idle
+[55615] E-Ink: HAT wake, was asleep 108 ms
+[56497] Display test: 1-bit step 13 ok (883 ms), partials since full 2
+[57307] Display test: whole-screen region, same frame ok
+[57313] E-Ink: HAT awake for 1699 ms; total awake 56396 ms, asleep 489 ms, wakes 3
+[57323] E-Ink: HAT sleep (display_sleep), was awake 1709 ms; total awake 56 s, asleep 0 s, wakes 3
+[57334] Display test: display_sleep (46361 ms)
+[57340] HAT pins: RST=out/0 SCK=out/0 MOSI=out/0 DC=out/0 CS=out/0 BUSY=an SPI1=off
+[57351] IWDG: started, timeout 32 s (reload 3999, prescaler 256), counter runs in Stop, wake cap 16000 ms
