@@ -96,6 +96,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Src/drv/key_logic.c
     App/Src/drv/log.c
     App/Src/drv/sd_drv.c
+    App/Src/drv/stackmon.c
     App/Src/app/sd_selftest.c
     App/Src/drv/sd_spi.c
     App/Src/drv/timebase.c

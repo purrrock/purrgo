@@ -60,7 +60,7 @@ _estack = ORIGIN(RAM) + LENGTH(RAM);	/* end of "RAM" Ram type memory */
 _sstack = _estack - _Min_Stack_Size;
 
 _Min_Heap_Size = 0x200;      /* required amount of heap  */
-_Min_Stack_Size = 0x800; /* required amount of stack */
+_Min_Stack_Size = 0x4000; /* required amount of stack: 16 KB (9.1.11; было 2 KB; арена ядра 512 КБ, свободно ещё ~60 КБ, глубину измерять PURRGO_STAGE9_FRAME_PROFILE=1) */
 
 /* Sections */
 SECTIONS

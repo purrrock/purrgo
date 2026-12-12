@@ -9,13 +9,16 @@
 #include "purrgo/display_hal.h"
 #include "purrgo/gfx_renderer.h"
 #include "purrgo/logger.h"
+#include "purrgo/map.h"
 
 #include "buttons.h"
 #include "clock.h"
 #include "display_port.h"
 #include "eink.h"
+#include "fs_stats.h"
 #include "log.h"
 #include "main.h"
+#include "stackmon.h"
 
 /* Сон приложения не должен быть дольше, чем даёт 16-битный счётчик таймбазы (timebase.h). */
 _Static_assert(PURRGO_APP_TICK_MS < 60000U, "PURRGO_APP_TICK_MS is too long for the 16-bit LPTIM1 timebase");
@@ -25,6 +28,9 @@ static bool s_ready;   /* дисплей и графика готовы, ядр�
 
 void purrgo_app_main_init(void)
 {
+#if PURRGO_STAGE9_FRAME_PROFILE
+  purrgo_stack_paint();   /* как можно раньше: глубина стека считается только по закрашенному */
+#endif
   purrgo_display_init();
   if (!purrgo_display_gfx_init(&s_gfx))
   {
@@ -71,10 +77,30 @@ static void render_if_due(uint32_t now)
 
   const uint32_t t0 = HAL_GetTick();
 
+#if PURRGO_STAGE9_FRAME_PROFILE
+  purrgo_fs_stats_take(NULL);   /* счётчики только этого кадра */
+#endif
   (void)purrgo_clock_fast();   /* false - остаёмся на 4 МГц, кадр просто медленнее */
   purrgo_app_ui_render(&s_gfx, purrgo_app_get_gnss_solution(), purrgo_app_get_sun_info());
+#if PURRGO_STAGE9_FRAME_PROFILE
+  const uint32_t frame_ms = HAL_GetTick() - t0;
+  purrgo_fs_stats_t st;
+
+  purrgo_fs_stats_take(&st);
+  /* Глубина стека ищется до purrgo_clock_slow(): обход свободной области (десятки КБ) на 80 МГц занимает доли мс. */
+  const uint32_t stack_used = purrgo_stack_used();
+  const uint32_t stack_free = purrgo_stack_free();
+#endif
   purrgo_clock_slow();         /* SPI дисплея и Stop 2 - на 4 МГц */
+#if PURRGO_STAGE9_FRAME_PROFILE
+  purrgo_log("Frame: state %d, %lu ms; fs: open %lu (%lu ms), read %lu (%lu B), miss %lu (%lu sect, %lu ms); stack: used %lu B, free %lu B",
+             (int)purrgo_app_get_state(), (unsigned long)frame_ms, (unsigned long)st.opens, (unsigned long)st.open_ms,
+             (unsigned long)st.reads, (unsigned long)st.read_bytes, (unsigned long)st.misses,
+             (unsigned long)st.miss_sectors, (unsigned long)st.miss_ms, (unsigned long)stack_used,
+             (unsigned long)stack_free);
+#else
   PURRGO_LOGD("Frame state %d: %lu ms\r\n", (int)purrgo_app_get_state(), (unsigned long)(HAL_GetTick() - t0));
+#endif
 }
 
 void purrgo_app_main_poll(void)
@@ -84,7 +110,11 @@ void purrgo_app_main_poll(void)
     return;
   }
 
-  purrgo_app_tick(HAL_GetTick());
+  const uint32_t now = HAL_GetTick();
+
+  purrgo_app_tick(now);
+  /* Файлы слоёв карты - после простоя: иначе открытые файлы не дают SD припарковаться (fs_hal), экран не трогается. */
+  (void)purrgo_map_release_idle(now, PURRGO_MAP_IDLE_RELEASE_MS);
 
   purrgo_buttons_service(purrgo_app_tracker_mode_active());
 

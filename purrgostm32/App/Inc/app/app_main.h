@@ -16,6 +16,14 @@
  * кадр ждёт дисплей, поиск, пауза после неудачного кадра): тогда спать глубоко нельзя (purrgo_app_deep_sleep_allowed()).
  * К срокам добавляются сроки кнопок (debounce, LONG).
  *
+ * Файлы слоёв карты отпускаются после PURRGO_MAP_IDLE_RELEASE_MS без кадров (purrgo_map_release_idle(), шаг 9.1.11): открытые файлы
+ * не дают карте SD припарковаться (fs_hal), а парковка идёт ещё через PURRGO_FS_PARK_TIMEOUT_MS после закрытия последнего.
+ *
+ * Профилировка кадра: -DPURRGO_STAGE9_FRAME_PROFILE=1 (шаг 9.1.11) закрашивает свободное место под стеком при старте и после
+ * каждого кадра пишет в лог (всегда, независимо от уровня PURRGO_LOG_LEVEL) время счёта кадра, счётчики SD (fs_stats.h) и
+ * глубину стека: "Frame: state 3, 812 ms; fs: open 3 (210 ms), read 4000 (180000 B), miss 210 (1680 sect, 640 ms); stack:
+ * used 5200 B, free 57000 B". Время кадра не включает обновление панели.
+ *
  * GNSS, звук, батарея и выключение пока заглушки (port/platform_stubs.c, шаги 9.1.12-9.1.17).
  *
  * PURRGO_APP_RUN: приложение запускается, если не включена диагностика этапов, которой нужен дисплей, SD или GNSS для
@@ -46,6 +54,11 @@
 /* 1 - показать загрузочный баннер (PURRGO_BOOT_BANNER_MS) перед первым кадром. */
 #ifndef PURRGO_APP_BOOT_BANNER
 #define PURRGO_APP_BOOT_BANNER 1
+#endif
+
+/* 1 - после каждого кадра строка профилировки в лог (счётчики SD, стек). Только для замеров. */
+#ifndef PURRGO_STAGE9_FRAME_PROFILE
+#define PURRGO_STAGE9_FRAME_PROFILE 0
 #endif
 
 void purrgo_app_main_init(void);

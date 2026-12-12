@@ -23,6 +23,7 @@
 
 #include "ff.h"
 #include "fs_port.h"
+#include "fs_stats.h"
 #include "sd_drv.h"
 
 #include <stdbool.h>
@@ -206,6 +207,21 @@ const char *purrgo_fs_get_waypts_path(void)  { return "0:/PURRGO/WAYPTS"; }
 const char *purrgo_fs_get_books_path(void)   { return "0:/PURRGO/BOOKS"; }
 
 /* ------------------------------------------------------------------------- */
+/* Счётчики для профилировки (fs_stats.h)                                    */
+/* ------------------------------------------------------------------------- */
+
+static purrgo_fs_stats_t s_stats;
+
+void purrgo_fs_stats_take(purrgo_fs_stats_t *out)
+{
+  if (out != NULL)
+  {
+    *out = s_stats;
+  }
+  s_stats = (purrgo_fs_stats_t){0};
+}
+
+/* ------------------------------------------------------------------------- */
 /* Файлы                                                                   */
 /* ------------------------------------------------------------------------- */
 
@@ -228,6 +244,7 @@ purrgo_file_t *purrgo_fs_open(const char *filepath, fs_mode_t mode)
   {
     return NULL;
   }
+  const uint32_t t_open = purrgo_system_time_ms();
 
   struct purrgo_file_s *file = NULL;
 
@@ -283,6 +300,11 @@ purrgo_file_t *purrgo_fs_open(const char *filepath, fs_mode_t mode)
       file->fil.cltbl = NULL;
     }
   }
+  if (file->read_only)
+  {
+    s_stats.opens++;
+    s_stats.open_ms += (uint32_t)(purrgo_system_time_ms() - t_open);
+  }
   return file;
 }
 
@@ -309,6 +331,7 @@ static const uint8_t *read_miss(purrgo_file_t *file, uint32_t sector, uint32_t *
     base = sector - (sector % n);
   }
 
+  const uint32_t t_miss = purrgo_system_time_ms();
   const FSIZE_t offset = (FSIZE_t)base * PURRGO_FS_SECTOR_SIZE;
   UINT got = 0U;
   FRESULT fr = (f_tell(&file->fil) == offset) ? FR_OK : f_lseek(&file->fil, offset);
@@ -317,6 +340,10 @@ static const uint8_t *read_miss(purrgo_file_t *file, uint32_t sector, uint32_t *
   {
     fr = f_read(&file->fil, s_ra_buf, (UINT)(n * PURRGO_FS_SECTOR_SIZE), &got);
   }
+
+  s_stats.misses++;
+  s_stats.miss_sectors += ((uint32_t)got + PURRGO_FS_SECTOR_SIZE - 1U) / PURRGO_FS_SECTOR_SIZE;
+  s_stats.miss_ms += (uint32_t)(purrgo_system_time_ms() - t_miss);
 
   const uint32_t wanted = (sector - base) * PURRGO_FS_SECTOR_SIZE;
 
@@ -381,6 +408,8 @@ uint32_t purrgo_fs_read(purrgo_file_t *file, uint8_t *buffer, uint32_t size)
     done += n;
     file->pos += n;
   }
+  s_stats.reads++;
+  s_stats.read_bytes += done;
   return done;
 }
 

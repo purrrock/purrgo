@@ -23,6 +23,7 @@
 #include "sd_drv.h"
 #include "log.h"
 #include "logger_port.h"
+#include "fs_stats.h"
 #include "fs_port.h"
 #include "purrgo/config.h"
 #include "purrgo/logger.h"
@@ -132,11 +133,16 @@ int main(int argc, char **argv){
   purrgo_fs_dirent_t e; int dirs=0,files=0; while(purrgo_fs_readdir(d,&e)){ printf(" entry %s%s\n",e.name,e.is_directory?"/":""); e.is_directory?dirs++:files++; }
   purrgo_fs_closedir(d); CHECK(dirs==1 && files==1);
   CHECK(purrgo_fs_opendir("0:/PURRGO/NOPE")==NULL);
+  purrgo_fs_stats_take(NULL);   /* счётчики профилировки (9.1.11): сброс, затем открытие и чтение a.mlp */
   f=purrgo_fs_open("0:/PURRGO/MAPS/BY/a.mlp",FS_READ); CHECK(f); CHECK(purrgo_fs_size(f,&sz)&&sz==70000);
   uint8_t*all=malloc(70000); uint32_t tot=0; for(;;){ uint32_t r=purrgo_fs_read(f,all+tot,4096); tot+=r; if(r<4096)break; } CHECK(tot==70000);
   uint8_t h1[16],h2[16]; CHECK(purrgo_fs_seek(f,0)); purrgo_fs_read(f,h1,16); purrgo_fs_seek(f,35000); purrgo_fs_read(f,h2,16);
   CHECK(memcmp(h2,all+35000,16)==0); CHECK(memcmp(h1,all,16)==0);
   free(all);
+  { purrgo_fs_stats_t st; purrgo_fs_stats_take(&st);
+    CHECK(st.opens==1); CHECK(st.reads>=19); CHECK(st.read_bytes>=70000+32);   /* 18 чтений по 4096 + хвост + 2 по 16 байт */
+    CHECK(st.misses>=1 && st.miss_sectors>=st.misses);
+    purrgo_fs_stats_take(&st); CHECK(st.opens==0 && st.reads==0 && st.misses==0); }   /* take сбрасывает */
   /* слоты: открыть 14 файлов, 15-й отказ */
   purrgo_file_t*fs[15]; int ok=0; for(int i=0;i<15;i++){ fs[i]=purrgo_fs_open(purrgo_fs_get_config_path(),FS_READ); if(fs[i])ok++; } printf("opened %d of 15\n",ok);
   CHECK(ok==13);   /* FF_FS_LOCK = 14 открытых объектов, один (a.mlp) уже открыт */ for(int i=0;i<15;i++) if(fs[i]) purrgo_fs_close(fs[i]);
