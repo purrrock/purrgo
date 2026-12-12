@@ -15,6 +15,7 @@
 #include "main.h"
 #include "usart.h"
 
+#include "purrgo/gnss_duty.h"
 #include "purrgo/gnss_receiver.h"
 #include "purrgo/gnss_ubx.h"
 
@@ -35,7 +36,14 @@ static uint32_t s_read;                 /* сколько байт забран�
 static purrgo_gnss_io_stats_t s_stats;
 
 static purrgo_gnss_profile_t s_profile = PURRGO_GNSS_PROFILE_NAV;
-static purrgo_gnss_session_t s_session;
+static purrgo_gnss_session_t s_session;   /* bbr_known живёт между включениями модуля */
+static purrgo_gnss_cfg_mode_t s_mode_seen;
+
+static void session_start(void)
+{
+  s_mode_seen = PURRGO_GNSS_CFG_SENT;
+  purrgo_gnss_session_start(&s_session, HAL_GetTick(), s_profile == PURRGO_GNSS_PROFILE_TRACKER_EN);
+}
 
 /* ------------------------------ приём ------------------------------------ */
 
@@ -204,7 +212,7 @@ void purrgo_gnss_power_on(void)
     return;
   }
   s_on = true;
-  purrgo_gnss_session_start(&s_session, HAL_GetTick());
+  session_start();
   purrgo_log("GNSS: on, profile %d", (int)s_profile);
 }
 
@@ -270,7 +278,7 @@ void purrgo_gnss_set_profile(purrgo_gnss_profile_t profile)
   s_profile = profile;
   if (s_on)
   {
-    purrgo_gnss_session_start(&s_session, HAL_GetTick());
+    session_start();
   }
 }
 
@@ -287,7 +295,19 @@ void purrgo_gnss_io_service(uint32_t now_ms)
     purrgo_log("GNSS: RX restart failed");
     s_rx_error = true;
   }
-  if (purrgo_gnss_session_poll(&s_session, now_ms, purrgo_gnss_ubx_cfg_replies(), purrgo_gnss_ubx_cfg_count()))
+  const bool send = purrgo_gnss_session_poll(&s_session, now_ms, purrgo_gnss_ubx_cfg_replies(),
+                                             purrgo_gnss_ubx_cfg_count(), purrgo_gnss_ubx_cfg_nak_mask() != 0U);
+
+  if (s_session.mode != s_mode_seen)
+  {
+    s_mode_seen = s_session.mode;
+    purrgo_log("GNSS: config %s", (s_mode_seen == PURRGO_GNSS_CFG_KEPT) ? "KEPT in BBR" : "lost in BBR, RESENT");
+    if (s_mode_seen == PURRGO_GNSS_CFG_RESENT)
+    {
+      purrgo_gnss_tracker_note_config_lost();
+    }
+  }
+  if (send)
   {
     purrgo_gnss_receiver_configure_profile(tx_frame, s_profile);
     purrgo_gnss_session_sent(&s_session, HAL_GetTick());   /* отправка блокирующая: срок ответа от её конца */

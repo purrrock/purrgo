@@ -429,7 +429,6 @@ typedef struct {
     uint8_t layers;       /* слой всех групп, кроме PM */
     uint8_t pm_layers;    /* слой PM-ключей */
     bool prof_en;         /* профиль EN трекера: короткое включение по EN */
-    bool prof_ct;         /* профиль CT трекера: непрерывный PSMCT */
     purrgo_ubx_cfg_item_t base[8];      /* частота решений и набор NMEA */
     purrgo_ubx_cfg_item_t signals[6];   /* набор систем */
 } cfg_plan_t;
@@ -437,15 +436,14 @@ typedef struct {
 static void plan_init(cfg_plan_t *p, purrgo_gnss_profile_t profile)
 {
     memset(p, 0, sizeof *p);
-    /* Цикл по EN (трекер): короткое включение (EN) или непрерывный PSMCT (CT). */
+    /* Цикл по EN (трекер): короткое включение. */
     p->prof_en = PURRGO_GNSS_TRACKER_ACTIVE && (profile == PURRGO_GNSS_PROFILE_TRACKER_EN);
-    p->prof_ct = PURRGO_GNSS_TRACKER_ACTIVE && (profile == PURRGO_GNSS_PROFILE_TRACKER_CT);
 
     /*
      * Профиль EN: набор систем, вывод сообщений, NMEA и прочее - в RAM и BBR, чтобы
      * после EN = Low модуль включался уже настроенным и настройку не нужно было слать заново. PM-ключи остаются
      * только в RAM (PSMCT в BBR приёмник отклоняет, а после EN = Low RAM пуста и режим - полная мощность).
-     * Профиль навигации и CT - слой PURRGO_GNSS_UBX_LAYERS (RAM), профиль EN - ещё и BBR.
+     * Профиль навигации - слой PURRGO_GNSS_UBX_LAYERS (RAM), профиль EN - ещё и BBR.
      */
     const bool persist_en = p->prof_en;
 
@@ -463,9 +461,6 @@ static void plan_add_base(cfg_plan_t *p)
     uint32_t rate_ms = (uint32_t)PURRGO_GNSS_UPDATE_PERIOD_MS;
     size_t k = 0U;
 
-    if (p->prof_ct) {
-        rate_ms = (uint32_t)PURRGO_GNSS_TRACKER_CT_PERIOD_S * 1000U;
-    }
     p->base[k++] = (purrgo_ubx_cfg_item_t){ UBX_KEY_RATE_MEAS,        rate_ms };
     p->base[k++] = (purrgo_ubx_cfg_item_t){ UBX_KEY_RATE_NAV,         1U };
     p->base[k++] = (purrgo_ubx_cfg_item_t){ UBX_KEY_MSGOUT_GGA_UART1, 1U };
@@ -524,6 +519,11 @@ static void plan_add_ubx_messages(cfg_plan_t *p)
     static const purrgo_ubx_cfg_item_t itfm       = { UBX_KEY_ITFM_ENABLE,          1U };
 
     add_group(p->groups, &p->n, "NAV-PVT", &msg_pvt, 1U, p->layers);
+    if (p->prof_en) {
+        /* Трекеру нужны решение и HDOP (фильтр трека): меньше обмена за короткое включение. */
+        add_group(p->groups, &p->n, "NAV-DOP", &msg_dop, 1U, p->layers);
+        return;
+    }
     add_group(p->groups, &p->n, "NAV-ODO", &msg_odo, 1U, p->layers);
     add_group(p->groups, &p->n, "MON-RF", &msg_rf, 1U, p->layers);
     add_group(p->groups, &p->n, "NAV-DOP", &msg_dop, 1U, p->layers);
@@ -535,7 +535,7 @@ static void plan_add_ubx_messages(cfg_plan_t *p)
         add_group(p->groups, &p->n, "NAV-STATUS", &msg_status, 1U, p->layers);
     }
     /* Список спутников трекеру не нужен: меньше обмена за короткое включение. */
-    if (PURRGO_GNSS_NAV_SAT && !p->prof_en && !p->prof_ct) {
+    if (PURRGO_GNSS_NAV_SAT) {
         add_group(p->groups, &p->n, "NAV-SAT", &msg_sat, 1U, p->layers);
     }
     if (PURRGO_GNSS_ITFM) {
@@ -554,7 +554,9 @@ static void plan_add_odo_dyn(cfg_plan_t *p)
         { UBX_KEY_NAVSPG_DYNMODEL, (uint32_t)PURRGO_GNSS_DYNMODEL },
     };
 
-    add_group(p->groups, &p->n, "ODO enable/profile", odo, sizeof odo / sizeof odo[0], p->layers);
+    if (!p->prof_en) {
+        add_group(p->groups, &p->n, "ODO enable/profile", odo, sizeof odo / sizeof odo[0], p->layers);
+    }
     add_group(p->groups, &p->n, "DYNMODEL", dyn, sizeof dyn / sizeof dyn[0], p->layers);
 }
 
@@ -596,28 +598,25 @@ static void plan_add_nmea_off(cfg_plan_t *p)
 
 /*
  * 6. Режим энергосбережения - после всей остальной настройки, чтобы смена режима не мешала ей.
- * OPERATEMODE - последним ключом. Все кадры - отдельные VALSET: отказ оставит приёмник в
- * прежнем режиме, остальная настройка не пострадает.
+ * OPERATEMODE - последним ключом, отдельными VALSET: отказ оставит приёмник в прежнем режиме.
  *
- * Циклическое слежение (PSMCT): в навигации при PURRGO_GNSS_PSM, в профилях трекера EN (при
- * PURRGO_GNSS_TRACKER_EN_PSMCT) и CT. DONOTENTEROFF = 1: при потере фикса поиск продолжается, а поток данных
- * не пропадает, приёмник не уходит в "off", настройка в слое RAM не стирается. Период решений PSMCT
- * задаёт CFG-RATE-MEAS из базового кадра.
+ * Только навигация: PSMCT при PURRGO_GNSS_PSM, иначе явный возврат к полной мощности. DONOTENTEROFF = 1: при
+ * потере фикса поиск продолжается и поток данных не пропадает. Профилю EN трекера PM-ключи не нужны: после
+ * снятия питания слой RAM пуст (полная мощность), а PSMCT в коротком окне не окупается (purrgostm32, 7.7).
  */
 static void plan_add_power(cfg_plan_t *p)
 {
     static const purrgo_ubx_cfg_item_t psm_no_off = { UBX_KEY_PM_DONOTENTEROFF, 1U };
     static const purrgo_ubx_cfg_item_t psm_mode   = { UBX_KEY_PM_OPERATEMODE, UBX_PM_MODE_PSMCT };
     static const purrgo_ubx_cfg_item_t psm_full   = { UBX_KEY_PM_OPERATEMODE, UBX_PM_MODE_FULL };
-    /* EN: на секунды; FULL или PSMCT (PURRGO_GNSS_TRACKER_EN_PSMCT). */
-    const bool psmct = PURRGO_GNSS_PSM_ACTIVE ? (!p->prof_en || PURRGO_GNSS_TRACKER_EN_PSMCT)
-                                              : (p->prof_ct || (p->prof_en && PURRGO_GNSS_TRACKER_EN_PSMCT));
 
-    if (psmct) {
+    if (p->prof_en) {
+        return;
+    }
+    if (PURRGO_GNSS_PSM_ACTIVE) {
         add_group(p->groups, &p->n, "PSM no-off", &psm_no_off, 1U, p->pm_layers);
         add_group(p->groups, &p->n, "PSM mode", &psm_mode, 1U, p->pm_layers);
     } else {
-        /* PSMCT в навигации выключен, но в трекере режим энергосбережения возможен: возврат к полной мощности. */
         add_group(p->groups, &p->n, "PSM mode", &psm_full, 1U, p->pm_layers);
     }
 }

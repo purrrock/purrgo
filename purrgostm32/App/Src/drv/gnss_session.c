@@ -25,29 +25,62 @@ static uint32_t limit_ms(const purrgo_gnss_session_t *s)
     case PURRGO_GNSS_SESSION_WAIT_RX:  return PURRGO_GNSS_SESSION_SILENT_MS;
     case PURRGO_GNSS_SESSION_SETTLE:   return PURRGO_GNSS_SESSION_SETTLE_MS;
     case PURRGO_GNSS_SESSION_WAIT_ACK: return PURRGO_GNSS_SESSION_ACK_MS;
+    case PURRGO_GNSS_SESSION_WAIT_KEPT: return PURRGO_GNSS_SESSION_KEPT_MS;
     default:                           return 0U;
   }
 }
 
-void purrgo_gnss_session_start(purrgo_gnss_session_t *s, uint32_t now_ms)
+void purrgo_gnss_session_start(purrgo_gnss_session_t *s, uint32_t now_ms, bool persist)
 {
   s->tries = 0U;
-  s->prev = 0U;
-  enter(s, PURRGO_GNSS_SESSION_WAIT_RX, now_ms);
+  s->history = 0U;
+  s->persist = persist;
+  s->mode = PURRGO_GNSS_CFG_SENT;
+  if (persist && s->bbr_known)
+  {
+    s->mode = PURRGO_GNSS_CFG_KEPT;
+    enter(s, PURRGO_GNSS_SESSION_WAIT_KEPT, now_ms);
+  }
+  else
+  {
+    enter(s, PURRGO_GNSS_SESSION_WAIT_RX, now_ms);
+  }
+}
+
+/* BBR не подтвердился: забыть о нём и отправить настройку. */
+static void bbr_lost(purrgo_gnss_session_t *s)
+{
+  s->bbr_known = false;
+  s->mode = PURRGO_GNSS_CFG_RESENT;
 }
 
 void purrgo_gnss_session_byte(purrgo_gnss_session_t *s, uint32_t now_ms, uint8_t byte)
 {
-  const bool speaks = ((s->prev == '$') && (byte == 'G')) || ((s->prev == 0xB5U) && (byte == 0x62U));
+  s->history = (s->history << 8) | byte;
 
-  s->prev = byte;
-  if (speaks && (s->state == PURRGO_GNSS_SESSION_WAIT_RX))
+  const bool nmea = ((s->history & 0xFFFFU) == 0x2447U);           /* "$G" */
+  const bool ubx = ((s->history & 0xFFFFU) == 0xB562U);
+  const bool pvt = (s->history == 0xB5620107U);
+
+  if (s->state == PURRGO_GNSS_SESSION_WAIT_KEPT)
+  {
+    if (pvt)
+    {
+      s->state = PURRGO_GNSS_SESSION_DONE;
+    }
+    else if (nmea)
+    {
+      bbr_lost(s);
+      enter(s, PURRGO_GNSS_SESSION_SETTLE, now_ms);
+    }
+  }
+  else if ((s->state == PURRGO_GNSS_SESSION_WAIT_RX) && (nmea || ubx))
   {
     enter(s, PURRGO_GNSS_SESSION_SETTLE, now_ms);
   }
 }
 
-bool purrgo_gnss_session_poll(purrgo_gnss_session_t *s, uint32_t now_ms, uint8_t replies, uint8_t count)
+bool purrgo_gnss_session_poll(purrgo_gnss_session_t *s, uint32_t now_ms, uint8_t replies, uint8_t count, bool nak)
 {
   const uint32_t limit = limit_ms(s);
 
@@ -56,6 +89,10 @@ bool purrgo_gnss_session_poll(purrgo_gnss_session_t *s, uint32_t now_ms, uint8_t
     if ((count != 0U) && (replies >= count))
     {
       s->state = PURRGO_GNSS_SESSION_DONE;
+      if (s->persist)
+      {
+        s->bbr_known = !nak;
+      }
       return false;
     }
     if (since(now_ms, s->t) < limit)
@@ -69,7 +106,15 @@ bool purrgo_gnss_session_poll(purrgo_gnss_session_t *s, uint32_t now_ms, uint8_t
     s->state = PURRGO_GNSS_SESSION_DONE;   /* часть ответов потерялась или модуль не отвечает */
     return false;
   }
-  return (limit != 0U) && (since(now_ms, s->t) >= limit);
+  if ((limit == 0U) || (since(now_ms, s->t) < limit))
+  {
+    return false;
+  }
+  if (s->state == PURRGO_GNSS_SESSION_WAIT_KEPT)
+  {
+    bbr_lost(s);
+  }
+  return true;
 }
 
 void purrgo_gnss_session_sent(purrgo_gnss_session_t *s, uint32_t now_ms)

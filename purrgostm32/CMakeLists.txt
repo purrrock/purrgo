@@ -88,7 +88,6 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Src/drv/eink.c
     App/Src/app/eink_selftest.c
     App/Src/app/fs_selftest.c
-    App/Src/drv/gnss_duty.c
     App/Src/drv/gnss_power.c
     App/Src/drv/gnss_session.c
     App/Src/drv/hat_power.c

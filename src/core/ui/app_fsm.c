@@ -151,6 +151,23 @@ static purrgo_gnss_duty_input_t tracker_duty_input(void) {
     in.fix_type = gnss_feed.solution.fix_type;
     in.acc_valid = gnss_feed.solution.acc_valid;
     in.hacc_mm = gnss_feed.solution.acc_valid ? gnss_feed.solution.hacc_mm : 0U;
+    in.bbr_lost = false;   /* приходит через purrgo_gnss_tracker_note_config_lost() */
+#if PURRGO_GNSS_UBX
+    /*
+     * Без gnssFixOK ядро не даёт ни типа фикса, ни точности, а автомату они нужны, чтобы закончить окно по "лучшему
+     * доступному" решению. Время - по validTime: его достаточно, чтобы старт считался горячим.
+     */
+    const purrgo_gnss_ubx_status_t *st = purrgo_gnss_ubx_status();
+
+    if (st->pvt_valid) {
+        in.time_valid = in.time_valid || st->pvt_time_valid;
+        if (!st->pvt_fix_ok && (st->pvt_fix_type >= 2U) && (st->pvt_fix_type <= 3U)) {
+            in.fix_type = st->pvt_fix_type;
+            in.acc_valid = (st->pvt_hacc_mm != UINT32_MAX);
+            in.hacc_mm = st->pvt_hacc_mm;
+        }
+    }
+#endif
     return in;
 }
 #endif
@@ -194,7 +211,7 @@ static void nap_begin(uint32_t now_ms) {
     nap_ui_refresh();
 }
 
-/* Вернуть непрерывную навигацию (115200 бод, PSMCT, полный набор сообщений). */
+/* Вернуть непрерывную навигацию (PSMCT, полный набор сообщений). */
 static void nap_end(uint32_t now_ms, const char *why) {
     if (!s_nap_active) {
         return;
@@ -288,8 +305,8 @@ static void tracker_mode_left(void) {
     purrgo_logger_set_release_between_writes(false);
 
     /*
-     * Приёмник возвращается к данным каждую секунду: он перезапускается с профилем навигации (115200 бод,
-     * полный набор сообщений).
+     * Приёмник возвращается к данным каждую секунду: он перезапускается с профилем навигации
+     * (полный набор сообщений).
      */
 #if PURRGO_GNSS_TRACKER_ACTIVE
     purrgo_gnss_tracker_stop();

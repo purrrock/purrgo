@@ -25,17 +25,13 @@ typedef void (*purrgo_gnss_tx_fn)(const uint8_t *data, size_t len);
  * Профиль настройки приёмника:
  *   PURRGO_GNSS_PROFILE_NAV     - навигация (карта, путевой компьютер): данные каждую секунду,
  *                                 при PURRGO_GNSS_PSM = PSMCT;
- *   PURRGO_GNSS_PROFILE_TRACKER_EN / _CT - трекер, цикл по EN (purrgo/gnss_duty.h):
- *                                 _EN - короткое включение: полная мощность, скорость UART не меняется (38400),
- *                                 настройка в RAM и BBR, режим питания только в RAM;
- *                                 _CT - приёмник остаётся включённым при слабом небе: PSMCT с периодом
- *                                 PURRGO_GNSS_TRACKER_CT_PERIOD_S, тоже на 38400. Оба: набор сообщений навигации
- *                                 без NAV-SAT. Для приёмника не UBX совпадают с PURRGO_GNSS_PROFILE_NAV.
+ *   PURRGO_GNSS_PROFILE_TRACKER_EN - трекер, цикл по EN (purrgo/gnss_duty.h): короткое включение, полная мощность
+ *                                 (без PM-ключей), из сообщений только NAV-PVT и NAV-DOP (HDOP для фильтра трека),
+ *                                 настройка в RAM и BBR. Для приёмника не UBX совпадает с PURRGO_GNSS_PROFILE_NAV.
  */
 typedef enum {
     PURRGO_GNSS_PROFILE_NAV = 0,
-    PURRGO_GNSS_PROFILE_TRACKER_EN,
-    PURRGO_GNSS_PROFILE_TRACKER_CT
+    PURRGO_GNSS_PROFILE_TRACKER_EN
 } purrgo_gnss_profile_t;
 
 /*

@@ -108,7 +108,7 @@
  * (EN = High) раз в PURRGO_GNSS_TRACKER_PERIOD_S, ждёт фикс (не дольше таймаута), записывает точку и выключает (EN = Low).
  * Скорость UART 38400; настройка профиля EN - в RAM и BBR, режим питания - только в RAM.
  * Политика таймаутов и пауз - purrgo/gnss_duty.h: после промахов паузы растут, при долгом поиске (слабое небо)
- * приёмник не выключается и работает как PSMCT (PURRGO_GNSS_TRACKER_CT_PERIOD_S). Срок действия фикса в трекере
+ * приёмник после окна выключается всегда. Срок действия фикса в трекере
  * меняется с паузами и берётся у политики: purrgo_gnss_tracker_fix_timeout_ms(). При входе в режим приёмник
  * перезапускается с профилем трекера, при выходе (K1+K4) - с профилем навигации.
  *
@@ -141,7 +141,7 @@
  *                                    не дольше этого времени, потом принять любой фикс (0 - принимать сразу).
  *   PURRGO_GNSS_DUTY_MIN_FIX_TYPE    минимальный тип фикса (2 - 2D, 3 - 3D).
  *   PURRGO_GNSS_DUTY_MIN_PAUSE_S     наименьшая пауза с EN = Low.
- *   PURRGO_GNSS_DUTY_BACKOFF_MAX_S   пауза после промахов удваивается (период, 2 периода, ...) до этого предела. 600 с:
+ *   PURRGO_GNSS_DUTY_BACKOFF_MAX_S   пауза после промахов удваивается (30, 60, 120, 240, 480 с ...) до этого предела. 600 с:
  *                                    при холодном окне 240 с рабочий цикл на пределе 240/840 (29%), при 300 с было бы 44%.
  *   PURRGO_GNSS_NAP_AFTER_S          навигация (карта, путевой компьютер, меню) без фикса дольше этого времени: приёмник
  *                                    переводится на цикл по EN, как в трекере (окна поиска и паузы выше), чтобы не жечь
@@ -149,13 +149,10 @@
  *                                    не мешает: дыры в треке лучше разряженной батареи. Любая кнопка или принятый фикс
  *                                    возвращают непрерывный режим навигации; без фикса следующий засып через те же
  *                                    PURRGO_GNSS_NAP_AFTER_S. В строке статуса вместо NO-FIX стоит SLEEP. 0 - выключено.
- *   PURRGO_GNSS_DUTY_SLOW_FIX_S      фикс дольше этого времени считается медленным: если медленных подряд
- *   PURRGO_GNSS_DUTY_SLOW_COUNT      штук, приёмник дешевле не выключать (рабочий ток ~13 мА при поиске против
- *                                    ~7 мА в PSMCT: граница около 8 с на период 15 с) и он остаётся включённым в
- *                                    PSMCT с периодом PURRGO_GNSS_TRACKER_CT_PERIOD_S. 0 - режим выключен.
- *   PURRGO_GNSS_DUTY_CONT_RETRY_S    через это время непрерывной работы снова пробуется цикл по EN.
- *   PURRGO_GNSS_DUTY_CONT_LOSS_S     фикса нет столько секунд - непрерывный режим кончается, дальше паузы как после
- *                                    промаха.
+ *   PURRGO_GNSS_DUTY_BEST_HACC_M     решение без gnssFixOK с hAcc не хуже этого - "лучшее доступное", окно
+ *                                    заканчивается без таймаута (0 - выключено).
+ *   PURRGO_GNSS_DUTY_MISS_PAUSE_S    пауза после первого промаха, дальше удваивается.
+ *   Непрерывного режима нет: замеры purrgostm32 (Plan.md, 7.8b) - окна выгоднее PSMCT.
  */
 #ifndef PURRGO_GNSS_DUTY_FIX_TIMEOUT_S
 #define PURRGO_GNSS_DUTY_FIX_TIMEOUT_S 25
@@ -188,7 +185,13 @@
 #define PURRGO_GNSS_DUTY_ACCEPT_HACC_M 30
 #endif
 #ifndef PURRGO_GNSS_DUTY_MIN_FIX_TYPE
-#define PURRGO_GNSS_DUTY_MIN_FIX_TYPE 3
+#define PURRGO_GNSS_DUTY_MIN_FIX_TYPE 2
+#endif
+#ifndef PURRGO_GNSS_DUTY_BEST_HACC_M
+#define PURRGO_GNSS_DUTY_BEST_HACC_M 100
+#endif
+#ifndef PURRGO_GNSS_DUTY_MISS_PAUSE_S
+#define PURRGO_GNSS_DUTY_MISS_PAUSE_S 30
 #endif
 #ifndef PURRGO_GNSS_DUTY_MIN_PAUSE_S
 #define PURRGO_GNSS_DUTY_MIN_PAUSE_S 1
@@ -199,44 +202,12 @@
 #ifndef PURRGO_GNSS_NAP_AFTER_S
 #define PURRGO_GNSS_NAP_AFTER_S 600
 #endif
-#ifndef PURRGO_GNSS_DUTY_SLOW_FIX_S
-#define PURRGO_GNSS_DUTY_SLOW_FIX_S 8
-#endif
-#ifndef PURRGO_GNSS_DUTY_SLOW_COUNT
-#define PURRGO_GNSS_DUTY_SLOW_COUNT 3
-#endif
-#ifndef PURRGO_GNSS_DUTY_CONT_RETRY_S
-#define PURRGO_GNSS_DUTY_CONT_RETRY_S 600
-#endif
-#ifndef PURRGO_GNSS_DUTY_CONT_LOSS_S
-#define PURRGO_GNSS_DUTY_CONT_LOSS_S 60
-#endif
-/* Период решений в непрерывном режиме (PSMCT, предел 10 с). */
-#ifndef PURRGO_GNSS_TRACKER_CT_PERIOD_S
-#define PURRGO_GNSS_TRACKER_CT_PERIOD_S 10
-#endif
-
-/*
- * Режим питания приёмника в коротком включении цикла по EN (профиль TRACKER_EN): 0 - FULL (по умолчанию после EN = Low, кадр
- * OPERATEMODE = 0); 1 - PSMCT (DONOTENTEROFF = 1 и OPERATEMODE = 2, как в навигации; слой RAM: после EN = Low пропадает).
- * Эксперимент: по логу режима карты PSM доходит до power-optimized tracking только через ~26 с после включения, а окно EN -
- * секунды, так что выигрыш по току сомнителен; важно сравнить время фикса (`GNSS duty: fix in ... ms`) и число промахов.
- */
-#ifndef PURRGO_GNSS_TRACKER_EN_PSMCT
-#define PURRGO_GNSS_TRACKER_EN_PSMCT 1
-#endif
-
 #define PURRGO_GNSS_TRACKER_ACTIVE (PURRGO_HW_GNSS_RECEIVER == PURRGO_GNSS_RECEIVER_UBX)
-/* Кадры PM в профиле EN: FULL - один кадр OPERATEMODE, PSMCT - два (как непрерывный профиль CT). */
-#define PURRGO_GNSS_TRACKER_PM_FRAMES \
-    (PURRGO_GNSS_TRACKER_ACTIVE ? (PURRGO_GNSS_TRACKER_EN_PSMCT ? 2 : 1) : 0)
-#if PURRGO_GNSS_TRACKER_ACTIVE && \
-    ((PURRGO_GNSS_TRACKER_CT_PERIOD_S < 1) || (PURRGO_GNSS_TRACKER_CT_PERIOD_S > 10) || \
-     (PURRGO_GNSS_TRACKER_PERIOD_S < 1))
-#error "PURRGO_GNSS_TRACKER_CT_PERIOD_S must be 1..10 for PSMCT (CFG-RATE-MEAS) and PURRGO_GNSS_TRACKER_PERIOD_S must be >= 1"
+#if PURRGO_GNSS_TRACKER_ACTIVE && (PURRGO_GNSS_TRACKER_PERIOD_S < 1)
+#error "PURRGO_GNSS_TRACKER_PERIOD_S must be >= 1"
 #endif
 
-/* Приёмнику могут включить любой режим PSM (PSMCT в навигации и в профилях трекера). */
+/* Приёмнику могут включить любой режим PSM (PSMCT в навигации; в трекере - полная мощность). */
 #define PURRGO_GNSS_PSM_ANY ((PURRGO_GNSS_PSM_ACTIVE) || (PURRGO_GNSS_TRACKER_ACTIVE))
 
 /*
