@@ -1,0 +1,47 @@
+=~=~=~=~=~=~=~=~=~=~=~= PuTTY log 2026.12.12 15:27:45 =~=~=~=~=~=~=~=~=~=~=~=
+[303] PurrGO 7.1: boot, RCC_CSR=0x0C004400
+[308] GNSS: off, GNSS_PWR=0 GNSS_EN=0
+[313] SD pins: PA4=out/0 PB10=an PB12=an PB13=an PB14=an PB15=an SPI2=off
+[322] HAT pins: RST=out/0 SCK=out/0 MOSI=out/0 DC=out/0 CS=out/0 BUSY=an SPI1=off
+[332] BUZZER pins: PA6=out/0 PB6=out/0 TIM16=off
+[339] LPUART1: PA2=an PA3=an LPUART1EN=0 LPDMA1EN=0 LPUART1SEL=0
+[364] BATT boot: vdda=3317 mV vref_raw=5921 pin_raw=11130 pin=2253 mV pack=4539 mV (17 ms)
+[374] BATT: CCIPR3=0x00000400 ADCDACSEL=0
+[704] E-Ink: HAT wake, was asleep 270 ms
+[772] [epd4g] init done
+[4182] App: boot banner 0.1.0 a17a8a8
+[4427] App: init ok, state 0
+[4432] IWDG: started, timeout 32 s (reload 3999, prescaler 256), counter runs in Stop, wake cap 16000 ms
+[5260] Frame: state 0, 813 ms; fs: open 12 (509 ms), read 834 (194418 B), miss 198 (393 sect, 180 ms); stack: used 3724 B, fr
+[8726] E-Ink: HAT sleep (idle), was awake 8023 ms; total awake 8 s, asleep 0 s, wakes 1
+[18636] Frame: state 0, 146 ms; fs: open 0 (0 ms), read 911 (209677 B), miss 20 (35 sect, 18 ms); stack: used 3724 B, free 60
+[18652] E-Ink: HAT wake, was asleep 9924 ms
+[18825] [epd4g] init done
+[21727] Frame: state 0, 116 ms; fs: open 0 (0 ms), read 761 (181192 B), miss 8 (23 sect, 9 ms); stack: used 3724 B, free 6045
+[25137] E-Ink: HAT sleep (idle), was awake 6487 ms; total awake 14 s, asleep 10 s, wakes 2
+[37863] Frame: state 0, 129 ms; fs: open 0 (0 ms), read 911 (209677 B), miss 0 (0 sect, 0 ms); stack: used 3724 B, free 60452
+[37878] E-Ink: HAT wake, was asleep 12740 ms
+[38052] [epd4g] init done
+[41348] E-Ink: HAT sleep (idle), was awake 3471 ms; total awake 17 s, asleep 22 s, wakes 3
+[55258] Frame: state 0, 108 ms; fs: open 0 (0 ms), read 761 (181192 B), miss 0 (0 sect, 0 ms); stack: used 3724 B, free 60452
+[55274] E-Ink: HAT wake, was asleep 13925 ms
+[55447] [epd4g] init done
+[59388] E-Ink: HAT sleep (idle), was awake 4115 ms; total awake 22 s, asleep 36 s, wakes 4
+[60388] Frame: state 0, 268 ms; fs: open 0 (0 ms), read 544 (138641 B), miss 17 (23 sect, 10 ms); stack: used 3724 B, free 60
+[60404] E-Ink: HAT wake, was asleep 1015 ms
+[60577] [epd4g] init done
+[63857] E-Ink: HAT sleep (idle), was awake 3454 ms; total awake 25 s, asleep 37 s, wakes 5
+[75536] Frame: state 0, 108 ms; fs: open 0 (0 ms), read 761 (181192 B), miss 0 (0 sect, 0 ms); stack: used 3872 B, free 60304
+[75552] E-Ink: HAT wake, was asleep 11694 ms
+[75728] Frame: state 0, 161 ms; fs: open 0 (0 ms), read 783 (175596 B), miss 67 (104 sect, 63 ms); stack: used 3872 B, free 6
+[75904] [epd4g] init done
+[79192] E-Ink: HAT sleep (idle), was awake 3641 ms; total awake 29 s, asleep 49 s, wakes 6
+[80743] Frame: state 0, 138 ms; fs: open 0 (0 ms), read 993 (217770 B), miss 17 (26 sect, 13 ms); stack: used 3872 B, free 60
+[80758] E-Ink: HAT wake, was asleep 1565 ms
+[80959] Frame: state 0, 185 ms; fs: open 0 (0 ms), read 974 (212646 B), miss 64 (125 sect, 54 ms); stack: used 3872 B, free 6
+[81135] [epd4g] init done
+[85081] E-Ink: HAT sleep (idle), was awake 4324 ms; total awake 33 s, asleep 51 s, wakes 7
+[89110] Frame: state 0, 145 ms; fs: open 0 (0 ms), read 1107 (221857 B), miss 12 (15 sect, 7 ms); stack: used 3872 B, free 60
+[89125] E-Ink: HAT wake, was asleep 4043 ms
+[89299] [epd4g] init done
+[92595] E-Ink: HAT sleep (idle), was awake 3471 ms; total awake 36 s, asleep 55 s, wakes 8
