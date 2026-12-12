@@ -3,9 +3,16 @@
  * sd_drv.
  *
  * Питание карты по требованию: первое обращение к ФС включает карту (purrgo_sd_power_on) и монтирует том; карта остаётся
- * включённой, пока её не выключит purrgo_fs_idle_hint() (при закрытых файлах и каталогах сразу размонтирует и снимает
- * питание). Без подсказки карта выключается после PURRGO_FS_PARK_TIMEOUT_MS простоя (purrgo_fs_service). После ошибки обмена, когда открытых объектов не осталось, карта
- * тоже выключается: следующее обращение инициализирует её заново (вынули и вставили).
+ * включённой, пока её не выключит purrgo_fs_idle_hint() или простой PURRGO_FS_PARK_TIMEOUT_MS (purrgo_fs_service).
+ * Парковка двух видов (шаг 9.1.11b):
+ *   - жёсткая, когда открытых файлов и каталогов нет: том размонтируется, питание снимается;
+ *   - мягкая, когда открыты только файлы на чтение (слои карты, книга): питание снимается, том остаётся смонтированным,
+ *     открытые файлы, их позиции и кэш секторов сохраняются. Чтение из кэша карту не будит, промах кэша, открытие и
+ *     закрытие файла включают её заново (fs_ready()). Перед продолжением проверяется, что это та же карта (серийный номер
+ *     тома в загрузочном секторе); иначе том сбрасывается, открытые файлы закрываются принудительно, а purrgo_fs_take_card_changed()
+ *     сообщает об этом главному циклу (карта ядра должна отпустить указатели).
+ * Открытый на запись файл или каталог карту не отпускает. После ошибки обмена карта тоже выключается (мягко или жёстко): следующее
+ * обращение инициализирует её заново (вынули и вставили).
  *
  * Файлы FS_READ читаются через кэш секторов (fs_cache.c): seek только запоминает позицию, карта нужна при промахе.
  * Read-ahead читает при промахе блок секторов одним запросом. Большие файлы (карты) получают CLMT: быстрый seek.
@@ -22,6 +29,7 @@
 #include "purrgo/system_time.h"
 
 #include "ff.h"
+#include "diskio.h"
 #include "fs_port.h"
 #include "fs_stats.h"
 #include "sd_drv.h"
@@ -76,6 +84,8 @@ static bool  s_write_no_space;   /* последняя запись не пом�
 static struct purrgo_file_s s_files[FS_MAX_FILES];
 static struct purrgo_dir_s  s_dirs[FS_MAX_DIRS];
 static uint32_t s_last_use_ms;   /* отсчёт простоя для парковки */
+static uint32_t s_vol_id;        /* серийный номер смонтированного тома (проверка, что после мягкой парковки та же карта) */
+static bool     s_card_changed;  /* карта оказалась другой: ждёт purrgo_fs_take_card_changed() */
 /* Буфер многосекторного чтения. */
 static uint8_t s_ra_buf[PURRGO_FS_READ_AHEAD_MAX_SECTORS * PURRGO_FS_SECTOR_SIZE] __attribute__((aligned(4)));
 
@@ -126,6 +136,42 @@ static void make_tree(void)
   make_dir("0:/PURRGO/LOGS");
 }
 
+/* Серийный номер тома из загрузочного сектора (FAT12/16 - смещение 0x27, FAT32 - 0x43). Карта должна быть включена. */
+static bool read_vol_id(uint32_t *id)
+{
+  if (disk_read(0U, s_ra_buf, s_fs.volbase, 1U) != RES_OK)
+  {
+    return false;
+  }
+
+  const uint32_t off = (s_fs.fs_type == FS_FAT32) ? 0x43U : 0x27U;
+
+  *id = (uint32_t)s_ra_buf[off] | ((uint32_t)s_ra_buf[off + 1U] << 8) | ((uint32_t)s_ra_buf[off + 2U] << 16) |
+        ((uint32_t)s_ra_buf[off + 3U] << 24);
+  return true;
+}
+
+/* Том и все открытые объекты сбрасываются (карты нет или она другая). Указатели у владельцев становятся недействительными:
+ * чтение и закрытие такого файла возвращает ошибку, новые файлы открываются заново. */
+static void drop_volume(void)
+{
+  (void)f_mount(NULL, "0:", 0);   /* FatFs освобождает таблицу блокировок */
+  for (size_t i = 0U; i < FS_MAX_FILES; i++)
+  {
+    if (s_files[i].in_use)
+    {
+      s_files[i].in_use = false;
+      purrgo_fs_cache_drop((uint8_t)i);
+    }
+  }
+  for (size_t i = 0U; i < FS_MAX_DIRS; i++)
+  {
+    s_dirs[i].in_use = false;
+  }
+  s_mounted = false;
+  purrgo_sd_power_off();
+}
+
 /* Карта включена и том смонтирован. false - карты нет или она не ответила (питание в этом случае уже снято). */
 static bool fs_ready(void)
 {
@@ -134,7 +180,20 @@ static bool fs_ready(void)
   {
     return true;
   }
-  s_mounted = false;
+  if (s_mounted)
+  {
+    /* Мягкая парковка: питание снято, том и открытые файлы на месте. Включить и убедиться, что карта та же. */
+    uint32_t id = 0U;
+
+    if (purrgo_sd_power_on() && read_vol_id(&id) && (id == s_vol_id))
+    {
+      return true;
+    }
+    PURRGO_LOGE("fs: card after soft park is gone or changed, volume dropped");
+    drop_volume();
+    s_card_changed = true;
+    return false;
+  }
 
   if (!purrgo_sd_power_on())
   {
@@ -143,7 +202,7 @@ static bool fs_ready(void)
   }
   const FRESULT fr = f_mount(&s_fs, "0:", 1);
 
-  if (fr != FR_OK)
+  if ((fr != FR_OK) || !read_vol_id(&s_vol_id))
   {
     PURRGO_LOGE("fs: f_mount failed: %d", (int)fr);
     (void)f_mount(NULL, "0:", 0);
@@ -155,20 +214,52 @@ static bool fs_ready(void)
   return true;
 }
 
+/* Карту можно выключить: нет каталогов и файлов на запись (файлы на чтение при мягкой парковке сохраняются). */
+static bool card_can_park(void)
+{
+  for (size_t i = 0U; i < FS_MAX_DIRS; i++)
+  {
+    if (s_dirs[i].in_use)
+    {
+      return false;
+    }
+  }
+  for (size_t i = 0U; i < FS_MAX_FILES; i++)
+  {
+    if (s_files[i].in_use && !s_files[i].read_only)
+    {
+      return false;
+    }
+  }
+  return true;
+}
+
 void purrgo_fs_idle_hint(void)
 {
-  if (!s_mounted || (open_objects() != 0U))
+  if (!s_mounted || !card_can_park())
   {
-    return;   /* открытые файлы и каталоги карту не отпускают */
+    return;   /* открытые на запись файлы и каталоги карту не отпускают */
   }
-  (void)f_mount(NULL, "0:", 0);
-  s_mounted = false;
+  if (open_objects() == 0U)
+  {
+    (void)f_mount(NULL, "0:", 0);
+    s_mounted = false;
+  }
+  /* Иначе мягкая парковка: том остаётся смонтированным, открытые файлы на чтение живут дальше. */
   purrgo_sd_power_off();
+}
+
+bool purrgo_fs_take_card_changed(void)
+{
+  const bool changed = s_card_changed;
+
+  s_card_changed = false;
+  return changed;
 }
 
 uint32_t purrgo_fs_next_ms(uint32_t now_ms)
 {
-  if ((PURRGO_FS_PARK_TIMEOUT_MS == 0U) || !s_mounted || (open_objects() != 0U))
+  if ((PURRGO_FS_PARK_TIMEOUT_MS == 0U) || !s_mounted || !purrgo_sd_is_on() || !card_can_park())
   {
     return UINT32_MAX;
   }
@@ -317,6 +408,13 @@ purrgo_file_t *purrgo_fs_open(const char *filepath, fs_mode_t mode)
  */
 static const uint8_t *read_miss(purrgo_file_t *file, uint32_t sector, uint32_t *valid)
 {
+  /* Промах кэша - единственное, что читает карту у открытого файла: после мягкой парковки сначала включить её. Карта могла
+   * оказаться другой: тогда файл уже закрыт принудительно. */
+  if (!fs_ready() || !file->in_use)
+  {
+    return NULL;
+  }
+
   uint32_t n = file->read_ahead;
   uint32_t base = sector;
 
@@ -444,6 +542,11 @@ bool purrgo_fs_size(purrgo_file_t *file, uint32_t *size_out)
 bool purrgo_fs_close(purrgo_file_t *file)
 {
   if ((file == NULL) || !file->in_use)
+  {
+    return false;
+  }
+  /* f_close() обращается к тому (validate), поэтому после мягкой парковки карту нужно включить. */
+  if (!fs_ready() || !file->in_use)
   {
     return false;
   }

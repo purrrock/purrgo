@@ -15,6 +15,7 @@
 #include "clock.h"
 #include "display_port.h"
 #include "eink.h"
+#include "fs_port.h"
 #include "fs_stats.h"
 #include "log.h"
 #include "main.h"
@@ -113,8 +114,16 @@ void purrgo_app_main_poll(void)
   const uint32_t now = HAL_GetTick();
 
   purrgo_app_tick(now);
-  /* Файлы слоёв карты - после простоя: иначе открытые файлы не дают SD припарковаться (fs_hal), экран не трогается. */
-  (void)purrgo_map_release_idle(now, PURRGO_MAP_IDLE_RELEASE_MS);
+  /* Карта SD после мягкой парковки оказалась другой: файлы слоёв закрыты принудительно, указатели ядра недействительны
+   * (следующий кадр карты откроет слои заново). */
+  if (purrgo_fs_take_card_changed())
+  {
+    purrgo_map_shutdown();
+    purrgo_log("App: SD card changed, map files released");
+  }
+#if PURRGO_APP_MAP_RELEASE_MS != 0U
+  (void)purrgo_map_release_idle(now, PURRGO_APP_MAP_RELEASE_MS);
+#endif
 
   purrgo_buttons_service(purrgo_app_tracker_mode_active());
 

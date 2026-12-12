@@ -110,11 +110,47 @@ static void test_cache(void){
   CHECK(purrgo_fs_seek(f,0)); purrgo_fs_read(f,chunk,1000); int r=disk_reads;
   CHECK(purrgo_fs_seek(f,0)); purrgo_fs_read(f,chunk,1000); CHECK(disk_reads==r);   /* из кэша */
   purrgo_fs_cache_detach(); check_reads(f,size);
-  CHECK(purrgo_fs_next_ms(now_ms)==UINT32_MAX);        /* файл открыт: не парковать */
+  /* Мягкая парковка (9.1.11b): файл на чтение открыт, питание снимается по простою, позиция и кэш сохраняются. */
+  CHECK(purrgo_fs_seek(f,0)); CHECK(purrgo_fs_read(f,chunk,1000)==1000);
+  CHECK(purrgo_fs_next_ms(now_ms)==PURRGO_FS_PARK_TIMEOUT_MS);   /* открытый на чтение файл парковке не мешает */
+  now_ms+=PURRGO_FS_PARK_TIMEOUT_MS; purrgo_fs_service(now_ms); CHECK(!purrgo_sd_is_on());
+  CHECK(purrgo_fs_next_ms(now_ms)==UINT32_MAX);
+  { const int pc=power_cycles, dr=disk_reads;
+    CHECK(purrgo_fs_seek(f,0)); CHECK(purrgo_fs_read(f,chunk,1000)==1000);
+    for(uint32_t i=0;i<1000;i++) if(chunk[i]!=pat(i)){ CHECK(0); break; }
+    CHECK(!purrgo_sd_is_on() && disk_reads==dr && power_cycles==pc);   /* кэш: карту не будит */
+    CHECK(purrgo_fs_seek(f,300000)); CHECK(purrgo_fs_read(f,chunk,1000)==1000);
+    for(uint32_t i=0;i<1000;i++) if(chunk[i]!=pat(300000u+i)){ CHECK(0); break; }
+    CHECK(purrgo_sd_is_on() && power_cycles==pc+1);                    /* промах: карта включилась, том тот же */
+    CHECK(!purrgo_fs_take_card_changed()); }
+  CHECK(purrgo_fs_next_ms(now_ms)==PURRGO_FS_PARK_TIMEOUT_MS);
+  purrgo_fs_idle_hint(); CHECK(!purrgo_sd_is_on());                    /* подсказка тоже паркует мягко */
+  CHECK(purrgo_fs_close(f)); CHECK(purrgo_sd_is_on());                 /* закрытие обращается к тому: карта включена */
+  purrgo_fs_idle_hint(); CHECK(!purrgo_sd_is_on()); CHECK(purrgo_fs_next_ms(now_ms)==UINT32_MAX);   /* файлов нет: жёсткая */
+  f=purrgo_fs_open("0:/PURRGO/BIG.BIN",FS_READ); CHECK(f);
   CHECK(purrgo_fs_close(f));
   CHECK(purrgo_fs_next_ms(now_ms)==PURRGO_FS_PARK_TIMEOUT_MS);
   now_ms+=PURRGO_FS_PARK_TIMEOUT_MS-1; purrgo_fs_service(now_ms); CHECK(purrgo_sd_is_on());
   now_ms+=1; purrgo_fs_service(now_ms); CHECK(!purrgo_sd_is_on()); CHECK(purrgo_fs_next_ms(now_ms)==UINT32_MAX);
+}
+
+/* Серийный номер тома в образе (FAT16, том с сектора 0, смещение 0x27) меняется на лету: карту "вынули и вставили другую". */
+static void flip_vol_id(void){ FILE*g=fopen(s_path,"r+b"); CHECK(g); if(!g) return; uint8_t v[4]; fseek(g,0x27,SEEK_SET); CHECK(fread(v,4,1,g)==1);
+  for(int i=0;i<4;i++){ v[i]^=0xFFu; }
+  fseek(g,0x27,SEEK_SET); CHECK(fwrite(v,4,1,g)==1); fclose(g); }
+static void test_card_swap(void){
+  static uint8_t b[1000]; uint32_t sz=0;
+  purrgo_file_t*f=purrgo_fs_open("0:/PURRGO/BIG.BIN",FS_READ); CHECK(f);
+  CHECK(purrgo_fs_read(f,b,1000)==1000);
+  purrgo_fs_idle_hint(); CHECK(!purrgo_sd_is_on());   /* мягкая парковка с открытым файлом */
+  flip_vol_id();                                      /* карта сменилась */
+  CHECK(purrgo_fs_seek(f,200000)); CHECK(purrgo_fs_read(f,b,1000)==0);   /* промах: карта другая, чтение отказано */
+  CHECK(purrgo_fs_take_card_changed()); CHECK(!purrgo_fs_take_card_changed());
+  CHECK(!purrgo_sd_is_on()); CHECK(!purrgo_fs_size(f,&sz)); CHECK(!purrgo_fs_close(f)); CHECK(purrgo_fs_next_ms(now_ms)==UINT32_MAX);
+  f=purrgo_fs_open("0:/PURRGO/BIG.BIN",FS_READ); CHECK(f);   /* новая карта монтируется заново */
+  CHECK(purrgo_fs_seek(f,200000)); CHECK(purrgo_fs_read(f,b,1000)==1000);
+  for(uint32_t i=0;i<1000;i++) if(b[i]!=pat(200000u+i)){ CHECK(0); break; }
+  CHECK(!purrgo_fs_take_card_changed()); CHECK(purrgo_fs_close(f));
 }
 
 int main(int argc, char **argv){
@@ -146,11 +182,13 @@ int main(int argc, char **argv){
   /* слоты: открыть 14 файлов, 15-й отказ */
   purrgo_file_t*fs[15]; int ok=0; for(int i=0;i<15;i++){ fs[i]=purrgo_fs_open(purrgo_fs_get_config_path(),FS_READ); if(fs[i])ok++; } printf("opened %d of 15\n",ok);
   CHECK(ok==13);   /* FF_FS_LOCK = 14 открытых объектов, один (a.mlp) уже открыт */ for(int i=0;i<15;i++) if(fs[i]) purrgo_fs_close(fs[i]);
-  purrgo_fs_idle_hint(); CHECK(purrgo_sd_is_on());   /* f ещё открыт: карта не отпущена */
-  purrgo_fs_close(f); purrgo_fs_idle_hint(); CHECK(!purrgo_sd_is_on());
-  CHECK(purrgo_fs_exists(purrgo_fs_get_config_path())); CHECK(purrgo_sd_is_on()); CHECK(power_cycles==2);
+  purrgo_fs_idle_hint(); CHECK(!purrgo_sd_is_on());   /* f ещё открыт на чтение: мягкая парковка, файл жив */
+  CHECK(purrgo_fs_close(f)); CHECK(purrgo_sd_is_on());   /* закрытие включило карту */
+  purrgo_fs_idle_hint(); CHECK(!purrgo_sd_is_on());
+  CHECK(purrgo_fs_exists(purrgo_fs_get_config_path())); CHECK(purrgo_sd_is_on()); CHECK(power_cycles==3);
   test_write();
   test_sd_log();
   test_cache();
+  test_card_swap();
   printf("%s (%d fails)\n",fails?"FAILED":"ALL OK",fails); return fails!=0;
 }

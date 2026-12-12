@@ -5,6 +5,7 @@
 #ifndef PURRGO_FS_PORT_H
 #define PURRGO_FS_PORT_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #define PURRGO_FS_MAX_FILES    14U    /* FF_FS_LOCK = 14 открытых объектов (ffconf.h) */
@@ -24,6 +25,12 @@
 #ifndef PURRGO_FS_LRU_ENTRIES
 #define PURRGO_FS_LRU_ENTRIES 64
 #endif
+
+/*
+ * true (один раз), если после мягкой парковки оказалось, что карта другая или не отвечает: том сброшен, открытые файлы закрыты
+ * принудительно. Главный цикл должен отпустить указатели на файлы (purrgo_map_shutdown()) и перерисовать экран.
+ */
+bool purrgo_fs_take_card_changed(void);
 
 /* Вызывать из главного цикла: выключить карту, если вышел срок простоя. */
 void purrgo_fs_service(uint32_t now_ms);
