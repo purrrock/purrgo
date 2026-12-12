@@ -98,5 +98,6 @@
 			9.1.8	b9a0379	-DPURRGO_STAGE9_DISPLAY_TEST=3	SD, GNSS, HAT	при работе дисплея 3.5 mA, в простое 0.27 mA	9.1.8.log
 			
 12.12.2026	9.1.9	fcf5c76	-DPURRGO_STAGE9_BUTTON_TEST=1	SD, GNSS, HAT	при при нажатой кнопке 0.34 mA, в простое 0.27 mA, K1+K2 плохо отлавливаются
-			9.1.9	fcf5c76	-DPURRGO_STAGE9_BUTTON_TEST=2	SD, GNSS, HAT	в простое 1.67 mA (SD не отключается), POWER OFF не отключает устройство
-			9.1.10	b347e0f									SD, GNSS, HAT	в простое 1.67 mA (SD не отключается), POWER OFF не отключает устройство
+			9.1.9	fcf5c76	-DPURRGO_STAGE9_BUTTON_TEST=2	SD, GNSS, HAT	в простое 1.67 mA (SD не паркуется), POWER OFF не отключает устройство
+			9.1.10	b347e0f									SD, GNSS, HAT	в простое 1.67 mA (SD не паркуется), POWER OFF не отключает устройство
+			9.1.11	b7efffe	-DPURRGO_STAGE9_FRAME_PROFILE=1	SD, GNSS, HAT	в простое 0.27 mA, POWER OFF не отключает устройство, 9.1.11.log
