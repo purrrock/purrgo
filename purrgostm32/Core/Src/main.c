@@ -27,6 +27,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "app_main.h"
 #include "battery.h"
 #include "button_app.h"
 #include "buttons.h"
@@ -116,8 +117,18 @@
 #if (PURRGO_STAGE3_BATT_PERIOD_S) > 3600
 #error "PURRGO_STAGE3_BATT_PERIOD_S must be 0..3600"
 #endif
-/* Шаг 9.1.7: пока нет главного цикла ядра (шаг 9.1.10), драйвер дисплея обслуживается здесь только в проверке дисплея. */
-#define PURRGO_DISPLAY_SERVICE ((PURRGO_STAGE9_DISPLAY_TEST != 0) || (PURRGO_STAGE9_BUTTON_TEST == 2))
+/* Шаг 9.1.10: приложение (ядро purrgo_core, app_main.h) запускается, если не включена диагностика этапа, которой нужны
+ * дисплей, SD или GNSS для себя. Принудительно: -DPURRGO_APP_RUN=0 или =1. */
+#ifndef PURRGO_APP_RUN
+#if (PURRGO_STAGE4_GNSS_ON_S != 0) || PURRGO_STAGE5_SD_TEST || PURRGO_STAGE6_EINK_TEST || PURRGO_STAGE9_FS_TEST || \
+    PURRGO_STAGE9_DISPLAY_TEST
+#define PURRGO_APP_RUN 0
+#else
+#define PURRGO_APP_RUN 1
+#endif
+#endif
+/* Драйвер дисплея обслуживается в главном цикле при запущенном приложении и в проверке дисплея (шаг 9.1.7). */
+#define PURRGO_DISPLAY_SERVICE ((PURRGO_STAGE9_DISPLAY_TEST != 0) || (PURRGO_APP_RUN != 0))
 /* Опрос BUSY панели без EXTI: пока задание ждёт спада BUSY, МК просыпается не реже этого срока, мс. */
 #define PURRGO_EINK_BUSY_POLL_MS 100U
 /* Шаг 9.1.9: будильник нужен всегда: кнопкам требуется срок debounce и LONG (button_app.h), без них МК спал бы до фронта. Если
@@ -339,8 +350,12 @@ static uint32_t next_wake_ms(void)
   }
 #endif
   {
-    /* Шаг 9.1.9: срок debounce или LONG кнопок, а в проверке меню - и перерисовка (UINT32_MAX - только по фронту). */
+    /* Срок кнопок (шаг 9.1.9: debounce, LONG) или приложения (шаг 9.1.10: период тика ядра, кадр), UINT32_MAX - только по фронту. */
+#if PURRGO_APP_RUN
+    const uint32_t btn_ms = purrgo_app_main_next_ms();
+#else
     const uint32_t btn_ms = purrgo_button_app_next_ms();
+#endif
 
     if (btn_ms < ms)
     {
@@ -427,10 +442,7 @@ int main(void)
 
   /* Шаг 3.3: одна строка в лог при старте (причина сброса), затем флаги сброса очищаются. */
   purrgo_log("PurrGO 7.1: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
-  /* Шаг 9.1.3: проверка интерфейсов ядра (логгер и системное время). Убрать, когда ядро заработает (шаг 9.1.10). */
-  purrgo_logger_init();
-  purrgo_logger_write("core: logger ok, system_time=%lu ms (HAL tick %lu ms)", (unsigned long)purrgo_system_time_ms(),
-                      (unsigned long)HAL_GetTick());
+  purrgo_logger_init();   /* шаг 9.1.3: логгер ядра */
   purrgo_iwdg_note_reset(RCC->CSR);   /* шаг 8.2: причина сброса (IWDG, option byte loader) до очистки флагов */
   __HAL_RCC_CLEAR_RESET_FLAGS();
   /* Шаг 4.1: контроль выключенного состояния по фактическим уровням выводов (оба должны быть 0). */
@@ -486,8 +498,13 @@ int main(void)
   purrgo_fs_selftest();
   /* Шаг 9.1.7: проверка display_hal на плате (при выключенном флаге пусто, см. display_selftest.h). */
   purrgo_display_selftest();
-  /* Шаг 9.1.9: кнопки K1..K4 (при PURRGO_STAGE9_BUTTON_TEST=2 ещё дисплей, графика и конечный автомат ядра). */
+#if PURRGO_APP_RUN
+  /* Шаг 9.1.10: приложение: дисплей, баннер, ядро (конфигурация с SD), кнопки. */
+  purrgo_app_main_init();
+#else
+  /* Шаг 9.1.9: кнопки K1..K4, события в лог (диагностика этапов). */
   purrgo_button_app_init();
+#endif
   /* Шаг 8.2: IWDG запускается последним в инициализации. MX_IWDG_Init() не вызывается (CubeMX: Do Not Generate Function
    * Call), см. watchdog.h. */
   purrgo_iwdg_start();
@@ -506,7 +523,11 @@ int main(void)
      * смена источника питания - две вспышки светодиода, затем снова сон.
      * После пробуждения тактирование не меняется: Stop 2 возвращается
      * на MSIS 4 МГц, как и настроено в SystemClock_Config(). */
-    purrgo_button_app_poll();   /* шаг 9.1.9: фронты кнопок -> события (в лог или в конечный автомат ядра, см. button_app.h) */
+#if PURRGO_APP_RUN
+    purrgo_app_main_poll();     /* шаг 9.1.10: тик ядра, кнопки -> конечный автомат, перерисовка (app_main.h) */
+#else
+    purrgo_button_app_poll();   /* шаг 9.1.9: фронты кнопок -> события в лог (button_app.h) */
+#endif
     if (s_src_events != 0U)
     {
       __disable_irq();
@@ -573,7 +594,11 @@ int main(void)
     /* При PRIMASK=1 ожидающее прерывание всё равно выводит из WFI, а флаг
      * проверяется без окна гонки между проверкой и входом в сон. */
     __disable_irq();
+#if PURRGO_APP_RUN
+    if (!purrgo_app_main_busy() && (s_src_events == 0U)
+#else
     if (!purrgo_button_app_busy() && (s_src_events == 0U)
+#endif
 #if PURRGO_DISPLAY_SERVICE
         && (s_eink_ms != 0U)   /* шаг 9.1.7: драйвер дисплея ждёт опроса прямо сейчас (отправка кадра по SPI) */
 #endif
@@ -597,6 +622,13 @@ int main(void)
           }
           purrgo_gnss_cycle_stop_disarm();
         }
+#if PURRGO_APP_RUN
+        else if (!purrgo_app_main_stop2_allowed() || (s_eink_ms < PURRGO_APP_STOP2_MIN_MS))
+        {
+          /* Шаг 9.1.10: ядро занято (кадр, поиск) или дисплею нужен опрос через считанные мс: Stop 2 не оправдан, Sleep. */
+          __WFI();
+        }
+#endif
         else
         {
           purrgo_clkdump_snapshot();

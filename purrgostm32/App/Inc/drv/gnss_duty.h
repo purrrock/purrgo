@@ -89,7 +89,7 @@ extern "C" {
 #define PURRGO_GNSS_DUTY_BACKOFF_MAX_S 600      /* предел паузы после промахов */
 #endif
 
-/* Параметры политики (мс). purrgo_gnss_duty_cfg_default() берёт их из макросов выше. */
+/* Параметры политики (мс). purrgo_gnss_win_cfg_default() берёт их из макросов выше. */
 typedef struct
 {
   uint32_t period_ms;          /* период между началами включений */
@@ -105,14 +105,14 @@ typedef struct
   uint32_t miss_pause_ms;      /* пауза после первого промаха (0 - взять period_ms); дальше удваивается */
   uint32_t backoff_max_ms;     /* предел паузы после промахов */
   uint8_t  min_fix_type;       /* 2 - 2D, 3 - 3D */
-} purrgo_gnss_duty_cfg_t;
+} purrgo_gnss_win_cfg_t;
 
 /* Действия над приёмником (ctx - пользовательский указатель). Могут блокировать. */
 typedef struct
 {
   void (*power_on)(void *ctx);           /* включить приёмник и начать окно приёма */
   void (*power_off)(void *ctx);          /* закончить окно приёма и выключить приёмник; причина - d->why */
-} purrgo_gnss_duty_ops_t;
+} purrgo_gnss_win_ops_t;
 
 /* Что известно о решении приёмника на момент вызова (заполняет вызывающий). */
 typedef struct
@@ -124,7 +124,7 @@ typedef struct
   bool acc_valid;      /* hacc_mm достоверна */
   uint32_t hacc_mm;
   bool bbr_lost;       /* в этом окне конфигурация в BBR оказалась потеряна (RESENT): старт холодный */
-} purrgo_gnss_duty_input_t;
+} purrgo_gnss_win_input_t;
 
 typedef enum
 {
@@ -132,9 +132,9 @@ typedef enum
   PURRGO_GNSS_DUTY_OFF,
   PURRGO_GNSS_DUTY_SEARCH,
   PURRGO_GNSS_DUTY_HOLD
-} purrgo_gnss_duty_state_t;
+} purrgo_gnss_win_state_t;
 
-/* События для лога: накапливаются в d->events, забираются purrgo_gnss_duty_take_events(). */
+/* События для лога: накапливаются в d->events, забираются purrgo_gnss_win_take_events(). */
 #define PURRGO_GNSS_DUTY_EV_ON     (1U << 0)   /* начато окно (холодное или горячее: d->long_timeout, d->cold_why) */
 #define PURRGO_GNSS_DUTY_EV_COLD   (1U << 1)   /* окно стало холодным в процессе: d->cold_why */
 #define PURRGO_GNSS_DUTY_EV_ACCEPT (1U << 2)   /* фикс принят, приёмник выключен */
@@ -142,11 +142,11 @@ typedef enum
 
 typedef struct
 {
-  purrgo_gnss_duty_cfg_t cfg;
-  purrgo_gnss_duty_ops_t ops;
+  purrgo_gnss_win_cfg_t cfg;
+  purrgo_gnss_win_ops_t ops;
   void *ctx;
 
-  purrgo_gnss_duty_state_t state;
+  purrgo_gnss_win_state_t state;
   uint32_t t_on;               /* момент включения (SEARCH, HOLD) */
   uint32_t t_fix;              /* момент первого годного решения (HOLD) */
   uint32_t t_next_start;       /* срок следующего включения (OFF) */
@@ -166,37 +166,37 @@ typedef struct
   bool long_timeout;           /* текущее включение - холодный старт */
   bool time_seen;              /* в этом включении уже была эпоха с известным временем */
   bool best_only;              /* в HOLD пока только решения без gnssFixOK (лучший доступный) */
-} purrgo_gnss_duty_t;
+} purrgo_gnss_win_t;
 
 /* Параметры по умолчанию из макросов выше. */
-void purrgo_gnss_duty_cfg_default(purrgo_gnss_duty_cfg_t *cfg);
+void purrgo_gnss_win_cfg_default(purrgo_gnss_win_cfg_t *cfg);
 
-void purrgo_gnss_duty_init(purrgo_gnss_duty_t *d, const purrgo_gnss_duty_cfg_t *cfg, const purrgo_gnss_duty_ops_t *ops,
+void purrgo_gnss_win_init(purrgo_gnss_win_t *d, const purrgo_gnss_win_cfg_t *cfg, const purrgo_gnss_win_ops_t *ops,
                            void *ctx);
 
 /*
  * Начало работы: сразу включает приёмник (power_on) и начинает поиск. recent_fix - в момент входа действующий фикс
  * был (старт горячий); при false первое окно холодное.
  */
-void purrgo_gnss_duty_start(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_duty_input_t *in, bool recent_fix);
+void purrgo_gnss_win_start(purrgo_gnss_win_t *d, uint32_t now_ms, const purrgo_gnss_win_input_t *in, bool recent_fix);
 
 /* Конец работы: автомат останавливается, приёмник не трогается. */
-void purrgo_gnss_duty_stop(purrgo_gnss_duty_t *d);
+void purrgo_gnss_win_stop(purrgo_gnss_win_t *d);
 
 /* Раз в такт главного цикла. in - текущее решение приёмника. */
-void purrgo_gnss_duty_tick(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_duty_input_t *in);
+void purrgo_gnss_win_tick(purrgo_gnss_win_t *d, uint32_t now_ms, const purrgo_gnss_win_input_t *in);
 
 /* Через сколько мс автомату нужно действовать (0 - сейчас; UINT32_MAX - ничего не ждёт). Ограничивает сон МК. */
-uint32_t purrgo_gnss_duty_wait_ms(const purrgo_gnss_duty_t *d, uint32_t now_ms);
+uint32_t purrgo_gnss_win_wait_ms(const purrgo_gnss_win_t *d, uint32_t now_ms);
 
 /* Срок ожидания фикса в текущем окне, мс (горячий, холодный с учётом роста после промахов). */
-uint32_t purrgo_gnss_duty_search_limit_ms(const purrgo_gnss_duty_t *d);
+uint32_t purrgo_gnss_win_search_limit_ms(const purrgo_gnss_win_t *d);
 
 /* Срок, после которого молчание приёмника считается потерей фикса: пауза плюс ожидание фикса плюс запас. */
-uint32_t purrgo_gnss_duty_fix_timeout_ms(const purrgo_gnss_duty_t *d);
+uint32_t purrgo_gnss_win_fix_timeout_ms(const purrgo_gnss_win_t *d);
 
 /* Забрать накопленные события (PURRGO_GNSS_DUTY_EV_*) и сбросить. */
-uint32_t purrgo_gnss_duty_take_events(purrgo_gnss_duty_t *d);
+uint32_t purrgo_gnss_win_take_events(purrgo_gnss_win_t *d);
 
 #ifdef __cplusplus
 }

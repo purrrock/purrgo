@@ -90,9 +90,13 @@
 			8.3a f056583	-DPURRGO_STAGE8_CLOCK_TEST=1 -DPURRGO_STAGE5_SD_TEST=1 -DPURRGO_STAGE6_EINK_TEST=1		SD, GNSS, HAT	0.65 mA, 6.21 mA, 3.67 mA,0.27 mA mA	8.3a.log
 			8.3b 072a175	-DPURRGO_STAGE8_CLOCK_TEST=1 -DPURRGO_STAGE5_SD_TEST=1 -DPURRGO_STAGE6_EINK_TEST=1	SD, GNSS, HAT	в простое 0.27 mA
 			
-11.12.2026	9.1.5	 e93acfd	-DPURRGO_STAGE9_FS_TEST=2	SD, GNSS, HAT	в простое 0.27 mA	чтение и запись на SD работают без ошибок
-			9.1.5	 e93acfd	-DPURRGO_STAGE9_FS_TEST=3	SD, GNSS, HAT	в простое 1.67 mA	чтение и запись на SD работают без ошибок
-			9.1.6	 0bf0a87	-DPURRGO_STAGE9_FS_TEST=1	SD, GNSS, HAT	10.8, 1.67, 0.27 mA
-			9.1.7	 282eae2	-DPURRGO_STAGE9_DISPLAY_TEST=1	SD, GNSS, HAT	в простое 0.27 mA	9.1.7-1.log
-			9.1.7	 282eae2	-DPURRGO_STAGE9_DISPLAY_TEST=2	SD, GNSS, HAT	в простое 0.27 - 0.28 mA	9.1.7-2.log
-			9.1.8	 b9a0379	-DPURRGO_STAGE9_DISPLAY_TEST=3	SD, GNSS, HAT	при работе дисплея 3.5 mA, в простое 0.27 mA	9.1.8.log
+11.12.2026	9.1.5	e93acfd	-DPURRGO_STAGE9_FS_TEST=2	SD, GNSS, HAT	в простое 0.27 mA	чтение и запись на SD работают без ошибок
+			9.1.5	e93acfd	-DPURRGO_STAGE9_FS_TEST=3	SD, GNSS, HAT	в простое 1.67 mA	чтение и запись на SD работают без ошибок
+			9.1.6	0bf0a87	-DPURRGO_STAGE9_FS_TEST=1	SD, GNSS, HAT	10.8, 1.67, 0.27 mA
+			9.1.7	282eae2	-DPURRGO_STAGE9_DISPLAY_TEST=1	SD, GNSS, HAT	в простое 0.27 mA	9.1.7-1.log
+			9.1.7	282eae2	-DPURRGO_STAGE9_DISPLAY_TEST=2	SD, GNSS, HAT	в простое 0.27 - 0.28 mA	9.1.7-2.log
+			9.1.8	b9a0379	-DPURRGO_STAGE9_DISPLAY_TEST=3	SD, GNSS, HAT	при работе дисплея 3.5 mA, в простое 0.27 mA	9.1.8.log
+			
+12.12.2026	9.1.8	fcf5c76	-DPURRGO_STAGE9_BUTTON_TEST=1	SD, GNSS, HAT	при при нажатой кнопке 0.34 mA, в простое 0.27 mA, K1+K2 плохо отлавливаются
+			9.1.8	fcf5c76	-DPURRGO_STAGE9_BUTTON_TEST=2	SD, GNSS, HAT	в простое 1.67 mA (SD не отключается), POWER OFF не отключает устройство
+			

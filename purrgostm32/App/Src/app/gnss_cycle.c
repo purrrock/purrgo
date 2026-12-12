@@ -44,8 +44,8 @@ static uint32_t s_off_at_ms;
 static uint32_t s_t0_ms;
 #endif
 #if PURRGO_STAGE7_GNSS_DUTY
-static purrgo_gnss_duty_t s_duty;
-/* Первый вызов автомата (purrgo_gnss_duty_start) ещё не сделан: он включает GNSS, поэтому выполняется из poll(). */
+static purrgo_gnss_win_t s_duty;
+/* Первый вызов автомата (purrgo_gnss_win_start) ещё не сделан: он включает GNSS, поэтому выполняется из poll(). */
 static bool s_duty_pending;
 /*
  * fix_seq для автомата не должен уменьшаться между окнами, а счётчик PVT в результате пробы обнуляется с каждым
@@ -210,9 +210,9 @@ static void end_window(const char *reason)
 
 #if PURRGO_STAGE7_GNSS_DUTY
 /* Решение приёмника для автомата из результата пробы (NAV-PVT последнего кадра окна). */
-static purrgo_gnss_duty_input_t duty_input(void)
+static purrgo_gnss_win_input_t duty_input(void)
 {
-  purrgo_gnss_duty_input_t in;
+  purrgo_gnss_win_input_t in;
 
   memset(&in, 0, sizeof in);
   in.fix_seq = s_pvt_base;
@@ -252,20 +252,20 @@ static void duty_op_off(void *ctx)
 /* Решения автомата в лог. Строки идут после отчёта окна (report_window) и строки GNSS #n: off. */
 static void duty_log_events(void)
 {
-  const uint32_t ev = purrgo_gnss_duty_take_events(&s_duty);
+  const uint32_t ev = purrgo_gnss_win_take_events(&s_duty);
   const unsigned long n = (unsigned long)s_window;
 
   if ((ev & PURRGO_GNSS_DUTY_EV_ON) != 0U)
   {
     purrgo_log("DUTY #%lu: window %s%s%s%s, timeout %lu s, misses in a row %u", n, s_duty.long_timeout ? "COLD" : "HOT",
                (s_duty.cold_why != NULL) ? " (" : "", (s_duty.cold_why != NULL) ? s_duty.cold_why : "",
-               (s_duty.cold_why != NULL) ? ")" : "", (unsigned long)(purrgo_gnss_duty_search_limit_ms(&s_duty) / 1000U),
+               (s_duty.cold_why != NULL) ? ")" : "", (unsigned long)(purrgo_gnss_win_search_limit_ms(&s_duty) / 1000U),
                (unsigned)s_duty.misses);
   }
   if ((ev & PURRGO_GNSS_DUTY_EV_COLD) != 0U)
   {
     purrgo_log("DUTY #%lu: window became COLD (%s), timeout %lu s", n, s_duty.cold_why,
-               (unsigned long)(purrgo_gnss_duty_search_limit_ms(&s_duty) / 1000U));
+               (unsigned long)(purrgo_gnss_win_search_limit_ms(&s_duty) / 1000U));
   }
   if ((ev & PURRGO_GNSS_DUTY_EV_ACCEPT) != 0U)
   {
@@ -286,11 +286,11 @@ void purrgo_gnss_cycle_init(void)
 {
   s_active = true;
 #if PURRGO_STAGE7_GNSS_DUTY
-  static const purrgo_gnss_duty_ops_t ops = { duty_op_on, duty_op_off };
-  purrgo_gnss_duty_cfg_t cfg;
+  static const purrgo_gnss_win_ops_t ops = { duty_op_on, duty_op_off };
+  purrgo_gnss_win_cfg_t cfg;
 
-  purrgo_gnss_duty_cfg_default(&cfg);
-  purrgo_gnss_duty_init(&s_duty, &cfg, &ops, NULL);
+  purrgo_gnss_win_cfg_default(&cfg);
+  purrgo_gnss_win_init(&s_duty, &cfg, &ops, NULL);
   s_duty_pending = true;
 #else
   s_next_ms = HAL_GetTick();
@@ -306,11 +306,11 @@ void purrgo_gnss_cycle_poll(void)
   }
   if (s_duty_pending)
   {
-    /* Первое окно: фикса ещё не было, старт холодный. Включение блокирующее (purrgo_gnss_duty_start -> power_on). */
-    const purrgo_gnss_duty_input_t in = duty_input();
+    /* Первое окно: фикса ещё не было, старт холодный. Включение блокирующее (purrgo_gnss_win_start -> power_on). */
+    const purrgo_gnss_win_input_t in = duty_input();
 
     s_duty_pending = false;
-    purrgo_gnss_duty_start(&s_duty, HAL_GetTick(), &in, false);
+    purrgo_gnss_win_start(&s_duty, HAL_GetTick(), &in, false);
     duty_log_events();
     return;
   }
@@ -319,9 +319,9 @@ void purrgo_gnss_cycle_poll(void)
     purrgo_gnss_probe_poll();
   }
   {
-    const purrgo_gnss_duty_input_t in = duty_input();
+    const purrgo_gnss_win_input_t in = duty_input();
 
-    purrgo_gnss_duty_tick(&s_duty, HAL_GetTick(), &in);
+    purrgo_gnss_win_tick(&s_duty, HAL_GetTick(), &in);
   }
   duty_log_events();
 }
@@ -408,7 +408,7 @@ uint32_t purrgo_gnss_cycle_next_ms(void)
   {
     return 1U;
   }
-  uint32_t ms = purrgo_gnss_duty_wait_ms(&s_duty, HAL_GetTick());
+  uint32_t ms = purrgo_gnss_win_wait_ms(&s_duty, HAL_GetTick());
 
   if (ms == UINT32_MAX)
   {

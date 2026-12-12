@@ -80,6 +80,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Src/drv/battery.c
     App/Src/drv/buttons.c
     App/Src/drv/buzzer.c
+    App/Src/app/app_main.c
     App/Src/app/button_app.c
     App/Src/app/clkdump.c
     App/Src/drv/clock.c
@@ -88,6 +89,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Src/app/eink_selftest.c
     App/Src/app/fs_selftest.c
     App/Src/app/gnss_cycle.c
+    App/Src/drv/gnss_duty.c
     App/Src/drv/gnss_power.c
     App/Src/drv/gnss_probe.c
     App/Src/drv/hat_power.c
@@ -105,18 +107,6 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${PURRGO_FATFS_DIR}/ffsystem.c
     ${PURRGO_FATFS_DIR}/ffunicode.c
 )
-
-# Шаг 9.1.9: старый gnss_duty (drv) и gnss_duty ядра имеют одни и те же имена purrgo_gnss_duty_*; его заменяет шаг 9.1.13. Пока
-# он нужен только циклу GNSS этапа 7 (-DPURRGO_STAGE7_GNSS_DUTY=1), а в проверке меню (-DPURRGO_STAGE9_BUTTON_TEST=2) ядро
-# приложения тянет свой gnss_duty, и вместе они не линкуются. Поэтому в проверке меню старый не собирается (GNSS_DUTY=1 с ней
-# несовместим).
-if(CMAKE_C_FLAGS MATCHES "PURRGO_STAGE9_BUTTON_TEST=2")
-    if(CMAKE_C_FLAGS MATCHES "PURRGO_STAGE7_GNSS_DUTY=1")
-        message(FATAL_ERROR "PURRGO_STAGE9_BUTTON_TEST=2 cannot be combined with PURRGO_STAGE7_GNSS_DUTY=1 (two gnss_duty, 9.1.13)")
-    endif()
-else()
-    target_sources(${CMAKE_PROJECT_NAME} PRIVATE App/Src/drv/gnss_duty.c)
-endif()
 
 # Шаг 9.1.3: App/Src/port - реализации интерфейсов ядра (include/purrgo/*_hal.h и др.). Предупреждения проекта, как у ядра.
 set(PURRGO_PORT_SOURCES
@@ -148,6 +138,10 @@ string(REPLACE "STM32U585xx_FLASH.ld" "STM32U585xx_PURRGO.ld" CMAKE_EXE_LINKER_F
 # компилируются в этом таргете и видят main.h, HAL, hspi1 и метки EINK_* из CubeMX.
 set(EPD4G_PORT_STM32_HAL ON)
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../third_party/epd4g ${CMAKE_BINARY_DIR}/epd4g)
+
+# Шаг 9.1.10: пункт SD LOG меню CONFIG есть только в Debug (запись лога на SD, port/logger.c, есть только там). В общем ядре по
+# умолчанию пункт на месте (эмулятор, старая прошивка); здесь он убирается в Release.
+target_compile_definitions(purrgo_core PUBLIC PURRGO_MENU_SD_LOG=$<IF:$<CONFIG:Debug>,1,0>)
 
 # Add project symbols (macros)
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE

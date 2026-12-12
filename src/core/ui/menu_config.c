@@ -167,6 +167,15 @@ static void log_select(purrgo_state_t* next)
 
 
 /*
+ * Пункт SD LOG есть, если платформа умеет писать лог на SD. Прошивка STM32 в Release не умеет (запись лога только в Debug),
+ * там -DPURRGO_MENU_SD_LOG=0 убирает пункт; значение SD_LOG в PURRGO.CFG при этом читается и сохраняется как раньше.
+ */
+#ifndef PURRGO_MENU_SD_LOG
+#define PURRGO_MENU_SD_LOG 1
+#endif
+
+#if PURRGO_MENU_SD_LOG
+/*
  * SD LOG: дублировать диагностический лог (UART) в файл LOG.TXT на SD (для разбора без подключённого
  * терминала). Включение применяется по BACK, как остальные настройки.
  */
@@ -180,6 +189,7 @@ static void sd_log_select(purrgo_state_t* next)
     (void)next;
     draft_sd_log = !draft_sd_log;
 }
+#endif
 
 
 /*
@@ -241,7 +251,9 @@ static const menu_item_t config_items[] = {
     { .format = poi_format, .on_select = poi_select },
     { .format = map_dir_format, .on_select = map_dir_select },
     { .format = power_src_format, .on_select = power_src_select },
+#if PURRGO_MENU_SD_LOG
     { .format = sd_log_format, .on_select = sd_log_select },
+#endif
     { .format = tz_format, .on_select = tz_select },
 };
 

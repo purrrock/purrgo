@@ -7,7 +7,7 @@
 #include <string.h>
 
 #define HACC_UNKNOWN 0xFFFFFFFFU
-/* Запас к сроку действия фикса, мс (purrgo_gnss_duty_fix_timeout_ms). */
+/* Запас к сроку действия фикса, мс (purrgo_gnss_win_fix_timeout_ms). */
 #define FIX_TIMEOUT_MARGIN_MS 10000U
 
 /* Разность моментов с учётом переполнения 32-битного счётчика: true, если now достиг t. */
@@ -42,7 +42,7 @@ static uint32_t max_u32(uint32_t a, uint32_t b)
   return (a > b) ? a : b;
 }
 
-void purrgo_gnss_duty_cfg_default(purrgo_gnss_duty_cfg_t *cfg)
+void purrgo_gnss_win_cfg_default(purrgo_gnss_win_cfg_t *cfg)
 {
   if (cfg == NULL)
   {
@@ -63,7 +63,7 @@ void purrgo_gnss_duty_cfg_default(purrgo_gnss_duty_cfg_t *cfg)
   cfg->min_fix_type    = (uint8_t)PURRGO_GNSS_DUTY_MIN_FIX_TYPE;
 }
 
-void purrgo_gnss_duty_init(purrgo_gnss_duty_t *d, const purrgo_gnss_duty_cfg_t *cfg, const purrgo_gnss_duty_ops_t *ops,
+void purrgo_gnss_win_init(purrgo_gnss_win_t *d, const purrgo_gnss_win_cfg_t *cfg, const purrgo_gnss_win_ops_t *ops,
                            void *ctx)
 {
   if (d == NULL)
@@ -77,7 +77,7 @@ void purrgo_gnss_duty_init(purrgo_gnss_duty_t *d, const purrgo_gnss_duty_cfg_t *
   }
   else
   {
-    purrgo_gnss_duty_cfg_default(&d->cfg);
+    purrgo_gnss_win_cfg_default(&d->cfg);
   }
   if (ops != NULL)
   {
@@ -88,7 +88,7 @@ void purrgo_gnss_duty_init(purrgo_gnss_duty_t *d, const purrgo_gnss_duty_cfg_t *
   d->last_hacc_mm = HACC_UNKNOWN;
 }
 
-static void do_power_on(purrgo_gnss_duty_t *d)
+static void do_power_on(purrgo_gnss_win_t *d)
 {
   if (d->ops.power_on != NULL)
   {
@@ -96,7 +96,7 @@ static void do_power_on(purrgo_gnss_duty_t *d)
   }
 }
 
-static void do_power_off(purrgo_gnss_duty_t *d, const char *why)
+static void do_power_off(purrgo_gnss_win_t *d, const char *why)
 {
   d->why = why;
   if (d->ops.power_off != NULL)
@@ -106,7 +106,7 @@ static void do_power_off(purrgo_gnss_duty_t *d, const char *why)
 }
 
 /* Холодный старт по возрасту: фикса ещё не было или он слишком стар, эфемериды устарели. */
-static const char *cold_reason_at_start(const purrgo_gnss_duty_t *d, uint32_t now_ms)
+static const char *cold_reason_at_start(const purrgo_gnss_win_t *d, uint32_t now_ms)
 {
   if (!d->have_fix)
   {
@@ -120,7 +120,7 @@ static const char *cold_reason_at_start(const purrgo_gnss_duty_t *d, uint32_t no
 }
 
 /* Окно стало холодным в процессе (время неизвестно, BBR потерян): срок ожидания вырастает до холодного. */
-static void mark_cold(purrgo_gnss_duty_t *d, const char *why)
+static void mark_cold(purrgo_gnss_win_t *d, const char *why)
 {
   if (!d->long_timeout)
   {
@@ -134,7 +134,7 @@ static void mark_cold(purrgo_gnss_duty_t *d, const char *why)
  * Срок ожидания фикса в текущем включении. Горячий старт: fix_timeout_ms, он при промахах не растёт. Холодный
  * старт: после каждого промаха подряд окно удлиняется на cold_step_ms, но не выше cold_max_ms.
  */
-uint32_t purrgo_gnss_duty_search_limit_ms(const purrgo_gnss_duty_t *d)
+uint32_t purrgo_gnss_win_search_limit_ms(const purrgo_gnss_win_t *d)
 {
   uint32_t limit;
 
@@ -163,7 +163,7 @@ uint32_t purrgo_gnss_duty_search_limit_ms(const purrgo_gnss_duty_t *d)
   return limit;
 }
 
-static void start_search(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_duty_input_t *in)
+static void start_search(purrgo_gnss_win_t *d, uint32_t now_ms, const purrgo_gnss_win_input_t *in)
 {
   d->state = PURRGO_GNSS_DUTY_SEARCH;
   d->cycles++;
@@ -178,7 +178,7 @@ static void start_search(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gn
 }
 
 /* Пауза после промаха: miss_pause_ms, затем удвоение с каждым следующим промахом до предела. */
-static uint32_t backoff_pause_ms(const purrgo_gnss_duty_t *d)
+static uint32_t backoff_pause_ms(const purrgo_gnss_win_t *d)
 {
   const uint32_t base = (d->cfg.miss_pause_ms != 0U) ? d->cfg.miss_pause_ms : d->cfg.period_ms;
   const uint32_t limit = max_u32(d->cfg.backoff_max_ms, base);
@@ -191,14 +191,14 @@ static uint32_t backoff_pause_ms(const purrgo_gnss_duty_t *d)
   return max_u32(min_u32(pause, limit), d->cfg.min_pause_ms);
 }
 
-static void go_off(purrgo_gnss_duty_t *d, uint32_t now_ms, uint32_t pause_ms)
+static void go_off(purrgo_gnss_win_t *d, uint32_t now_ms, uint32_t pause_ms)
 {
   d->state = PURRGO_GNSS_DUTY_OFF;
   d->last_pause_ms = pause_ms;
   d->t_next_start = now_ms + pause_ms;
 }
 
-static void miss(purrgo_gnss_duty_t *d, uint32_t now_ms, const char *why)
+static void miss(purrgo_gnss_win_t *d, uint32_t now_ms, const char *why)
 {
   do_power_off(d, why);
   d->misses = (d->misses < UINT16_MAX) ? (uint16_t)(d->misses + 1U) : d->misses;
@@ -207,7 +207,7 @@ static void miss(purrgo_gnss_duty_t *d, uint32_t now_ms, const char *why)
   go_off(d, now_ms, backoff_pause_ms(d));
 }
 
-static void accept(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_duty_input_t *in, const char *why)
+static void accept(purrgo_gnss_win_t *d, uint32_t now_ms, const purrgo_gnss_win_input_t *in, const char *why)
 {
   const uint32_t on_ms = since(now_ms, d->t_on);
   const uint32_t ttf_ms = since(d->t_fix, d->t_on);   /* только для лога: время до первого годного решения */
@@ -228,9 +228,9 @@ static void accept(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_dut
   go_off(d, now_ms, pause);
 }
 
-void purrgo_gnss_duty_start(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_duty_input_t *in, bool recent_fix)
+void purrgo_gnss_win_start(purrgo_gnss_win_t *d, uint32_t now_ms, const purrgo_gnss_win_input_t *in, bool recent_fix)
 {
-  purrgo_gnss_duty_input_t none;
+  purrgo_gnss_win_input_t none;
 
   if (d == NULL)
   {
@@ -248,7 +248,7 @@ void purrgo_gnss_duty_start(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo
   start_search(d, now_ms, in);
 }
 
-void purrgo_gnss_duty_stop(purrgo_gnss_duty_t *d)
+void purrgo_gnss_win_stop(purrgo_gnss_win_t *d)
 {
   if (d != NULL)
   {
@@ -260,7 +260,7 @@ void purrgo_gnss_duty_stop(purrgo_gnss_duty_t *d)
  * Решение годится: valid (gnssFixOK) и тип не хуже минимального. Тип 0 - "не передан": доверяем признаку valid.
  * Тип 1 - приёмник сам говорит "нет фикса".
  */
-static bool fix_ok(const purrgo_gnss_duty_t *d, const purrgo_gnss_duty_input_t *in)
+static bool fix_ok(const purrgo_gnss_win_t *d, const purrgo_gnss_win_input_t *in)
 {
   return in->valid && ((in->fix_type == 0U) || (in->fix_type >= d->cfg.min_fix_type));
 }
@@ -269,18 +269,18 @@ static bool fix_ok(const purrgo_gnss_duty_t *d, const purrgo_gnss_duty_input_t *
  * Лучший доступный фикс: gnssFixOK = 0, но приёмник считает позицию (тип не хуже минимального, 2D или 3D) и hAcc известна
  * и не хуже best_hacc_mm. Тип 0 ("не передан") и 1 ("нет фикса") сюда не попадают.
  */
-static bool fix_best(const purrgo_gnss_duty_t *d, const purrgo_gnss_duty_input_t *in)
+static bool fix_best(const purrgo_gnss_win_t *d, const purrgo_gnss_win_input_t *in)
 {
   return !in->valid && (d->cfg.best_hacc_mm != 0U) && (in->fix_type >= 2U) && (in->fix_type >= d->cfg.min_fix_type) &&
          in->acc_valid && (in->hacc_mm <= d->cfg.best_hacc_mm);
 }
 
-static bool good_enough(const purrgo_gnss_duty_t *d, const purrgo_gnss_duty_input_t *in)
+static bool good_enough(const purrgo_gnss_win_t *d, const purrgo_gnss_win_input_t *in)
 {
   return (d->cfg.hold_ms == 0U) || (in->acc_valid && (in->hacc_mm <= d->cfg.accept_hacc_mm));
 }
 
-static void tick_search(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_duty_input_t *in)
+static void tick_search(purrgo_gnss_win_t *d, uint32_t now_ms, const purrgo_gnss_win_input_t *in)
 {
   if (in->bbr_lost)
   {
@@ -315,13 +315,13 @@ static void tick_search(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gns
     }
   }
 
-  if (since(now_ms, d->t_on) >= purrgo_gnss_duty_search_limit_ms(d))
+  if (since(now_ms, d->t_on) >= purrgo_gnss_win_search_limit_ms(d))
   {
     miss(d, now_ms, d->long_timeout ? "cold timeout" : "timeout");
   }
 }
 
-static void tick_hold(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_duty_input_t *in)
+static void tick_hold(purrgo_gnss_win_t *d, uint32_t now_ms, const purrgo_gnss_win_input_t *in)
 {
   if (in->fix_seq != d->seq_seen)
   {
@@ -345,9 +345,9 @@ static void tick_hold(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_
   }
 }
 
-void purrgo_gnss_duty_tick(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_duty_input_t *in)
+void purrgo_gnss_win_tick(purrgo_gnss_win_t *d, uint32_t now_ms, const purrgo_gnss_win_input_t *in)
 {
-  purrgo_gnss_duty_input_t none;
+  purrgo_gnss_win_input_t none;
 
   if (d == NULL)
   {
@@ -379,7 +379,7 @@ void purrgo_gnss_duty_tick(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_
   }
 }
 
-uint32_t purrgo_gnss_duty_wait_ms(const purrgo_gnss_duty_t *d, uint32_t now_ms)
+uint32_t purrgo_gnss_win_wait_ms(const purrgo_gnss_win_t *d, uint32_t now_ms)
 {
   if (d == NULL)
   {
@@ -391,7 +391,7 @@ uint32_t purrgo_gnss_duty_wait_ms(const purrgo_gnss_duty_t *d, uint32_t now_ms)
     return until(now_ms, d->t_next_start);
   case PURRGO_GNSS_DUTY_SEARCH:
   {
-    const uint32_t limit = purrgo_gnss_duty_search_limit_ms(d);
+    const uint32_t limit = purrgo_gnss_win_search_limit_ms(d);
     const uint32_t spent = since(now_ms, d->t_on);
 
     return (limit > spent) ? (limit - spent) : 0U;
@@ -408,7 +408,7 @@ uint32_t purrgo_gnss_duty_wait_ms(const purrgo_gnss_duty_t *d, uint32_t now_ms)
   }
 }
 
-uint32_t purrgo_gnss_duty_fix_timeout_ms(const purrgo_gnss_duty_t *d)
+uint32_t purrgo_gnss_win_fix_timeout_ms(const purrgo_gnss_win_t *d)
 {
   if (d == NULL)
   {
@@ -416,10 +416,10 @@ uint32_t purrgo_gnss_duty_fix_timeout_ms(const purrgo_gnss_duty_t *d)
   }
   const uint32_t pause = (d->last_pause_ms != 0U) ? d->last_pause_ms : d->cfg.period_ms;
 
-  return pause + purrgo_gnss_duty_search_limit_ms(d) + FIX_TIMEOUT_MARGIN_MS;
+  return pause + purrgo_gnss_win_search_limit_ms(d) + FIX_TIMEOUT_MARGIN_MS;
 }
 
-uint32_t purrgo_gnss_duty_take_events(purrgo_gnss_duty_t *d)
+uint32_t purrgo_gnss_win_take_events(purrgo_gnss_win_t *d)
 {
   uint32_t ev;
 
