@@ -464,9 +464,14 @@ LPDMA1 (пока внутри `gnss_probe`), окна и автомат `gnss_du
   замером после 9.1.15).
 
 *Блок E. GNSS и трек.*
-- [ ] **9.1.12** (после D2, D3) Драйвер `gnss_io` по `include/purrgo/gnss_io.h`: LPUART1 + LPDMA1 + кольцо в SRAM4,
-  `read_byte`, `write`, `power_on/off`, Stop 2 arm/disarm - выделен из `gnss_probe.c`; ядро принимает NAV-PVT. Ворота: решение
-  и время в `purrgo_gnss_solution_t`, потерь нет, в простое с GNSS выключенным 0.27 мА.
+- [ ] **9.1.12** Драйвер `gnss_io` по `include/purrgo/gnss_io.h`: LPUART1 + LPDMA1 + кольцо в SRAM4,
+  `read_byte`, `write`, `power_on/off`, Stop 2; ядро принимает NAV-PVT. Ворота: решение и время в
+  `purrgo_gnss_solution_t`, потерь нет, в простое с GNSS выключенным 0.27 мА.
+  Сделано (патч, ждёт замера): D2, D3 приняты по рекомендациям. `port/gnss_io.c` (приём из `gnss_probe.c`),
+  `drv/gnss_session.c` (когда слать настройку ядра, host-тест `tests/gnss_session_test.c`); `drv/gnss_power` - функции
+  `purrgo_gnss_pwr_*`. GNSS включается при старте приложения (`-DPURRGO_APP_GNSS=0` - не включать). Удалены
+  `gnss_probe`, `gnss_cycle`, `App/ubx`, `gnss_config.h` и флаги `PURRGO_STAGE4/7_*`. Пока GNSS включён, цикл
+  просыпается не реже 250 мс.
 - [ ] **9.1.13** (после D1) Настройка и окна: профили приёмника в ядре по D3, `gnss_duty` ядра заменяется новым с
   host-тестом (`gnss_duty_test.c` -> `tests/host`), удаляются CONT, CT, OO; `tracker_*` в `app_fsm.c` на новом API.
   Ворота: `ctest`, окна на плате как в `7.8a`.

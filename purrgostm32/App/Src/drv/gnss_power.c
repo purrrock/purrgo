@@ -23,7 +23,7 @@ static void uart_lines_hiz(void)
   HAL_GPIO_Init(GPIOA, &g);
 }
 
-void purrgo_gnss_power_off(void)
+void purrgo_gnss_pwr_off(void)
 {
   const bool was_on = s_on;
 
@@ -57,7 +57,7 @@ void purrgo_gnss_power_off(void)
   s_on = false;
 }
 
-void purrgo_gnss_power_on(void)
+void purrgo_gnss_pwr_on(void)
 {
   if (s_on)
   {
@@ -66,7 +66,7 @@ void purrgo_gnss_power_on(void)
 
   if (!s_off_known)
   {
-    purrgo_gnss_power_off();   /* состояние после сброса неизвестно: сначала безопасное выключенное */
+    purrgo_gnss_pwr_off();   /* состояние после сброса неизвестно: сначала безопасное выключенное */
   }
 
   /*
@@ -86,7 +86,7 @@ void purrgo_gnss_power_on(void)
   s_on = true;
 }
 
-bool purrgo_gnss_power_is_on(void)
+bool purrgo_gnss_pwr_is_on(void)
 {
   return s_on;
 }

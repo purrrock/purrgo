@@ -88,10 +88,9 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Src/drv/eink.c
     App/Src/app/eink_selftest.c
     App/Src/app/fs_selftest.c
-    App/Src/app/gnss_cycle.c
     App/Src/drv/gnss_duty.c
     App/Src/drv/gnss_power.c
-    App/Src/drv/gnss_probe.c
+    App/Src/drv/gnss_session.c
     App/Src/drv/hat_power.c
     App/Src/drv/key_logic.c
     App/Src/drv/log.c
@@ -100,7 +99,6 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Src/app/sd_selftest.c
     App/Src/drv/sd_spi.c
     App/Src/drv/timebase.c
-    App/Src/drv/ubx.c
     App/Src/drv/watchdog.c
 
     # FatFs R0.16 (сторонний код, предупреждений проекта не получает).
@@ -115,6 +113,7 @@ set(PURRGO_PORT_SOURCES
     App/Src/port/fattime.c
     App/Src/port/fs_cache.c
     App/Src/port/fs_hal.c
+    App/Src/port/gnss_io.c
     App/Src/port/logger.c
     App/Src/port/platform_stubs.c
     App/Src/port/system_time.c

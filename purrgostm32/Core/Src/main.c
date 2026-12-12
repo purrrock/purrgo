@@ -34,12 +34,11 @@
 #include "buzzer.h"
 #include "clkdump.h"
 #include "clock.h"
-#include "gnss_cycle.h"
 #include "gnss_power.h"
 #include "log.h"
 #include "sd_drv.h"
 #include "hat_power.h"
-#include "gnss_probe.h"
+#include "gnss_port.h"
 #include "display_port.h"
 #include "display_selftest.h"
 #include "eink.h"
@@ -120,7 +119,7 @@
 /* Шаг 9.1.10: приложение (ядро purrgo_core, app_main.h) запускается, если не включена диагностика этапа, которой нужны
  * дисплей, SD или GNSS для себя. Принудительно: -DPURRGO_APP_RUN=0 или =1. */
 #ifndef PURRGO_APP_RUN
-#if (PURRGO_STAGE4_GNSS_ON_S != 0) || PURRGO_STAGE5_SD_TEST || PURRGO_STAGE6_EINK_TEST || PURRGO_STAGE9_FS_TEST || \
+#if PURRGO_STAGE5_SD_TEST || PURRGO_STAGE6_EINK_TEST || PURRGO_STAGE9_FS_TEST || \
     PURRGO_STAGE9_DISPLAY_TEST
 #define PURRGO_APP_RUN 0
 #else
@@ -301,15 +300,6 @@ static uint32_t next_wake_ms(void)
   }
 #endif
   {
-    /* Шаг 4.3: срок следующего включения или выключения GNSS. */
-    const uint32_t gnss_ms = purrgo_gnss_cycle_next_ms();
-
-    if (gnss_ms < ms)
-    {
-      ms = gnss_ms;
-    }
-  }
-  {
     /* Шаг 9.1.5: срок записи лога на SD (UINT32_MAX - выключена). 0 означает "уже пора": будильник минимум на 1 мс. */
     const uint32_t log_ms = purrgo_logger_sd_next_ms(HAL_GetTick());
 
@@ -408,11 +398,10 @@ int main(void)
    * отключено, PA9 и PA10 снова в analog). */
   (void)HAL_UART_DeInit(&huart1);
   /* Шаг 4.4: так же сразу выключаем LPUART1, включённый генерируемым MX_LPUART1_UART_Init() (тактирование отключено,
-   * PA2 и PA3 снова в analog). Включается только на время окна GNSS (gnss_probe.c). */
+   * PA2 и PA3 снова в analog). Включается только вместе с GNSS (port/gnss_io.c). */
   (void)HAL_UART_DeInit(&hlpuart1);
   /* Шаг 7.1: так же сразу выключаем LPDMA1, включённый генерируемым MX_LPDMA1_Init() (канал 0 освобождён, прерывание
-   * отключено, тактирование LPDMA1 отключено). Канал заново инициализируется только на время окна GNSS (шаг 7.2, как
-   * в старом gnss_io.c: сначала HAL_DMAEx_List_Init() в режиме CIRCULAR и LinkQ, затем __HAL_LINKDMA). */
+   * отключено, тактирование LPDMA1 отключено). Канал заново инициализируется вместе с GNSS (port/gnss_io.c: сначала HAL_DMAEx_List_Init() в режиме CIRCULAR и LinkQ, затем __HAL_LINKDMA). */
   (void)HAL_DMA_DeInit(&handle_LPDMA1_Channel0);
   HAL_NVIC_DisableIRQ(LPDMA1_Channel0_IRQn);
   __HAL_RCC_LPDMA1_CLK_DISABLE();
@@ -436,7 +425,7 @@ int main(void)
 #endif
   /* Шаг 4.1: GNSS в выключенное состояние (PB0 Low, PA2/PA3 Analog, PB5 Low). После сброса это уже так (MX_GPIO_Init),
    * вызов задаёт момент снятия VCC для паузы перед следующим включением и держит правило в одном месте. */
-  purrgo_gnss_power_off();
+  purrgo_gnss_pwr_off();
   /* Один длинный всплеск светодиода при старте (признак перезапуска). */
   alive_led_blink(300);
 
@@ -461,7 +450,7 @@ int main(void)
   purrgo_buzzer_log_pins();
 
   /* Шаг 7.1: LPUART1 и LPDMA1 выключены: PA2 и PA3 в analog, тактирование выключено, источник LPUART1 = PCLK3 (CCIPR3 = 0). */
-  purrgo_gnss_log_uart_state();
+  purrgo_gnss_io_log_state();
 
   /* Шаг 3.6: одно измерение батарей при старте (АЦП включается и полностью выключается внутри). Строка лога нужна
    * всегда, поэтому при старте PURRGO_STAGE3_BATT_LOG не действует. */
@@ -486,8 +475,6 @@ int main(void)
 #if PURRGO_STAGE3_BATT_PERIOD_S != 0
   s_batt_due_ms = HAL_GetTick() + (PURRGO_STAGE3_BATT_PERIOD_S * 1000U);
 #endif
-  /* Шаг 4.3: цикл включения GNSS (при PURRGO_STAGE4_GNSS_ON_S = 0 пусто). */
-  purrgo_gnss_cycle_init();
 #if PURRGO_STAGE5_SD_TEST
   /* Шаг 5.2: один цикл включение карты - чтение/запись файла - выключение (см. sd_drv.h). */
   purrgo_sd_selftest();
@@ -558,7 +545,6 @@ int main(void)
     }
 #endif
 
-    purrgo_gnss_cycle_poll();   /* шаг 4.3: включение и выключение GNSS по сроку (пусто, если флаг не задан) */
 #if PURRGO_STAGE3_BATT_PERIOD_S != 0
     /* Шаг 3.7: пора ли измерять батарею (разность в знаковой арифметике переживает переполнение счётчика). */
     if ((int32_t)(HAL_GetTick() - s_batt_due_ms) >= 0)
@@ -607,29 +593,15 @@ int main(void)
       /* false - будильник не поставлен: спать нельзя, пройти цикл ещё раз. */
       if (purrgo_timebase_wake_arm(next_wake_ms()))
       {
-        if (purrgo_gnss_cycle_rx_active())
-        {
-          /* Шаг 7.3: приём идёт по LPDMA1 без ядра (HSI16, автономный режим) - в Stop 2, если буфер вычитан.
-           * Иначе (и до шага 7.3, 4.4) спим в Sleep: будят байты и будильник. */
-          if (purrgo_gnss_cycle_stop_arm())
-          {
-            purrgo_clkdump_snapshot();
-            HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
-          }
-          else
-          {
-            __WFI();
-          }
-          purrgo_gnss_cycle_stop_disarm();
-        }
 #if PURRGO_APP_RUN
-        else if (!purrgo_app_main_stop2_allowed() || (s_eink_ms < PURRGO_APP_STOP2_MIN_MS))
+        /* Шаг 9.1.10: ядро занято (кадр, поиск) или дисплею нужен опрос через считанные мс: Stop 2 не оправдан, Sleep.
+         * Шаг 9.1.12: приём GNSS стоит после ошибки - тоже Sleep, до следующего прохода. */
+        if (!purrgo_app_main_stop2_allowed() || (s_eink_ms < PURRGO_APP_STOP2_MIN_MS) || !purrgo_gnss_io_stop_ready())
         {
-          /* Шаг 9.1.10: ядро занято (кадр, поиск) или дисплею нужен опрос через считанные мс: Stop 2 не оправдан, Sleep. */
           __WFI();
         }
-#endif
         else
+#endif
         {
           purrgo_clkdump_snapshot();
           HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);

@@ -5,7 +5,6 @@
  */
 
 #include "purrgo/battery.h"
-#include "purrgo/gnss_io.h"
 #include "purrgo/hw_health.h"
 #include "purrgo/power.h"
 #include "purrgo/sound.h"
@@ -13,26 +12,7 @@
 
 #include "log.h"
 
-/* Шаг 9.1.12-9.1.13: GNSS в этой проверке выключен, команды приёмнику некуда отправлять. */
-bool purrgo_gnss_write(const uint8_t *data, uint16_t length)
-{
-  (void)data;
-  (void)length;
-  purrgo_log("STUB gnss_write (9.1.12)");
-  return false;
-}
-
-void purrgo_gnss_restart_profile(purrgo_gnss_profile_t profile)
-{
-  purrgo_log("STUB gnss_restart_profile(%d) (9.1.12)", (int)profile);
-}
-
-void purrgo_gnss_set_profile(purrgo_gnss_profile_t profile)
-{
-  purrgo_log("STUB gnss_set_profile(%d) (9.1.12)", (int)profile);
-}
-
-/* Шаги 9.1.12 (GNSS), 9.1.16 (SD, дисплей): отключение узла после признанной неисправности и его проба. Сейчас узлы не
+/* Шаги 9.1.16 (SD, дисплей), 9.1.18 (GNSS): отключение узла после признанной неисправности и его проба. Сейчас узлы не
  * отключаются (отказы железа ядру сообщать некому), проба "удаётся". */
 void purrgo_platform_node_disable(purrgo_hw_t hw)
 {

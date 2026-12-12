@@ -9,7 +9,7 @@
  *   - между снятием и подачей VCC выдерживается PURRGO_GNSS_PWR_MIN_OFF_MS (VCC модуля должен успеть упасть);
  *   - PA2/PA3 при выключенном ключе всегда Analog: выход ключа в выключенном состоянии подтянут к земле (200 Ом), High
  *     на PA2 дал бы порядка 13 мА. На шаге 4.1 LPUART1 ещё нет и обе линии уже Analog из MX_GPIO_Init(); когда появится
- *     LPUART1 (этап 7), purrgo_gnss_power_off() по-прежнему возвращает их в Analog.
+ *     LPUART1 (этап 7), purrgo_gnss_pwr_off() по-прежнему возвращает их в Analog.
  *
  * Функции блокирующие (HAL_Delay), вызывать из основного цикла, не из прерываний. Нужна работающая таймбаза
  * (HAL_GetTick(), см. timebase.h). Уровни PB0 и PB5 в Stop 2 сохраняются сами.
@@ -52,15 +52,15 @@
  * в любом состоянии (в том числе первым вызовом после сброса, когда состояние ключа неизвестно: пауза
  * PURRGO_GNSS_PWR_OFF_DELAY_MS выдерживается только если GNSS был включён этим модулем).
  */
-void purrgo_gnss_power_off(void);
+void purrgo_gnss_pwr_off(void);
 
 /*
  * Включить GNSS: PB5 High, пауза, PB0 High. Если ключ был выключен недавно, сначала ждёт до
  * PURRGO_GNSS_PWR_MIN_OFF_MS. Повторный вызов при включённом GNSS ничего не делает. Приём UART не запускает.
  */
-void purrgo_gnss_power_on(void);
+void purrgo_gnss_pwr_on(void);
 
-/* true - GNSS включён purrgo_gnss_power_on() (PB5 и PB0 в High). */
-bool purrgo_gnss_power_is_on(void);
+/* true - GNSS включён purrgo_gnss_pwr_on() (PB5 и PB0 в High). */
+bool purrgo_gnss_pwr_is_on(void);
 
 #endif /* PURRGO_GNSS_POWER_H */

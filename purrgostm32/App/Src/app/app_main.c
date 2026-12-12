@@ -8,6 +8,7 @@
 #include "purrgo/boot_banner.h"
 #include "purrgo/display_hal.h"
 #include "purrgo/gfx_renderer.h"
+#include "purrgo/gnss_duty.h"
 #include "purrgo/logger.h"
 #include "purrgo/map.h"
 
@@ -17,6 +18,7 @@
 #include "eink.h"
 #include "fs_port.h"
 #include "fs_stats.h"
+#include "gnss_port.h"
 #include "log.h"
 #include "main.h"
 #include "stackmon.h"
@@ -57,6 +59,9 @@ void purrgo_app_main_init(void)
 
   purrgo_buttons_init();
   purrgo_app_init();   /* читает PURRGO.CFG с SD (карта включается по требованию) */
+#if PURRGO_APP_GNSS
+  purrgo_gnss_init();  /* шаг 9.1.12: модуль и приём включены, настройку отправит purrgo_gnss_io_service() */
+#endif
   s_ready = true;
   purrgo_log("App: init ok, state %d", (int)purrgo_app_get_state());
 }
@@ -66,6 +71,35 @@ static void dispatch_button(purrgo_btn_t ev)
 {
   PURRGO_LOGD("Button %s, state %d\r\n", purrgo_buttons_event_name(ev), (int)purrgo_app_get_state());
   purrgo_app_handle_button(ev);
+}
+
+/* Забрать принятое из кольца DMA и отдать ядру, затем настройка приёмника и (Debug) сводка раз в 10 с. */
+static void gnss_poll(uint32_t now)
+{
+  uint8_t byte;
+
+  while (purrgo_gnss_read_byte(&byte))
+  {
+    purrgo_app_feed_gnss_byte(byte);
+  }
+  purrgo_gnss_io_service(now);
+
+#if PURRGO_LOG_LEVEL >= PURRGO_LOG_LEVEL_INFO
+  static uint32_t s_report_ms;
+
+  if ((purrgo_gnss_io_next_ms(now) != UINT32_MAX) && ((uint32_t)(now - s_report_ms) >= 10000U))
+  {
+    const purrgo_gnss_solution_t *s = purrgo_app_get_gnss_solution();
+    purrgo_gnss_io_stats_t st;
+
+    s_report_ms = now;
+    purrgo_gnss_io_stats(&st);
+    PURRGO_LOGI("GNSS: valid=%d fix=%u sv=%u time=%d %02u:%02u:%02u UTC, rx %lu B, lost %lu, errors %lu\r\n",
+                (int)s->valid, (unsigned)s->fix_type, (unsigned)s->satellites_tracked, (int)s->time_valid,
+                (unsigned)s->hours, (unsigned)s->minutes, (unsigned)s->seconds, (unsigned long)st.bytes,
+                (unsigned long)st.lost, (unsigned long)st.errors);
+  }
+#endif
 }
 
 /* Нарисовать кадр, если ядро просит и дисплей не читает framebuffer. 80 МГц только на время счёта кадра. */
@@ -113,6 +147,7 @@ void purrgo_app_main_poll(void)
 
   const uint32_t now = HAL_GetTick();
 
+  gnss_poll(now);
   purrgo_app_tick(now);
   /* Карта SD после мягкой парковки оказалась другой: файлы слоёв закрыты принудительно, указатели ядра недействительны
    * (следующий кадр карты откроет слои заново). */
@@ -164,6 +199,19 @@ uint32_t purrgo_app_main_next_ms(void)
   if (btn_ms < ms)
   {
     ms = btn_ms;
+  }
+
+  const uint32_t now = HAL_GetTick();
+  const uint32_t rx_ms = purrgo_gnss_io_next_ms(now);           /* GNSS включён: разбор кольца */
+  const uint32_t duty_ms = purrgo_gnss_tracker_wait_ms(now);    /* GNSS в паузе между окнами: срок включения */
+
+  if (rx_ms < ms)
+  {
+    ms = rx_ms;
+  }
+  if (duty_ms < ms)
+  {
+    ms = duty_ms;
   }
   return ms;
 }
