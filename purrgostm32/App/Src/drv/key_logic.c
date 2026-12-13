@@ -35,13 +35,45 @@ static purrgo_btn_t long_event(unsigned i)
   return ev[i];
 }
 
+/*
+ * Комбинация K1, K4 (выход из трекера): K4 нажата не позже PURRGO_BTN_COMBO_SEQ_MS после K1 (K1 можно уже отпустить) или
+ * пока K1 удерживается. Обратный порядок считается только при одновременном удержании (K4 коснулась чуть раньше).
+ * K2 и K3 между ними отменяют комбинацию.
+ */
+static void on_press(key_logic_t *k, unsigned i, uint32_t at_ms, bool combo_enabled)
+{
+  bool fire = false;
+
+  if (i == 0U)
+  {
+    k->seq_armed = combo_enabled;
+    fire = (k->stable & 0x08U) != 0U;
+  }
+  else if (i == 3U)
+  {
+    fire = k->seq_armed &&
+           ((k->stable & 0x01U) != 0U || since(at_ms, k->press_ms[0]) <= PURRGO_BTN_COMBO_SEQ_MS);
+  }
+  else
+  {
+    k->seq_armed = false;
+  }
+
+  if (fire && combo_enabled)
+  {
+    k->seq_armed = false;
+    k->consumed |= (uint8_t)(k->stable & 0x09U);   /* удерживаемые из пары не дадут SHORT/LONG уже на карте */
+    queue_put(k, PURRGO_BTN_COMBO_K1_K4);
+  }
+}
+
 void key_logic_init(key_logic_t *k, uint8_t pressed_mask, uint32_t now_ms)
 {
   pressed_mask &= (uint8_t)((1U << KEY_LOGIC_KEYS) - 1U);
   k->raw = pressed_mask;
   k->stable = pressed_mask;
   k->consumed = pressed_mask;   /* удерживаемая со старта кнопка событий не даёт */
-  k->combo_done = false;
+  k->seq_armed = false;
   for (unsigned i = 0U; i < KEY_LOGIC_KEYS; i++)
   {
     k->changed_ms[i] = now_ms;
@@ -68,6 +100,7 @@ void key_logic_advance(key_logic_t *k, uint32_t now_ms, bool combo_enabled)
         k->stable |= bit;
         k->press_ms[i] = at;
         k->consumed &= (uint8_t)~bit;
+        on_press(k, i, at, combo_enabled);
       }
       else
       {
@@ -86,26 +119,6 @@ void key_logic_advance(key_logic_t *k, uint32_t now_ms, bool combo_enabled)
     {
       k->consumed |= bit;
       queue_put(k, long_event(i));
-    }
-  }
-
-  /* K1+K4: оба удерживаются стабильно, отсчёт от нажатия последней. */
-  if ((k->stable & 0x09U) != 0x09U)
-  {
-    if ((k->stable & 0x09U) == 0U)
-    {
-      k->combo_done = false;
-    }
-  }
-  else if (combo_enabled && !k->combo_done && (k->raw & 0x09U) == 0x09U)
-  {
-    const uint32_t later = ((int32_t)(k->press_ms[0] - k->press_ms[3]) > 0) ? k->press_ms[0] : k->press_ms[3];
-
-    if (since(now_ms, later) >= PURRGO_BTN_COMBO_HOLD_MS)
-    {
-      k->combo_done = true;
-      k->consumed |= 0x09U;
-      queue_put(k, PURRGO_BTN_COMBO_K1_K4);
     }
   }
 }
@@ -127,7 +140,7 @@ void key_logic_sample(key_logic_t *k, uint8_t pressed_mask, uint32_t t_ms, bool 
   k->raw = pressed_mask;
 }
 
-uint32_t key_logic_next_ms(const key_logic_t *k, uint32_t now_ms, bool combo_enabled)
+uint32_t key_logic_next_ms(const key_logic_t *k, uint32_t now_ms)
 {
   uint32_t best = KEY_LOGIC_NEVER;
 
@@ -151,18 +164,6 @@ uint32_t key_logic_next_ms(const key_logic_t *k, uint32_t now_ms, bool combo_ena
       const uint32_t el = since(now_ms, k->press_ms[i]);
       due_in = (el >= PURRGO_BTN_LONG_PRESS_MS) ? 0U : (PURRGO_BTN_LONG_PRESS_MS - el);
     }
-    if (due_in < best)
-    {
-      best = due_in;
-    }
-  }
-
-  if (combo_enabled && !k->combo_done && (k->stable & 0x09U) == 0x09U && (k->raw & 0x09U) == 0x09U)
-  {
-    const uint32_t later = ((int32_t)(k->press_ms[0] - k->press_ms[3]) > 0) ? k->press_ms[0] : k->press_ms[3];
-    const uint32_t el = since(now_ms, later);
-    const uint32_t due_in = (el >= PURRGO_BTN_COMBO_HOLD_MS) ? 0U : (PURRGO_BTN_COMBO_HOLD_MS - el);
-
     if (due_in < best)
     {
       best = due_in;

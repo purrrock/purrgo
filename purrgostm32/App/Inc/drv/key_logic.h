@@ -1,5 +1,5 @@
 /*
- * Шаг 9.1.9: логика кнопок без обращения к железу (debounce, SHORT/LONG, комбинация K1+K4, очередь событий).
+ * Шаг 9.1.9: логика кнопок без обращения к железу (debounce, SHORT/LONG, комбинация K1, K4, очередь событий).
  *
  * Работает по меткам времени фронтов, а не по моменту опроса: драйвер (buttons.c) кладёт в кольцо каждый фронт EXTI с
  * временем и уровнями всех кнопок, а главный цикл разбирает их потом. Поэтому нажатие во время долгого кадра карты (секунды)
@@ -25,7 +25,7 @@ typedef struct
   uint8_t  raw;                          /* последняя маска, пришедшая от железа (ещё не debounce) */
   uint8_t  stable;                       /* маска после debounce */
   uint8_t  consumed;                     /* бит i: для текущего нажатия i уже был LONG или комбинация (SHORT не будет) */
-  bool     combo_done;                   /* комбинация для текущего удержания выдана */
+  bool     seq_armed;                    /* K1 нажата в режиме трекера, ждём K4 */
   uint32_t changed_ms[KEY_LOGIC_KEYS];   /* когда raw этой кнопки менялся в последний раз */
   uint32_t press_ms[KEY_LOGIC_KEYS];     /* когда нажатие стало стабильным */
   purrgo_btn_t queue[KEY_LOGIC_QUEUE_SIZE];
@@ -45,7 +45,7 @@ void key_logic_sample(key_logic_t *k, uint8_t pressed_mask, uint32_t t_ms, bool 
 
 /* Через сколько мс нужно снова вызвать key_logic_advance(): 0 - событие в очереди или срок уже наступил,
  * KEY_LOGIC_NEVER - все кнопки покоятся или удерживаются после LONG (до следующего фронта ничего не произойдёт). */
-uint32_t key_logic_next_ms(const key_logic_t *k, uint32_t now_ms, bool combo_enabled);
+uint32_t key_logic_next_ms(const key_logic_t *k, uint32_t now_ms);
 
 bool key_logic_get_event(key_logic_t *k, purrgo_btn_t *event);
 

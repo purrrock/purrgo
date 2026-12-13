@@ -81,7 +81,12 @@ typedef enum {
  * антидребезга.
  */
 #ifndef PURRGO_BTN_COMBO_HOLD_MS
-#define PURRGO_BTN_COMBO_HOLD_MS 1000
+#define PURRGO_BTN_COMBO_HOLD_MS 1000   /* только старая прошивка /stm32 */
+#endif
+
+/* purrgostm32: выход из трекера - K4 не позже этого времени после нажатия K1 (или одновременно). */
+#ifndef PURRGO_BTN_COMBO_SEQ_MS
+#define PURRGO_BTN_COMBO_SEQ_MS 1000
 #endif
 
 // Инициализация конечного автомата

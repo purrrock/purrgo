@@ -194,7 +194,7 @@ uint32_t purrgo_app_main_next_ms(void)
   }
 
   uint32_t ms = purrgo_app_deep_sleep_allowed(HAL_GetTick()) ? PURRGO_APP_TICK_MS : PURRGO_APP_BUSY_POLL_MS;
-  const uint32_t btn_ms = purrgo_buttons_next_ms(purrgo_app_tracker_mode_active());
+  const uint32_t btn_ms = purrgo_buttons_next_ms();
 
   if (btn_ms < ms)
   {

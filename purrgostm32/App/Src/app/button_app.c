@@ -32,5 +32,5 @@ bool purrgo_button_app_busy(void)
 
 uint32_t purrgo_button_app_next_ms(void)
 {
-  return purrgo_buttons_next_ms(COMBO_ENABLED);
+  return purrgo_buttons_next_ms();
 }

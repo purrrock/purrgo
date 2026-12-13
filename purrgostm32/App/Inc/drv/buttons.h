@@ -29,7 +29,7 @@ bool purrgo_buttons_get_event(purrgo_btn_t *event);
 bool purrgo_buttons_pending(void);
 
 /* Через сколько мс кнопкам нужен вызов purrgo_buttons_service() (UINT32_MAX - только по фронту). */
-uint32_t purrgo_buttons_next_ms(bool combo_enabled);
+uint32_t purrgo_buttons_next_ms(void);
 
 /* Лог-имя события для диагностики. */
 const char *purrgo_buttons_event_name(purrgo_btn_t event);

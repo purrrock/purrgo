@@ -126,13 +126,13 @@ bool purrgo_buttons_pending(void)
   return (s_ring_count != 0U) || (s_kl.count != 0U);
 }
 
-uint32_t purrgo_buttons_next_ms(bool combo_enabled)
+uint32_t purrgo_buttons_next_ms(void)
 {
   if (s_ring_count != 0U)
   {
     return 0U;
   }
-  return key_logic_next_ms(&s_kl, HAL_GetTick(), combo_enabled);
+  return key_logic_next_ms(&s_kl, HAL_GetTick());
 }
 
 const char *purrgo_buttons_event_name(purrgo_btn_t event)

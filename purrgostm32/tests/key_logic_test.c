@@ -35,7 +35,7 @@ int main(void)
   key_logic_advance(&k, 1270, false);
   CHECK(take() == PURRGO_BTN_KEY1_SHORT);
   CHECK(empty());
-  CHECK(key_logic_next_ms(&k, 1270, false) == KEY_LOGIC_NEVER);
+  CHECK(key_logic_next_ms(&k, 1270) == KEY_LOGIC_NEVER);
 
   /* Дребезг при нажатии и отпускании: одно событие. */
   key_logic_sample(&k, 0x2, 2000, false);
@@ -59,14 +59,14 @@ int main(void)
 
   /* LONG один раз, при отпускании SHORT нет. Срок: 500 мс от стабильного нажатия (t+20). */
   key_logic_sample(&k, 0x4, 4000, false);
-  CHECK(key_logic_next_ms(&k, 4000, false) == 20);
+  CHECK(key_logic_next_ms(&k, 4000) == 20);
   key_logic_advance(&k, 4020, false);
-  CHECK(key_logic_next_ms(&k, 4020, false) == 500);
+  CHECK(key_logic_next_ms(&k, 4020) == 500);
   key_logic_advance(&k, 4519, false);
   CHECK(empty());
   key_logic_advance(&k, 4520, false);
   CHECK(take() == PURRGO_BTN_KEY3_LONG);
-  CHECK(key_logic_next_ms(&k, 4520, false) == KEY_LOGIC_NEVER);   /* держится после LONG: спим до отпускания */
+  CHECK(key_logic_next_ms(&k, 4520) == KEY_LOGIC_NEVER);   /* держится после LONG: спим до отпускания */
   key_logic_advance(&k, 9000, false);
   CHECK(empty());
   key_logic_sample(&k, 0x0, 9100, false);
@@ -94,24 +94,58 @@ int main(void)
   CHECK(take() == PURRGO_BTN_KEY2_SHORT);
   CHECK(empty());
 
-  /* Комбинация K1+K4 только при разрешении, через 1000 мс от последней нажатой. */
+  /* K1, K4 по очереди в трекере: комбинация сразу по нажатию K4, K1 даёт свой SHORT раньше (FSM его игнорирует). */
   key_logic_sample(&k, 0x1, 40000, true);
-  key_logic_sample(&k, 0x9, 40100, true);
-  key_logic_advance(&k, 40700, true);
-  CHECK(take() == PURRGO_BTN_KEY1_LONG);   /* LONG каждой кнопки раньше комбинации, как в старом драйвере (FSM их в режиме трекера игнорирует) */
-  CHECK(take() == PURRGO_BTN_KEY4_LONG);
-  CHECK(empty());
-  key_logic_advance(&k, 41119, true);
-  CHECK(empty());
-  key_logic_advance(&k, 41120, true);
+  key_logic_sample(&k, 0x0, 40100, true);
+  key_logic_sample(&k, 0x8, 40600, true);
+  key_logic_advance(&k, 40620, true);
+  CHECK(take() == PURRGO_BTN_KEY1_SHORT);
   CHECK(take() == PURRGO_BTN_COMBO_K1_K4);
   CHECK(empty());
-  key_logic_sample(&k, 0x0, 41500, true);
-  key_logic_advance(&k, 41600, true);
-  CHECK(empty());   /* после комбинации SHORT нет */
+  key_logic_sample(&k, 0x0, 40700, true);
+  key_logic_advance(&k, 40800, true);
+  CHECK(empty());   /* после комбинации SHORT для K4 нет */
+
+  /* Одновременно, K4 чуть раньше K1: тоже комбинация, ни SHORT, ни LONG потом. */
+  key_logic_sample(&k, 0x8, 42000, true);
+  key_logic_sample(&k, 0x9, 42010, true);
+  key_logic_advance(&k, 42100, true);
+  CHECK(take() == PURRGO_BTN_COMBO_K1_K4);
+  CHECK(empty());
+  key_logic_advance(&k, 43000, true);
+  key_logic_sample(&k, 0x0, 43100, true);
+  key_logic_advance(&k, 43200, true);
+  CHECK(empty());
+
+  /* Слишком поздно. */
+  key_logic_sample(&k, 0x1, 45000, true);
+  key_logic_sample(&k, 0x0, 45100, true);
+  key_logic_sample(&k, 0x8, 46200, true);
+  key_logic_sample(&k, 0x0, 46300, true);
+  key_logic_advance(&k, 46400, true);
+  CHECK(take() == PURRGO_BTN_KEY1_SHORT);
+  CHECK(take() == PURRGO_BTN_KEY4_SHORT);
+  CHECK(empty());
+
+  /* Обратный порядок без перекрытия и K2 между K1 и K4: комбинации нет. */
+  key_logic_sample(&k, 0x8, 48000, true);
+  key_logic_sample(&k, 0x0, 48100, true);
+  key_logic_sample(&k, 0x1, 48200, true);
+  key_logic_sample(&k, 0x0, 48300, true);
+  key_logic_sample(&k, 0x2, 48400, true);
+  key_logic_sample(&k, 0x0, 48500, true);
+  key_logic_sample(&k, 0x8, 48600, true);
+  key_logic_sample(&k, 0x0, 48700, true);
+  key_logic_advance(&k, 48800, true);
+  CHECK(take() == PURRGO_BTN_KEY4_SHORT);
+  CHECK(take() == PURRGO_BTN_KEY1_SHORT);
+  CHECK(take() == PURRGO_BTN_KEY2_SHORT);
+  CHECK(take() == PURRGO_BTN_KEY4_SHORT);
+  CHECK(empty());
 
   /* Без разрешения комбинации нет. */
-  key_logic_sample(&k, 0x9, 50000, false);
+  key_logic_sample(&k, 0x1, 50000, false);
+  key_logic_sample(&k, 0x9, 50100, false);
   key_logic_advance(&k, 53000, false);
   CHECK(take() == PURRGO_BTN_KEY1_LONG);
   CHECK(take() == PURRGO_BTN_KEY4_LONG);

@@ -89,8 +89,7 @@ static void ui_render_display_fault(gfx_context_t* gfx)
     ui_draw_centered(gfx, 104, "TRACK RECORDING");
     ui_draw_centered(gfx, 116, "CONTINUES");
     ui_draw_centered(gfx, 168, "TO POWER OFF PRESS");
-    ui_draw_centered(gfx, 180, "K1 + K4");
-    ui_draw_centered(gfx, 192, "TOGETHER");
+    ui_draw_centered(gfx, 180, "K1, THEN K4");
 }
 
 static void ui_render_halt(gfx_context_t* gfx)
@@ -210,8 +209,7 @@ static void ui_render_tracker_off(gfx_context_t* gfx)
     ui_draw_centered(gfx, 154, text);
 
     ui_draw_centered(gfx, 190, "TO EXIT PRESS");
-    ui_draw_centered(gfx, 202, "K1 + K4");
-    ui_draw_centered(gfx, 214, "TOGETHER");
+    ui_draw_centered(gfx, 202, "K1, THEN K4");
 }
 
 bool purrgo_app_ui_is_power_off(void)
