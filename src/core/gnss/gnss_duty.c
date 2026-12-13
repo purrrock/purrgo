@@ -443,6 +443,8 @@ uint32_t purrgo_gnss_duty_take_events(purrgo_gnss_duty_t *d)
 static purrgo_gnss_duty_t s_tracker;
 static bool s_tracker_active;
 static bool s_config_lost;   /* до следующего такта автомата */
+/* Окно с принятым фиксом было (s_tracker.have_fix не годится: он true уже при горячем входе). */
+static bool s_fix_accepted;
 
 static void tracker_log_events(void)
 {
@@ -488,6 +490,7 @@ void purrgo_gnss_tracker_start(uint32_t now_ms, const purrgo_gnss_duty_input_t *
     purrgo_gnss_duty_init(&s_tracker, &cfg, &ops, NULL);
     s_tracker_active = true;
     s_config_lost = false;
+    s_fix_accepted = false;
     purrgo_gnss_duty_start(&s_tracker, now_ms, in, recent_fix);
     tracker_log_events();
 }
@@ -521,6 +524,9 @@ void purrgo_gnss_tracker_tick(uint32_t now_ms, const purrgo_gnss_duty_input_t *i
     input.bbr_lost = input.bbr_lost || s_config_lost;
     s_config_lost = false;
     purrgo_gnss_duty_tick(&s_tracker, now_ms, &input);
+    if ((s_tracker.events & PURRGO_GNSS_DUTY_EV_ACCEPT) != 0U) {
+        s_fix_accepted = true;
+    }
     tracker_log_events();
 }
 
@@ -541,7 +547,7 @@ bool purrgo_gnss_tracker_active(void)
 
 bool purrgo_gnss_tracker_fix_accepted(void)
 {
-    return s_tracker_active && s_tracker.have_fix;
+    return s_tracker_active && s_fix_accepted;
 }
 
 #else /* !PURRGO_GNSS_TRACKER_ACTIVE */

@@ -183,6 +183,9 @@ static purrgo_gnss_duty_input_t tracker_duty_input(void) {
 #define GNSS_NAP 1
 static bool s_nap_active;
 static uint32_t s_nofix_since_ms;   /* с этого момента фикса нет (пока отсчёт идёт) */
+/* Был ли фикс при нынешнем непрерывном приёме и когда в последний раз. */
+static bool s_nap_had_fix;
+static uint32_t s_nap_fix_ms;
 
 /* Состояния, в которых приёмник нужен непрерывно и может засыпать: не читалка (GNSS выключен), не трекер, не останов. */
 static bool nap_state_eligible(void) {
@@ -200,13 +203,38 @@ static void nap_ui_refresh(void) {
     purrgo_ui_dirty_defer();
 }
 
+static void nap_note_fix(uint32_t now_ms) {
+    s_nap_had_fix = true;
+    s_nap_fix_ms = now_ms;
+}
+
+/* Фикс был недавно: эфемериды у приёмника свежие, засыпать можно раньше и окнами горячего старта. */
+static bool nap_fix_recent(uint32_t now_ms) {
+    return s_nap_had_fix && (uint32_t)(now_ms - s_nap_fix_ms) < ((uint32_t)PURRGO_GNSS_DUTY_COLD_AGE_S * 1000U);
+}
+
+/* Сколько без фикса держать приёмник в непрерывном поиске. */
+static uint32_t nap_after_ms(uint32_t now_ms) {
+    uint32_t after_s = (uint32_t)PURRGO_GNSS_NAP_AFTER_S;
+
+#if PURRGO_GNSS_NAP_LOST_S > 0
+    if (nap_fix_recent(now_ms) && (uint32_t)PURRGO_GNSS_NAP_LOST_S < after_s) {
+        after_s = (uint32_t)PURRGO_GNSS_NAP_LOST_S;
+    }
+#else
+    (void)now_ms;
+#endif
+    return after_s * 1000U;
+}
+
 static void nap_begin(uint32_t now_ms) {
     const purrgo_gnss_duty_input_t in = tracker_duty_input();
+    const bool recent = nap_fix_recent(now_ms);
 
-    PURRGO_LOG("GNSS nap: no fix for %lu s, EN cycle (any button wakes the receiver)\r\n",
-               (unsigned long)((uint32_t)(now_ms - s_nofix_since_ms) / 1000U));
+    PURRGO_LOG("GNSS nap: no fix for %lu s, EN cycle, %s start (any button wakes the receiver)\r\n",
+               (unsigned long)((uint32_t)(now_ms - s_nofix_since_ms) / 1000U), recent ? "hot" : "cold");
     s_nap_active = true;
-    purrgo_gnss_tracker_start(now_ms, &in, false);   /* холодный старт: фикса нет давно */
+    purrgo_gnss_tracker_start(now_ms, &in, recent);
     purrgo_gnss_feed_restart_silence(&gnss_feed, now_ms);
     nap_ui_refresh();
 }
@@ -235,15 +263,23 @@ static void nap_service(uint32_t now_ms) {
 
         purrgo_gnss_tracker_tick(now_ms, &in);   /* включение, приём фикса, выключение, паузы */
         if (purrgo_gnss_tracker_fix_accepted()) {
+            nap_note_fix(now_ms);   /* принятое решение может быть и без gnssFixOK */
             nap_end(now_ms, "fix");
         }
         return;
     }
-    if (!nap_state_eligible() || gnss_feed.solution.valid) {
+    if (!nap_state_eligible()) {
+        /* Читалка (GNSS выключен), трекер, отказ: непрерывный приём прервался, что знает приёмник - неизвестно. */
+        s_nap_had_fix = false;
+        s_nofix_since_ms = now_ms;
+        return;
+    }
+    if (gnss_feed.solution.valid) {
+        nap_note_fix(now_ms);
         s_nofix_since_ms = now_ms;   /* отсчёт идёт только пока фикса нет */
         return;
     }
-    if ((uint32_t)(now_ms - s_nofix_since_ms) >= ((uint32_t)PURRGO_GNSS_NAP_AFTER_S * 1000U)) {
+    if ((uint32_t)(now_ms - s_nofix_since_ms) >= nap_after_ms(now_ms)) {
         nap_begin(now_ms);
     }
 }
@@ -385,6 +421,7 @@ void purrgo_app_init(void) {
 #ifdef GNSS_NAP
     s_nap_active = false;
     s_nofix_since_ms = purrgo_system_time_ms();
+    s_nap_had_fix = false;
 #endif
     last_pos_known = false;
     last_fix_time_known = false;

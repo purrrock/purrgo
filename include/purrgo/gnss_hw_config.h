@@ -148,7 +148,12 @@
  *                                    ~25 мА в помещении или на стоянке без неба (с фиксом в PSMCT 11-18 мА). Запись трека
  *                                    не мешает: дыры в треке лучше разряженной батареи. Любая кнопка или принятый фикс
  *                                    возвращают непрерывный режим навигации; без фикса следующий засып через те же
- *                                    PURRGO_GNSS_NAP_AFTER_S. В строке статуса вместо NO-FIX стоит SLEEP. 0 - выключено.
+ *                                    PURRGO_GNSS_NAP_AFTER_S. В строке статуса вместо NO-FIX стоит SLEEP. 0 - выключено
+ *                                    весь засып (и NAP_LOST_S).
+ *   PURRGO_GNSS_NAP_LOST_S           то же для потерянного фикса (тоннель, здание): фикс был при этом непрерывном
+ *                                    приёме и моложе PURRGO_GNSS_DUTY_COLD_AGE_S. Эфемериды у приёмника свежие, поэтому
+ *                                    ждать 10 минут незачем, а окна засыпания горячие (25 с вместо 90-240 с).
+ *                                    0 или не меньше NAP_AFTER_S - отдельного срока нет.
  *   PURRGO_GNSS_DUTY_BEST_HACC_M     решение без gnssFixOK с hAcc не хуже этого - "лучшее доступное", окно
  *                                    заканчивается без таймаута (0 - выключено).
  *   PURRGO_GNSS_DUTY_MISS_PAUSE_S    пауза после первого промаха, дальше удваивается.
@@ -201,6 +206,9 @@
 #endif
 #ifndef PURRGO_GNSS_NAP_AFTER_S
 #define PURRGO_GNSS_NAP_AFTER_S 600
+#endif
+#ifndef PURRGO_GNSS_NAP_LOST_S
+#define PURRGO_GNSS_NAP_LOST_S 180
 #endif
 #define PURRGO_GNSS_TRACKER_ACTIVE (PURRGO_HW_GNSS_RECEIVER == PURRGO_GNSS_RECEIVER_UBX)
 #if PURRGO_GNSS_TRACKER_ACTIVE && (PURRGO_GNSS_TRACKER_PERIOD_S < 1)
