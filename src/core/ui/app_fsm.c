@@ -1,3 +1,5 @@
+#include <stdio.h>
+
 #include "purrgo/ui/ui_dirty.h"
 #include "purrgo/app_fsm.h"
 #include "purrgo/map_controller.h"
@@ -234,7 +236,8 @@ static void nap_begin(uint32_t now_ms) {
     PURRGO_LOG("GNSS nap: no fix for %lu s, EN cycle, %s start (any button wakes the receiver)\r\n",
                (unsigned long)((uint32_t)(now_ms - s_nofix_since_ms) / 1000U), recent ? "hot" : "cold");
     s_nap_active = true;
-    purrgo_gnss_tracker_start(now_ms, &in, recent);
+    /* "Лучшее доступное" решение засып не заканчивает: в помещении оно приходит по 3 слабым спутникам (9.1.18). */
+    purrgo_gnss_tracker_start_ex(now_ms, &in, recent, false);
     purrgo_gnss_feed_restart_silence(&gnss_feed, now_ms);
     nap_ui_refresh();
 }
@@ -263,7 +266,7 @@ static void nap_service(uint32_t now_ms) {
 
         purrgo_gnss_tracker_tick(now_ms, &in);   /* включение, приём фикса, выключение, паузы */
         if (purrgo_gnss_tracker_fix_accepted()) {
-            nap_note_fix(now_ms);   /* принятое решение может быть и без gnssFixOK */
+            nap_note_fix(now_ms);   /* засып принимает только настоящий фикс (gnssFixOK), см. nap_begin */
             nap_end(now_ms, "fix");
         }
         return;
@@ -1183,6 +1186,53 @@ static void update_redraw_policy(const purrgo_gnss_solution_t* fix, bool trip_in
     prev_fix = *fix;
 }
 
+#if PURRGO_GNSS_FIX_LOG
+/* Градусы * 1e7 -> \"-12.3456789\" без плавающей точки. */
+static void fix_log_degrees(char *out, size_t size, int32_t deg_1e7) {
+    const bool neg = deg_1e7 < 0;
+    const uint32_t a = neg ? (uint32_t)(-(int64_t)deg_1e7) : (uint32_t)deg_1e7;
+
+    snprintf(out, size, "%s%lu.%07lu", neg ? "-" : "", (unsigned long)(a / 10000000UL), (unsigned long)(a % 10000000UL));
+}
+
+/*
+ * Шаг 9.1.18: одна строка в консоль на появление фикса, в том числе в Release (purrgo_logger_write напрямую, мимо
+ * PURRGO_LOG_LEVEL). Своя метка прежнего состояния: prev_fix пересоздаётся в других местах (отказ, читалка).
+ */
+static void log_fix_obtained(const purrgo_gnss_solution_t* fix) {
+    static bool s_fix_logged;
+    char lat[16];
+    char lon[16];
+    char acc[16];
+    char utc[32];
+
+    if (!fix->valid) {
+        s_fix_logged = false;
+        return;
+    }
+    if (s_fix_logged) {
+        return;
+    }
+    s_fix_logged = true;
+    fix_log_degrees(lat, sizeof lat, fix->lat_1e7);
+    fix_log_degrees(lon, sizeof lon, fix->lon_1e7);
+    if (fix->acc_valid) {
+        snprintf(acc, sizeof acc, "%lu m", (unsigned long)((fix->hacc_mm + 500U) / 1000U));
+    } else {
+        snprintf(acc, sizeof acc, "?");
+    }
+    if (fix->time_valid) {
+        snprintf(utc, sizeof utc, "20%02u-%02u-%02u %02u:%02u:%02u", (unsigned)fix->year, (unsigned)fix->month,
+                 (unsigned)fix->day, (unsigned)fix->hours, (unsigned)fix->minutes, (unsigned)fix->seconds);
+    } else {
+        snprintf(utc, sizeof utc, "time ?");
+    }
+    purrgo_logger_write("GNSS FIX: lat %s lon %s alt %ld m, sv %u, type %uD, hAcc %s, HDOP %ld.%02ld, UTC %s\r\n", lat, lon,
+                        (long)fix->alt_m, (unsigned)fix->satellites_tracked, (unsigned)fix->fix_type, acc,
+                        (long)(fix->hdop_100 / 100), (long)(fix->hdop_100 % 100), utc);
+}
+#endif /* PURRGO_GNSS_FIX_LOG */
+
 void purrgo_app_update(const purrgo_gnss_solution_t* current_fix) {
     /*
      * В режиме чтения GNSS выключен, трек не пишется, а экран не зависит от
@@ -1191,6 +1241,9 @@ void purrgo_app_update(const purrgo_gnss_solution_t* current_fix) {
     if (is_book_state(current_state) || current_state == APP_STATE_FAULT_HALT) {
         return;
     }
+#if PURRGO_GNSS_FIX_LOG
+    log_fix_obtained(current_fix);
+#endif
 
     /*
      * Трекер с отключённым дисплеем: работает только запись трека. Всё, что

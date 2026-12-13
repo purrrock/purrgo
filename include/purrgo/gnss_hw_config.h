@@ -159,6 +159,14 @@
  *   PURRGO_GNSS_DUTY_MISS_PAUSE_S    пауза после первого промаха, дальше удваивается.
  *   Непрерывного режима нет: замеры purrgostm32 (Plan.md, 7.8b) - окна выгоднее PSMCT.
  */
+/*
+ * PURRGO_GNSS_FIX_LOG - при получении фикса выводить в консоль одну строку с данными GNSS (координаты, высота, спутники,
+ * тип фикса, hAcc, HDOP, время UTC) на любом уровне лога, в том числе в Release (там PURRGO_LOG_LEVEL = ERROR и обычные
+ * сообщения не выводятся). 0 - не выводить. Строка идёт один раз на появление фикса, а не на каждое решение.
+ */
+#ifndef PURRGO_GNSS_FIX_LOG
+#define PURRGO_GNSS_FIX_LOG 1
+#endif
 #ifndef PURRGO_GNSS_DUTY_FIX_TIMEOUT_S
 #define PURRGO_GNSS_DUTY_FIX_TIMEOUT_S 25
 #endif

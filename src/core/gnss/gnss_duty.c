@@ -481,18 +481,27 @@ static void tracker_power_off(void *ctx)
     purrgo_gnss_power_off();
 }
 
-void purrgo_gnss_tracker_start(uint32_t now_ms, const purrgo_gnss_duty_input_t *in, bool recent_fix)
+void purrgo_gnss_tracker_start_ex(uint32_t now_ms, const purrgo_gnss_duty_input_t *in, bool recent_fix, bool accept_best)
 {
     static const purrgo_gnss_duty_ops_t ops = { tracker_power_on, tracker_power_off };
     purrgo_gnss_duty_cfg_t cfg;
 
     purrgo_gnss_duty_cfg_default(&cfg);
+    if (!accept_best)
+    {
+        cfg.best_hacc_mm = 0U;   /* только настоящий фикс (gnssFixOK) заканчивает окно */
+    }
     purrgo_gnss_duty_init(&s_tracker, &cfg, &ops, NULL);
     s_tracker_active = true;
     s_config_lost = false;
     s_fix_accepted = false;
     purrgo_gnss_duty_start(&s_tracker, now_ms, in, recent_fix);
     tracker_log_events();
+}
+
+void purrgo_gnss_tracker_start(uint32_t now_ms, const purrgo_gnss_duty_input_t *in, bool recent_fix)
+{
+    purrgo_gnss_tracker_start_ex(now_ms, in, recent_fix, true);
 }
 
 void purrgo_gnss_tracker_note_config_lost(void)
@@ -557,6 +566,14 @@ void purrgo_gnss_tracker_start(uint32_t now_ms, const purrgo_gnss_duty_input_t *
     (void)now_ms;
     (void)in;
     (void)recent_fix;
+}
+
+void purrgo_gnss_tracker_start_ex(uint32_t now_ms, const purrgo_gnss_duty_input_t *in, bool recent_fix, bool accept_best)
+{
+    (void)now_ms;
+    (void)in;
+    (void)recent_fix;
+    (void)accept_best;
 }
 
 void purrgo_gnss_tracker_note_config_lost(void)

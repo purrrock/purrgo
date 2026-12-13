@@ -163,6 +163,12 @@ uint32_t purrgo_gnss_duty_take_events(purrgo_gnss_duty_t *d);
  * (PURRGO_GNSS_TRACKER_ACTIVE = 0) функции ничего не делают.
  */
 void purrgo_gnss_tracker_start(uint32_t now_ms, const purrgo_gnss_duty_input_t *in, bool recent_fix);
+/*
+ * То же с выбором, считать ли окончанием окна "лучшее доступное" решение (gnssFixOK = 0, но тип 2D/3D и hAcc не хуже
+ * PURRGO_GNSS_DUTY_BEST_HACC_M). Трекеру оно нужно (точка в треке лучше дыры), засыпанию навигации - нет: в помещении
+ * приёмник выдаёт такие решения по трём слабым спутникам, и засып сразу заканчивался бы (шаг 9.1.18).
+ */
+void purrgo_gnss_tracker_start_ex(uint32_t now_ms, const purrgo_gnss_duty_input_t *in, bool recent_fix, bool accept_best);
 /* Конфигурация в BBR приёмника потеряна (платформа узнаёт это при включении): текущее окно холодное. */
 void purrgo_gnss_tracker_note_config_lost(void);
 void purrgo_gnss_tracker_stop(void);                    /* выход: приёмник перезапускается с профилем навигации */

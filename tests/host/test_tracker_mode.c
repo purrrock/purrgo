@@ -292,6 +292,31 @@ static void test_tracker_sparse_fixes(void)
 }
 
 #if PURRGO_GNSS_TRACKER_ACTIVE && (PURRGO_GNSS_NAP_AFTER_S > 0)
+static void put_u32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
+}
+
+/* NAV-PVT без gnssFixOK: 2D, 3 спутника, hAcc 50 м (так приёмник ведёт себя в помещении). */
+static void feed_weak_pvt(void)
+{
+    uint8_t p[92];
+    uint8_t frame[128];
+
+    memset(p, 0, sizeof p);
+    p[4] = (uint8_t)(2026 & 0xFF); p[5] = (uint8_t)(2026 >> 8);
+    p[6] = 12; p[7] = 13; p[8] = 18; p[9] = 27; p[10] = 5;
+    p[11] = 0x03;                       /* validDate, validTime */
+    p[20] = 2;                          /* fixType 2D */
+    p[21] = 0x00;                       /* gnssFixOK = 0 */
+    p[23] = 3;                          /* numSV */
+    put_u32(&p[24], 284187238U);        /* lon */
+    put_u32(&p[28], 537050669U);        /* lat */
+    put_u32(&p[40], 50000U);            /* hAcc, мм */
+    const size_t n = purrgo_ubx_build_frame(frame, sizeof frame, 0x01, 0x07, p, sizeof p);
+    for (size_t i = 0; i < n; i++) { purrgo_app_feed_gnss_byte(frame[i]); }
+}
+
 /*
  * Засып приёмника в навигации: карта без фикса дольше срока переводит приёмник на цикл по EN. Срок -
  * PURRGO_GNSS_NAP_LOST_S, если фикс недавно был (окна горячие), иначе PURRGO_GNSS_NAP_AFTER_S (окна холодные).
@@ -406,6 +431,25 @@ static void test_nav_nap(void)
     run_ticks(nap_ms - lost_ms);
     CHECK(purrgo_app_gnss_napping());
 }
+/*
+ * Регрессия 9.1.18: в засыпании "лучшее доступное" решение (gnssFixOK = 0) окно не заканчивает, а с ним и засып
+ * (раньше через 3 с засып "заканчивался по фиксу", приёмник снова работал непрерывно, на экране NO-FIX).
+ */
+static void test_nav_nap_ignores_best_available(void)
+{
+    const uint32_t nap_ms = (uint32_t)PURRGO_GNSS_NAP_AFTER_S * 1000U;
+
+    nap_app_start();
+    run_ticks(nap_ms + 10000U);
+    CHECK(purrgo_app_gnss_napping() && purrgo_gnss_tracker_active());
+    for (int i = 0; i < 20; i++) {
+        feed_weak_pvt();
+        run_ticks(1000U);
+    }
+    CHECK(purrgo_app_gnss_napping() && purrgo_gnss_tracker_active());
+    CHECK(!purrgo_gnss_tracker_fix_accepted());
+    CHECK(!purrgo_app_get_gnss_solution()->valid);
+}
 #endif
 
 /*
@@ -491,6 +535,7 @@ int main(void)
 #if PURRGO_GNSS_TRACKER_ACTIVE && (PURRGO_GNSS_NAP_AFTER_S > 0)
     test_nav_nap_no_fix();
     test_nav_nap();
+    test_nav_nap_ignores_best_available();
 #endif
     return test_finish("test_tracker_mode");
 }
