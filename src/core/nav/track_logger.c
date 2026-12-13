@@ -11,8 +11,17 @@
 
 
 
-/* Размер буфера записи. Одна точка с расширениями - до ~500 байт, заголовок GPX - ~600. */
-#define GPX_BUFFER_SIZE 1024
+/*
+ * Размер буфера записи. Одна точка с расширениями - до ~500 байт, заголовок GPX - ~600. Платформа может увеличить его
+ * (-DPURRGO_GPX_BUFFER_SIZE=4096): в режиме трекера карта включается реже.
+ */
+#ifndef PURRGO_GPX_BUFFER_SIZE
+#define PURRGO_GPX_BUFFER_SIZE 1024
+#endif
+#if PURRGO_GPX_BUFFER_SIZE < 1024
+#error "PURRGO_GPX_BUFFER_SIZE must be at least 1024"
+#endif
+#define GPX_BUFFER_SIZE PURRGO_GPX_BUFFER_SIZE
 
 /*
  * Диагностический режим (сборка с -DPURRGO_TRACK_DIAG=1, CMake: -DPURRGO_TRACK_DIAG=ON):
@@ -992,8 +1001,32 @@ static void release_file_if_idle(void) {
     }
 }
 
+/*
+ * Точки, не синхронизированные дольше LOGGER_SYNC_INTERVAL_S, уходят на карту, даже если новых точек фильтр не берёт
+ * (стоянка, прямой участок): иначе они лежали бы в RAM до следующей записанной точки, то есть до таймаута фильтра
+ * (15 минут в EXPEDITION), и пропали бы при сбросе или разряде батареи.
+ */
+static void sync_stale_points(const purrgo_gnss_solution_t* fix) {
+    uint32_t utc_epoch = 0;
+
+    if (current_state != LOGGER_STATE_RECORDING || points_since_sync == 0U || !fix || !fix->valid ||
+        !purrgo_time_datetime_to_epoch(fix->year, fix->month, fix->day,
+                                       fix->hours, fix->minutes, fix->seconds, &utc_epoch) ||
+        utc_epoch < last_sync_time || utc_epoch - last_sync_time < LOGGER_SYNC_INTERVAL_S) {
+        return;
+    }
+    if (sync_active_file()) {
+        points_since_sync = 0;
+        last_sync_time = utc_epoch;
+    } else {
+        enter_error_state("sync");
+    }
+}
+
 bool purrgo_logger_add_point(const purrgo_gnss_solution_t* fix) {
     const bool added = logger_add_point_impl(fix);
+
+    sync_stale_points(fix);
 
     release_file_if_idle();
     return added;

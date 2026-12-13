@@ -142,6 +142,10 @@ add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../third_party/epd4g ${CMAKE_BINARY
 # умолчанию пункт на месте (эмулятор, старая прошивка); здесь он убирается в Release.
 target_compile_definitions(purrgo_core PUBLIC PURRGO_MENU_SD_LOG=$<IF:$<CONFIG:Debug>,1,0>)
 
+# Шаг 9.1.14: буфер GPX 4 КБ вместо 1 КБ. В режиме трекера карта включается по сроку синхронизации (раз в минуту), а не по
+# заполнению буфера на каждой третьей точке.
+target_compile_definitions(purrgo_core PUBLIC PURRGO_GPX_BUFFER_SIZE=4096)
+
 # Add project symbols (macros)
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined symbols

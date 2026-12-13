@@ -1,0 +1,72 @@
+diff --git a/include/purrgo/gnss_hw_config.h b/include/purrgo/gnss_hw_config.h
+index 02e159cd..78c16417 100644
+--- a/include/purrgo/gnss_hw_config.h
++++ b/include/purrgo/gnss_hw_config.h
+@@ -328,6 +328,14 @@
+ #define PURRGO_TRACKER_SD_RELEASE_MIN_PERIOD_S 15
+ #endif
+ 
++/*
++ * 1 - закрывать файл трека между записями и отпускать карту не только в трекере, но и в навигации: открытый на запись
++ * файл держит SD под питанием всё время записи (на плате purrgostm32 +1.4 мА). 0 - в навигации файл открыт всё время.
++ */
++#ifndef PURRGO_TRACK_SD_RELEASE_ALWAYS
++#define PURRGO_TRACK_SD_RELEASE_ALWAYS 0
++#endif
++
+ /*
+  * ============================================================================
+  * Расширения UBX (u-blox M10, SPG 5.x): PURRGO_GNSS_UBX
+diff --git a/purrgostm32/CMakeLists.txt b/purrgostm32/CMakeLists.txt
+index dfe6084f..8674417f 100644
+--- a/purrgostm32/CMakeLists.txt
++++ b/purrgostm32/CMakeLists.txt
+@@ -146,6 +146,9 @@ target_compile_definitions(purrgo_core PUBLIC PURRGO_MENU_SD_LOG=$<IF:$<CONFIG:D
+ # заполнению буфера на каждой третьей точке.
+ target_compile_definitions(purrgo_core PUBLIC PURRGO_GPX_BUFFER_SIZE=4096)
+ 
++# Шаг 9.1.15: в навигации файл трека тоже закрывается между записями, карта не стоит под питанием.
++target_compile_definitions(purrgo_core PUBLIC PURRGO_TRACK_SD_RELEASE_ALWAYS=1)
++
+ # Add project symbols (macros)
+ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
+     # Add user defined symbols
+diff --git a/purrgostm32/Plan.md b/purrgostm32/Plan.md
+index d3052ee6..d42954df 100644
+--- a/purrgostm32/Plan.md
++++ b/purrgostm32/Plan.md
+@@ -507,6 +507,12 @@ LPDMA1 (пока внутри `gnss_probe`), окна и автомат `gnss_du
+   средний ток; GPX открыть на ПК.
+   - [ ] **9.1.15** Навигатор: карта + непрерывный приём в Stop 2 (D2), маркер, путевой компьютер, часы и время неизвестно
+   («--:--»). Ворота: нет потерь в приёме, ток в режиме записан.
++  Сделано (патч, ждёт замера). Маркер, путевой компьютер, «--:--» и непрерывный приём уже работали (9.1.10-9.1.13).
++  Добавлено: файл трека в навигации тоже закрывается между записями (`PURRGO_TRACK_SD_RELEASE_ALWAYS`), раньше открытый
++  файл держал SD под питанием (+1.4 мА).
++  Замер (Release): 10 минут на карте с фиксом и записью; ток между кадрами (ожидается около 13.5 мА, без всплесков
++  постоянной прибавки 1.4 мА от SD); в Debug `lost 0, errors 0` в строке `GNSS: ...`, переход карта - путевой компьютер,
++  антенна закрыта («--:--» до первого времени). GPX открыть на ПК.
+ - [ ] **9.1.16** Проверить не слишком ли часто просынается дисплей из-за перемещения маркера. Сделать ограничение частоты перерисовки маркёра (например не чаще раза в 5 секунд).
+ 
+ *Блок F. Питание, звук, отказы, уборка.*
+diff --git a/src/core/ui/app_fsm.c b/src/core/ui/app_fsm.c
+index 2d8667f5..b784f81f 100644
+--- a/src/core/ui/app_fsm.c
++++ b/src/core/ui/app_fsm.c
+@@ -338,7 +338,7 @@ static void tracker_mode_left(void) {
+     const uint32_t now = purrgo_system_time_ms();
+ 
+     PURRGO_LOG("Tracker mode: left\r\n");
+-    purrgo_logger_set_release_between_writes(false);
++    purrgo_logger_set_release_between_writes(PURRGO_TRACK_SD_RELEASE_ALWAYS != 0);
+ 
+     /*
+      * Приёмник возвращается к данным каждую секунду: он перезапускается с профилем навигации
+@@ -452,6 +452,8 @@ void purrgo_app_init(void) {
+     /* Запись лога на SD, если включена в настройках (сам файл откроется, когда карта будет готова). */
+     purrgo_logger_sd_set_enabled(app_config.sd_log);
+ 
++    purrgo_logger_set_release_between_writes(PURRGO_TRACK_SD_RELEASE_ALWAYS != 0);
++
+     purrgo_map_controller_init();
+     purrgo_menu_controller_init();
+     purrgo_trip_computer_init();

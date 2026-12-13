@@ -172,6 +172,18 @@ static void drop_volume(void)
   purrgo_sd_power_off();
 }
 
+/* Включить карту и запомнить момент: при выключении в лог идёт, сколько она была под питанием (замер цены записи трека). */
+static uint32_t s_sd_on_ms;
+
+static bool sd_power_on_timed(void)
+{
+  if (!purrgo_sd_is_on())
+  {
+    s_sd_on_ms = purrgo_system_time_ms();
+  }
+  return purrgo_sd_power_on();
+}
+
 /* Карта включена и том смонтирован. false - карты нет или она не ответила (питание в этом случае уже снято). */
 static bool fs_ready(void)
 {
@@ -185,7 +197,7 @@ static bool fs_ready(void)
     /* Мягкая парковка: питание снято, том и открытые файлы на месте. Включить и убедиться, что карта та же. */
     uint32_t id = 0U;
 
-    if (purrgo_sd_power_on() && read_vol_id(&id) && (id == s_vol_id))
+    if (sd_power_on_timed() && read_vol_id(&id) && (id == s_vol_id))
     {
       return true;
     }
@@ -195,7 +207,7 @@ static bool fs_ready(void)
     return false;
   }
 
-  if (!purrgo_sd_power_on())
+  if (!sd_power_on_timed())
   {
     PURRGO_LOGE("fs: SD power on / init failed");
     return false;
@@ -246,6 +258,10 @@ void purrgo_fs_idle_hint(void)
     s_mounted = false;
   }
   /* Иначе мягкая парковка: том остаётся смонтированным, открытые файлы на чтение живут дальше. */
+  if (purrgo_sd_is_on())
+  {
+    PURRGO_LOGI("fs: SD off, was on %lu ms", (unsigned long)(purrgo_system_time_ms() - s_sd_on_ms));
+  }
   purrgo_sd_power_off();
 }
 

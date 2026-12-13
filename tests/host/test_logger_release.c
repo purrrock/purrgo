@@ -170,8 +170,38 @@ static void test_reopen_failure_goes_to_error(void)
     purrgo_logger_stop();
 }
 
+/* Фильтр новых точек не берёт (стоим), но прошла минута: накопленное в буфере всё равно уходит на карту. */
+static void test_stale_points_reach_card(void)
+{
+    start_session();
+    purrgo_logger_set_release_between_writes(true);
+    const purrgo_gnss_solution_t a = pt(15);
+    CHECK(purrgo_logger_add_point(&a));
+
+    purrgo_gnss_solution_t still = a;
+    still.speed_knots = 0;
+    const int opens_before = fake_fs_open_calls();
+    still.seconds = 45;                                 /* 30 с после первой точки: рано */
+    CHECK(!purrgo_logger_add_point(&still));
+    CHECK(fake_fs_open_calls() == opens_before);
+
+    still.minutes = 1; still.seconds = 20;              /* 65 с: пора */
+    CHECK(!purrgo_logger_add_point(&still));
+    CHECK(fake_fs_open_calls() == opens_before + 1);
+    CHECK(fake_fs_open_handles() == 0);
+    uint32_t sz = 0;
+    const uint8_t *d = fake_fs_data(purrgo_logger_get_active_filename(), &sz);
+    CHECK(d != NULL && sz > 0);
+
+    still.minutes = 2; still.seconds = 30;              /* новых точек нет: карту больше не трогаем */
+    CHECK(!purrgo_logger_add_point(&still));
+    CHECK(fake_fs_open_calls() == opens_before + 1);
+    purrgo_logger_stop();
+}
+
 int main(void)
 {
+    test_stale_points_reach_card();
     test_release_after_each_point();
     test_long_session_gpx_intact();
     test_disable_reopens_and_normal_mode();

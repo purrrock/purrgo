@@ -1007,7 +1007,14 @@ void purrgo_app_tick(uint32_t current_time_ms) {
     purrgo_ui_dirty_set_interval(redraw_interval_ms);
     purrgo_ui_dirty_tick(current_time_ms);
 
-    if (current_time_ms - last_gnss_update_ms >= 1000U) {
+    /*
+     * Трекер: новое решение уходит логгеру в том же такте, не дожидаясь секундной сетки. Иначе принятый в конце окна фикс
+     * ждал бы следующего пробуждения (до 5 с), а при паузе в 1 с мог быть затёрт первым решением следующего окна.
+     */
+    const bool tracker_new_fix =
+        current_state == APP_STATE_TRACKER_SCREEN_OFF && gnss_feed.fix_seq != tracker_logged_seq;
+
+    if (tracker_new_fix || current_time_ms - last_gnss_update_ms >= 1000U) {
         last_gnss_update_ms = current_time_ms;
 
         purrgo_app_update(&gnss_feed.solution);
