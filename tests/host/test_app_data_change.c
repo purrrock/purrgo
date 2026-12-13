@@ -308,8 +308,39 @@ static void test_trip_waypoint_and_speed_both_evaluated(void)
     CHECK(dc.wpt_valid && dc.wpt_dist_m == 250U && dc.wpt_bearing_deg == 45U);
 }
 
+/* Стоим: шум в пределах max(15 м, hAcc) не перерисовывает; в движении порог прежний. */
+static void test_pos_stationary_gate(void)
+{
+    purrgo_app_data_change_t dc;
+    memset(&dc, 0, sizeof dc);
+    purrgo_gnss_solution_t a;
+    memset(&a, 0, sizeof a);
+    a.valid = true;
+    a.lat_1e7 = 537000000;
+    a.lon_1e7 = 284000000;
+    purrgo_app_data_change_marker_rendered(&dc, &a);
+
+    purrgo_gnss_solution_t f = a;
+    f.acc_valid = true;
+    f.hacc_mm = 8000;
+    f.lat_1e7 += 900;                                  /* около 10 м */
+    CHECK(!purrgo_app_data_change_pos_moved(&dc, true, &f));
+    f.speed_knots = 270;                               /* 5 км/ч */
+    CHECK(purrgo_app_data_change_pos_moved(&dc, true, &f));
+
+    f.speed_knots = 0;
+    f.lat_1e7 = a.lat_1e7 + 1800;                      /* около 20 м */
+    CHECK(purrgo_app_data_change_pos_moved(&dc, true, &f));
+    f.hacc_mm = 30000;                                 /* плохой приём: 20 м - шум */
+    CHECK(!purrgo_app_data_change_pos_moved(&dc, true, &f));
+    f.hacc_mm = 500000;                                /* порог не растёт выше 50 м */
+    f.lat_1e7 = a.lat_1e7 + 5400;                      /* около 60 м */
+    CHECK(purrgo_app_data_change_pos_moved(&dc, true, &f));
+}
+
 int main(void)
 {
+    test_pos_stationary_gate();
     test_pos_without_reference();
     test_pos_threshold();
     test_pos_lost();

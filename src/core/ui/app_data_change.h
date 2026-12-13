@@ -24,6 +24,15 @@
 /* Смещение позиции, при котором маркер на карте/на экране считается сдвинувшимся. */
 #define PURRGO_GNSS_MARKER_UPDATE_DISTANCE_M 5
 
+/*
+ * Стоянка: при скорости ниже STATIONARY_KNOTS_100 (сотые доли узла, 150 - около 0.8 м/с) позиция считается сместившейся
+ * только дальше max(STATIONARY_GATE_M, hAcc), но не дальше STATIONARY_GATE_MAX_M. Иначе шум приёмника (PSMCT, hAcc 10-20 м)
+ * стоящего на месте прибора перерисовывал бы E-Ink на каждом интервале. Без оценки точности (acc_valid = false) - как раньше.
+ */
+#define PURRGO_UI_STATIONARY_KNOTS_100 150
+#define PURRGO_UI_STATIONARY_GATE_M 15U
+#define PURRGO_UI_STATIONARY_GATE_MAX_M 50U
+
 /* Пороги заметного изменения на экране Trip computer. */
 #define PURRGO_UI_SPEED_THRESHOLD_KNOTS_100 100   /* 1 уз ~ 1,85 км/ч */
 #define PURRGO_UI_ALT_THRESHOLD_M           5

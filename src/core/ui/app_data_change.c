@@ -39,8 +39,17 @@ bool purrgo_app_data_change_pos_moved(const purrgo_app_data_change_t *dc, bool o
     if (!ref_valid) {
         return true;
     }
-    return purrgo_geo_distance_m(ref_lat, ref_lon, fix->lat_1e7, fix->lon_1e7) >=
-           PURRGO_GNSS_MARKER_UPDATE_DISTANCE_M;
+    uint32_t threshold_m = PURRGO_GNSS_MARKER_UPDATE_DISTANCE_M;
+
+    if (fix->acc_valid && fix->speed_knots < PURRGO_UI_STATIONARY_KNOTS_100) {
+        threshold_m = fix->hacc_mm / 1000U;
+        if (threshold_m < PURRGO_UI_STATIONARY_GATE_M) {
+            threshold_m = PURRGO_UI_STATIONARY_GATE_M;
+        } else if (threshold_m > PURRGO_UI_STATIONARY_GATE_MAX_M) {
+            threshold_m = PURRGO_UI_STATIONARY_GATE_MAX_M;
+        }
+    }
+    return purrgo_geo_distance_m(ref_lat, ref_lon, fix->lat_1e7, fix->lon_1e7) >= threshold_m;
 }
 
 bool purrgo_app_data_change_trip_changed(purrgo_app_data_change_t *dc,
