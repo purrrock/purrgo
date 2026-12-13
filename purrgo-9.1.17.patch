@@ -1,0 +1,571 @@
+diff --git a/purrgostm32/App/Inc/drv/buzzer.h b/purrgostm32/App/Inc/drv/buzzer.h
+index 8b83cae..XXXXXXXX 100644
+--- a/purrgostm32/App/Inc/drv/buzzer.h
++++ b/purrgostm32/App/Inc/drv/buzzer.h
+@@ -17,6 +17,13 @@
+ void purrgo_buzzer_init(void);
+
+ /*
++ * Запустить тон без ожидания. Параметры те же, что у purrgo_buzzer_beep().
++ * bridge = true включает CH1 и CH1N; false включает только CH1.
++ * Повторный вызов заменяет предыдущий тон.
++ */
++bool purrgo_buzzer_tone_start(uint32_t freq_hz, uint8_t duty_pct, bool bridge);
++void purrgo_buzzer_tone_stop(void);
++
++/*
+  * Тон freq_hz (200..20000 Гц) со скважностью duty_pct (1..99 %) на ms миллисекунд (1..10000), блокирующий.
+  * bridge = true: мост, CH1 и комплементарный CH1N, на излучателе +-3.3 В; false: работает только PA6 (CH1), PB6 остаётся
+  * Low, размах 3.3 В (вдвое меньше по напряжению, около -6 дБ). Возвращает false при неверных параметрах (звука нет).
+diff --git a/purrgostm32/App/Src/drv/buzzer.c b/purrgostm32/App/Src/drv/buzzer.c
+index 2680f28..XXXXXXXX 100644
+--- a/purrgostm32/App/Src/drv/buzzer.c
++++ b/purrgostm32/App/Src/drv/buzzer.c
+@@ -10,6 +10,9 @@
+ #define BUZZER_FREQ_MAX_HZ 20000U
+ #define BUZZER_MS_MAX      10000U
+
++static bool s_tone_active;
++static bool s_tone_bridge;
++
+ /* Частота тактирования TIM16 (APB2): при предделителе APB2 не 1 таймеры работают на удвоенной. */
+ static uint32_t timer_clock_hz(void)
+ {
+@@ -44,6 +47,88 @@ void purrgo_buzzer_init(void)
+   pins_low();
+ }
+
++void purrgo_buzzer_tone_stop(void)
++{
++  if (s_tone_active)
++  {
++    if (s_tone_bridge)
++    {
++      (void)HAL_TIMEx_OCN_Stop(&htim16, TIM_CHANNEL_1);
++    }
++    (void)HAL_TIM_OC_Stop(&htim16, TIM_CHANNEL_1);
++    (void)HAL_TIM_Base_DeInit(&htim16);
++    s_tone_active = false;
++    s_tone_bridge = false;
++  }
++
++  pins_low();
++}
++
++bool purrgo_buzzer_tone_start(uint32_t freq_hz, uint8_t duty_pct, bool bridge)
++{
++  if ((freq_hz < BUZZER_FREQ_MIN_HZ) || (freq_hz > BUZZER_FREQ_MAX_HZ) ||
++      (duty_pct == 0U) || (duty_pct > 99U))
++  {
++    return false;
++  }
++
++  /* Повторный запуск заменяет предыдущий тон. */
++  purrgo_buzzer_tone_stop();
++
++  const uint32_t timer_hz = timer_clock_hz();
++  const uint32_t ticks = timer_hz / freq_hz;
++
++  if (ticks < 2U)
++  {
++    return false;
++  }
++
++  /* Счётчик 16-битный: при необходимости увеличиваем предделитель. */
++  const uint32_t psc = (ticks - 1U) / 65536U;
++  uint32_t arr = ticks / (psc + 1U);
++
++  if (arr < 2U)
++  {
++    arr = 2U;
++  }
++  if (arr > 65536U)
++  {
++    arr = 65536U;
++  }
++
++  uint32_t ccr = (arr * duty_pct) / 100U;
++  if (ccr == 0U)
++  {
++    ccr = 1U;
++  }
++
++  MX_TIM16_Init();
++  /*
++   * После MX_TIM16_Init() TIM16 уже инициализирован. С этого места любая ошибка
++   * должна пройти через purrgo_buzzer_tone_stop(), чтобы выключить тактирование
++   * и вернуть выводы в безопасное состояние.
++   */
++  s_tone_active = true;
++  s_tone_bridge = bridge;
++
++  __HAL_TIM_SET_PRESCALER(&htim16, psc);
++  __HAL_TIM_SET_AUTORELOAD(&htim16, arr - 1U);
++  __HAL_TIM_SET_COMPARE(&htim16, TIM_CHANNEL_1, ccr);
++  __HAL_TIM_SET_COUNTER(&htim16, 0U);
++  htim16.Instance->EGR = TIM_EGR_UG;
++
++  TIM_OC_InitTypeDef oc = {0};
++
++  oc.OCMode = TIM_OCMODE_PWM1;
++  oc.Pulse = ccr;
++  oc.OCPolarity = TIM_OCPOLARITY_HIGH;
++  oc.OCNPolarity = TIM_OCNPOLARITY_HIGH;
++  oc.OCFastMode = TIM_OCFAST_DISABLE;
++  oc.OCIdleState = TIM_OCIDLESTATE_RESET;
++  oc.OCNIdleState = TIM_OCNIDLESTATE_RESET;
++
++  if (HAL_TIM_OC_ConfigChannel(&htim16, &oc, TIM_CHANNEL_1) != HAL_OK)
++  {
++    purrgo_buzzer_tone_stop();
++    return false;
++  }
++
++  if (!bridge)
++  {
++    /* PB6 остаётся GPIO-выходом Low, работает только PA6. */
++    pin_low(BUZZER_N_GPIO_Port, BUZZER_N_Pin);
++  }
++
++  if (HAL_TIM_OC_Start(&htim16, TIM_CHANNEL_1) != HAL_OK)
++  {
++    purrgo_buzzer_tone_stop();
++    return false;
++  }
++
++  if (bridge && (HAL_TIMEx_OCN_Start(&htim16, TIM_CHANNEL_1) != HAL_OK))
++  {
++    purrgo_buzzer_tone_stop();
++    return false;
++  }
++
++  return true;
++}
++
+ bool purrgo_buzzer_beep(uint32_t freq_hz, uint8_t duty_pct, uint32_t ms, bool bridge)
+ {
+-  if ((freq_hz < BUZZER_FREQ_MIN_HZ) || (freq_hz > BUZZER_FREQ_MAX_HZ) || (duty_pct == 0U) || (duty_pct > 99U) || (ms == 0U) ||
+-      (ms > BUZZER_MS_MAX))
++  if ((ms == 0U) || (ms > BUZZER_MS_MAX))
+   {
+     return false;
+   }
+
+-  /* Период тона в тактах APB2. Счётчик 16-битный: на 80 МГц низкие тоны не помещаются, тогда нужен предделитель. */
+-  const uint32_t ticks = timer_clock_hz() / freq_hz;
+-  const uint32_t psc = (ticks - 1U) / 65536U;
+-  uint32_t arr = ticks / (psc + 1U);
+-
+-  if (arr < 2U)
+-  {
+-    arr = 2U;
+-  }
+-  if (arr > 65536U)
+-  {
+-    arr = 65536U;
+-  }
+-  uint32_t ccr = (arr * duty_pct) / 100U;
+-
+-  if (ccr == 0U)
++  if (!purrgo_buzzer_tone_start(freq_hz, duty_pct, bridge))
+   {
+-    ccr = 1U;
++    return false;
+   }
+
+-  MX_TIM16_Init();   /* тактирование TIM16, PA6 и PB6 в AF14 (HAL_TIM_MspPostInit) */
+-  __HAL_TIM_SET_PRESCALER(&htim16, psc);
+-  __HAL_TIM_SET_AUTORELOAD(&htim16, arr - 1U);
+-  htim16.Instance->EGR = TIM_EGR_UG;   /* PSC загружается только по событию обновления */
+-
+-  TIM_OC_InitTypeDef oc = {0};
+-
+-  oc.OCMode = TIM_OCMODE_PWM1;
+-  oc.Pulse = ccr;
+-  oc.OCPolarity = TIM_OCPOLARITY_HIGH;
+-  oc.OCNPolarity = TIM_OCNPOLARITY_HIGH;
+-  oc.OCFastMode = TIM_OCFAST_DISABLE;
+-  oc.OCIdleState = TIM_OCIDLESTATE_RESET;
+-  oc.OCNIdleState = TIM_OCNIDLESTATE_RESET;
+-  if (HAL_TIM_OC_ConfigChannel(&htim16, &oc, TIM_CHANNEL_1) != HAL_OK)
+-  {
+-    (void)HAL_TIM_Base_DeInit(&htim16);
+-    pins_low();
+-    return false;
+-  }
+-  if (!bridge)
+-  {
+-    pin_low(BUZZER_N_GPIO_Port, BUZZER_N_Pin);   /* PB6 назад в Low, комплементарный канал не запускается */
+-  }
+-  (void)HAL_TIM_OC_Start(&htim16, TIM_CHANNEL_1);
+-  if (bridge)
+-  {
+-    (void)HAL_TIMEx_OCN_Start(&htim16, TIM_CHANNEL_1);
+-  }
+-
+   HAL_Delay(ms);
+-
+-  if (bridge)
+-  {
+-    (void)HAL_TIMEx_OCN_Stop(&htim16, TIM_CHANNEL_1);
+-  }
+-  (void)HAL_TIM_OC_Stop(&htim16, TIM_CHANNEL_1);
+-  (void)HAL_TIM_Base_DeInit(&htim16);   /* тактирование TIM16 отключено */
+-  pins_low();
++  purrgo_buzzer_tone_stop();
+   return true;
+ }
+diff --git a/purrgostm32/App/Inc/port/sound.h b/purrgostm32/App/Inc/port/sound.h
+new file mode 100644
+index 0000000..XXXXXXXX
+--- /dev/null
++++ b/purrgostm32/App/Inc/port/sound.h
+@@ -0,0 +1,18 @@
++#ifndef PURRGO_SOUND_STM32_H
++#define PURRGO_SOUND_STM32_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++void purrgo_sound_stm32_init(void);
++void purrgo_sound_stm32_service(uint32_t now_ms);
++bool purrgo_sound_stm32_busy(void);
++uint32_t purrgo_sound_stm32_wait_ms(uint32_t now_ms);
++
++#endif /* PURRGO_SOUND_STM32_H */
+diff --git a/purrgostm32/App/Src/port/sound.c b/purrgostm32/App/Src/port/sound.c
+new file mode 100644
+index 0000000..XXXXXXXX
+--- /dev/null
++++ b/purrgostm32/App/Src/port/sound.c
+@@ -0,0 +1,237 @@
++/*
++ * Звуковые сигналы PurrGO: неблокирующий проигрыватель на TIM16.
++ * Между шагами и после сигнала оба вывода пьезоизлучателя находятся в Low.
++ */
++#include "sound.h"
++
++#include "buzzer.h"
++#include "main.h"
++
++#include "purrgo/hardware_config.h"
++#include "purrgo/logger.h"
++#include "purrgo/sound.h"
++
++#include <stddef.h>
++#include <stdint.h>
++
++typedef enum
++{
++  VOL_PAUSE = 0,
++  VOL_LOUD,
++  VOL_MID,
++  VOL_QUIET,
++  VOL_COUNT
++} sound_vol_t;
++
++typedef struct
++{
++  uint16_t ms;
++  uint8_t vol;
++} sound_step_t;
++
++typedef struct
++{
++  const sound_step_t *steps;
++  uint8_t count;
++} sound_pattern_t;
++
++#define STEP(ms_, vol_) { (uint16_t)(ms_), (uint8_t)(vol_) }
++#define PATTERN(a_) { (a_), (uint8_t)(sizeof(a_) / sizeof((a_)[0])) }
++
++static const sound_step_t k_error[] = {
++  STEP(PURRGO_SOUND_ERROR_MS, VOL_LOUD)
++};
++
++static const sound_step_t k_arrived[] = {
++  STEP(PURRGO_SOUND_ARRIVED_MS, VOL_LOUD),
++  STEP(PURRGO_SOUND_ARRIVED_GAP_MS, VOL_PAUSE),
++  STEP(PURRGO_SOUND_ARRIVED_MS, VOL_LOUD)
++};
++
++static const sound_step_t k_info[] = {
++  STEP(PURRGO_SOUND_INFO_MS, VOL_MID)
++};
++
++static const sound_step_t k_click[] = {
++  STEP(PURRGO_SOUND_CLICK_MS, VOL_QUIET)
++};
++
++/* Индекс уровня: LOW=0, HIGH=1. Индекс класса: LOUD=0, MID=1, QUIET=2. */
++static const uint8_t k_duty[2][3] = {
++  {
++    PURRGO_SOUND_DUTY_LOUD_LOW_PCT,
++    PURRGO_SOUND_DUTY_MID_LOW_PCT,
++    PURRGO_SOUND_DUTY_QUIET_LOW_PCT
++  },
++  {
++    PURRGO_SOUND_DUTY_LOUD_PCT,
++    PURRGO_SOUND_DUTY_MID_PCT,
++    PURRGO_SOUND_DUTY_QUIET_PCT
++  }
++};
++
++static const sound_pattern_t k_patterns[PURRGO_SOUND_COUNT] = {
++  [PURRGO_SOUND_CLICK] = PATTERN(k_click),
++  [PURRGO_SOUND_INFO] = PATTERN(k_info),
++  [PURRGO_SOUND_ARRIVED] = PATTERN(k_arrived),
++  [PURRGO_SOUND_ERROR] = PATTERN(k_error)
++};
++
++static struct
++{
++  purrgo_sound_t sound;
++  purrgo_sound_level_t level;
++  uint8_t step;
++  uint32_t step_end_ms;
++  bool ready;
++} s_snd;
++
++static void sound_finish(void)
++{
++  purrgo_buzzer_tone_stop();
++  s_snd.sound = PURRGO_SOUND_NONE;
++}
++
++static void sound_begin_step(uint32_t now_ms)
++{
++  const sound_pattern_t *pattern = &k_patterns[s_snd.sound];
++  const sound_step_t *step = &pattern->steps[s_snd.step];
++
++  s_snd.step_end_ms = now_ms + step->ms;
++
++  if (step->vol == VOL_PAUSE)
++  {
++    purrgo_buzzer_tone_stop();
++    return;
++  }
++
++  const uint8_t level_idx = (uint8_t)s_snd.level - 1U;
++  const uint8_t vol_idx = step->vol - 1U;
++  const uint8_t duty = k_duty[level_idx][vol_idx];
++  const bool bridge = (PURRGO_SOUND_LOW_SINGLE_ENDED == 0) ||
++                      (s_snd.level == PURRGO_SOUND_LEVEL_HIGH);
++
++  if (!purrgo_buzzer_tone_start(PURRGO_SOUND_FREQ_HZ, duty, bridge))
++  {
++    PURRGO_LOGE("Sound: failed to start TIM16 tone\r\n");
++    sound_finish();
++  }
++}
++
++void purrgo_sound_stm32_init(void)
++{
++  s_snd.sound = PURRGO_SOUND_NONE;
++  s_snd.level = PURRGO_SOUND_LEVEL_OFF;
++  s_snd.step = 0U;
++  s_snd.step_end_ms = 0U;
++  s_snd.ready = true;
++
++  purrgo_buzzer_tone_stop();
++  PURRGO_LOG("Sound: TIM16 player ready, tone %u Hz\r\n",
++             (unsigned)PURRGO_SOUND_FREQ_HZ);
++}
++
++void purrgo_platform_sound_play(purrgo_sound_t sound, purrgo_sound_level_t level)
++{
++  if ((level != PURRGO_SOUND_LEVEL_LOW) &&
++      (level != PURRGO_SOUND_LEVEL_HIGH))
++  {
++    return;
++  }
++
++  if (!s_snd.ready || (sound <= PURRGO_SOUND_NONE) ||
++      (sound >= PURRGO_SOUND_COUNT))
++  {
++    return;
++  }
++
++  /*
++   * Порядок purrgo_sound_t задаёт приоритет. Менее важный сигнал не прерывает
++   * более важный; повтор того же сигнала не перезапускает его.
++   */
++  if ((s_snd.sound != PURRGO_SOUND_NONE) && (sound <= s_snd.sound))
++  {
++    return;
++  }
++
++  if (sound == PURRGO_SOUND_CLICK)
++  {
++    PURRGO_LOG_INPUT_MSG("Sound: %s (%s)\r\n",
++                         purrgo_sound_name(sound),
++                         purrgo_sound_level_name(level));
++  }
++  else
++  {
++    PURRGO_LOG("Sound: %s (%s)\r\n",
++               purrgo_sound_name(sound),
++               purrgo_sound_level_name(level));
++  }
++
++  s_snd.sound = sound;
++  s_snd.level = level;
++  s_snd.step = 0U;
++  sound_begin_step(HAL_GetTick());
++
++  /*
++   * CLICK остаётся синхронным: после обработки кнопки может сразу начаться
++   * долгая блокирующая операция, в которой service() не вызывается.
++   */
++  if ((sound == PURRGO_SOUND_CLICK) && (s_snd.sound != PURRGO_SOUND_NONE))
++  {
++    HAL_Delay(PURRGO_SOUND_CLICK_MS);
++    sound_finish();
++  }
++}
++
++void purrgo_platform_sound_stop(void)
++{
++  sound_finish();
++}
++
++void purrgo_sound_stm32_service(uint32_t now_ms)
++{
++  if (s_snd.sound == PURRGO_SOUND_NONE)
++  {
++    return;
++  }
++
++  if ((int32_t)(now_ms - s_snd.step_end_ms) < 0)
++  {
++    return;
++  }
++
++  const sound_pattern_t *pattern = &k_patterns[s_snd.sound];
++
++  s_snd.step++;
++  if (s_snd.step >= pattern->count)
++  {
++    sound_finish();
++    return;
++  }
++
++  /* Следующий шаг начинается от расчётного конца предыдущего: дрейф не копится. */
++  sound_begin_step(s_snd.step_end_ms);
++}
++
++bool purrgo_sound_stm32_busy(void)
++{
++  return s_snd.sound != PURRGO_SOUND_NONE;
++}
++
++uint32_t purrgo_sound_stm32_wait_ms(uint32_t now_ms)
++{
++  if (s_snd.sound == PURRGO_SOUND_NONE)
++  {
++    return UINT32_MAX;
++  }
++
++  const int32_t left = (int32_t)(s_snd.step_end_ms - now_ms);
++  return (left <= 0) ? 0U : (uint32_t)left;
++}
+diff --git a/purrgostm32/App/Src/port/platform_stubs.c b/purrgostm32/App/Src/port/platform_stubs.c
+index XXXXXXXX..XXXXXXXX 100644
+--- a/purrgostm32/App/Src/port/platform_stubs.c
++++ b/purrgostm32/App/Src/port/platform_stubs.c
+@@ -7,7 +7,6 @@
+ #include "purrgo/battery.h"
+ #include "purrgo/hw_health.h"
+ #include "purrgo/power.h"
+-#include "purrgo/sound.h"
+ #include "purrgo/supply.h"
+
+ #include "log.h"
+@@ -43,17 +42,6 @@ bool purrgo_platform_ext_power_present(void)
+   return false;
+ }
+
+-/* Шаг 9.1.17: звук. */
+-void purrgo_platform_sound_play(purrgo_sound_t sound, purrgo_sound_level_t level)
+-{
+-  (void)sound;
+-  (void)level;
+-}
+-
+-void purrgo_platform_sound_stop(void)
+-{
+-}
+-
+ /* Шаг 9.1.16: выключение. После заглушки МК продолжает работать (на экране итоговый кадр POWER OFF). */
+ void purrgo_platform_storage_unmount(void)
+ {
+diff --git a/purrgostm32/CMakeLists.txt b/purrgostm32/CMakeLists.txt
+index 57b8920..XXXXXXXX 100644
+--- a/purrgostm32/CMakeLists.txt
++++ b/purrgostm32/CMakeLists.txt
+@@ -91,6 +91,7 @@ set(PURRGO_PORT_SOURCES
+     App/Src/port/logger.c
+     App/Src/port/platform_stubs.c
++    App/Src/port/sound.c
+     App/Src/port/system_time.c
+ )
+diff --git a/purrgostm32/Core/Src/main.c b/purrgostm32/Core/Src/main.c
+index c55f1b4..XXXXXXXX 100644
+--- a/purrgostm32/Core/Src/main.c
++++ b/purrgostm32/Core/Src/main.c
+@@ -43,6 +43,7 @@
+ #include "purrgo/logger.h"
+ #include "purrgo/system_time.h"
+ #include "watchdog.h"
++#include "sound.h"
+ /* USER CODE END Includes */
+
+@@ -334,6 +335,15 @@ static uint32_t next_wake_ms(void)
+       ms = (btn_ms == 0U) ? 1U : btn_ms;
+     }
+   }
++  {
++    /* Шаг 9.1.17: следующий шаг проигрывателя или окончание текущего тона. */
++    const uint32_t sound_ms = purrgo_sound_stm32_wait_ms(HAL_GetTick());
++
++    if (sound_ms < ms)
++    {
++      ms = (sound_ms == 0U) ? 1U : sound_ms;
++    }
++  }
+   return ms;
+ }
+
+@@ -452,6 +462,7 @@ int main(void)
+   /* Шаг 8.1: PA6 и PB6 - выходы в Low, TIM16 выключен (после сброса выводы в analog, CubeMX их не трогает). */
+   purrgo_buzzer_init();
++  purrgo_sound_stm32_init();
+   purrgo_buzzer_log_pins();
+
+@@ -541,6 +552,7 @@ int main(void)
+     purrgo_fs_service(HAL_GetTick());          /* шаг 9.1.6: выключить SD после простоя */
+ #if PURRGO_DISPLAY_SERVICE
+     purrgo_display_poll();                     /* шаг 9.1.7: драйвер дисплея (кадр, выключение аналога, сон HAT) */
+@@ -554,6 +566,9 @@ int main(void)
+     }
+ #endif
+
++    /* Шаг 9.1.17: продвинуть проигрыватель до следующего шага сигнала. */
++    purrgo_sound_stm32_service(HAL_GetTick());
++
+     /* Шаг 8.3: в Stop 2 только с MSIS: PLL и HSI16 выключены (см. clock.h). В режиме slow это проверка регистров. */
+     purrgo_clock_slow();
+
+@@ -576,7 +591,12 @@ int main(void)
+         if (!purrgo_app_main_stop2_allowed() || (s_eink_ms < PURRGO_APP_STOP2_MIN_MS) || !purrgo_gnss_io_stop_ready())
+         {
+           __WFI();
+         }
++        else if (purrgo_sound_stm32_busy())
++        {
++          /* TIM16 не работает в Stop 2. Пока звучит сигнал, только Sleep. */
++          __WFI();
++        }
+         else
+ #endif
+         {
