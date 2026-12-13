@@ -146,6 +146,9 @@ target_compile_definitions(purrgo_core PUBLIC PURRGO_MENU_SD_LOG=$<IF:$<CONFIG:D
 # заполнению буфера на каждой третьей точке.
 target_compile_definitions(purrgo_core PUBLIC PURRGO_GPX_BUFFER_SIZE=4096)
 
+# Шаг 9.1.15: в навигации файл трека тоже закрывается между записями, карта не стоит под питанием.
+target_compile_definitions(purrgo_core PUBLIC PURRGO_TRACK_SD_RELEASE_ALWAYS=1)
+
 # Add project symbols (macros)
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined symbols

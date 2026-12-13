@@ -338,7 +338,7 @@ static void tracker_mode_left(void) {
     const uint32_t now = purrgo_system_time_ms();
 
     PURRGO_LOG("Tracker mode: left\r\n");
-    purrgo_logger_set_release_between_writes(false);
+    purrgo_logger_set_release_between_writes(PURRGO_TRACK_SD_RELEASE_ALWAYS != 0);
 
     /*
      * Приёмник возвращается к данным каждую секунду: он перезапускается с профилем навигации
@@ -451,6 +451,8 @@ void purrgo_app_init(void) {
 
     /* Запись лога на SD, если включена в настройках (сам файл откроется, когда карта будет готова). */
     purrgo_logger_sd_set_enabled(app_config.sd_log);
+
+    purrgo_logger_set_release_between_writes(PURRGO_TRACK_SD_RELEASE_ALWAYS != 0);
 
     purrgo_map_controller_init();
     purrgo_menu_controller_init();
