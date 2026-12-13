@@ -21,6 +21,14 @@
 void purrgo_buzzer_init(void);
 
 /*
+ * Запустить тон без ожидания. Параметры те же, что у purrgo_buzzer_beep().
+ * bridge = true включает CH1 и CH1N; false включает только CH1.
+ * Повторный вызов заменяет предыдущий тон.
+ */
+bool purrgo_buzzer_tone_start(uint32_t freq_hz, uint8_t duty_pct, bool bridge);
+void purrgo_buzzer_tone_stop(void);
+
+/*
  * Тон freq_hz (200..20000 Гц) со скважностью duty_pct (1..99 %) на ms миллисекунд (1..10000), блокирующий.
  * bridge = true: мост, CH1 и комплементарный CH1N, на излучателе +-3.3 В; false: работает только PA6 (CH1), PB6 остаётся
  * Low, размах 3.3 В (вдвое меньше по напряжению, около -6 дБ). Возвращает false при неверных параметрах (звука нет).

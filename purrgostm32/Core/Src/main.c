@@ -28,7 +28,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "app_main.h"
-#include "battery.h"
+#include "batt_adc.h"
 #include "button_app.h"
 #include "buttons.h"
 #include "buzzer.h"
@@ -50,6 +50,8 @@
 #include "purrgo/logger.h"
 #include "purrgo/system_time.h"
 #include "watchdog.h"
+#include "power_port.h"
+#include "sound_port.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -252,9 +254,9 @@ static void stage1_release(void)
 /* Шаг 3.7: одно измерение батареи с замером длительности; в лог - если PURRGO_STAGE3_BATT_LOG. */
 static void battery_report(const char *tag)
 {
-  purrgo_battery_t batt;
+  purrgo_batt_sample_t batt;
   const uint32_t t0 = HAL_GetTick();
-  const bool ok = purrgo_battery_measure(&batt);
+  const bool ok = purrgo_batt_adc_measure(&batt);
   const uint32_t dt = HAL_GetTick() - t0;
 
 #if PURRGO_STAGE3_BATT_LOG
@@ -352,6 +354,15 @@ static uint32_t next_wake_ms(void)
       ms = (btn_ms == 0U) ? 1U : btn_ms;
     }
   }
+  {
+    /* Шаг 9.1.17: конец текущего шага сигнала. */
+    const uint32_t sound_ms = purrgo_sound_port_wait_ms(HAL_GetTick());
+
+    if (sound_ms < ms)
+    {
+      ms = (sound_ms == 0U) ? 1U : sound_ms;
+    }
+  }
   return ms;
 }
 
@@ -447,6 +458,7 @@ int main(void)
 
   /* Шаг 8.1: PA6 и PB6 - выходы в Low, TIM16 выключен (после сброса выводы в analog, CubeMX их не настраивает). */
   purrgo_buzzer_init();
+  purrgo_sound_port_init();
   purrgo_buzzer_log_pins();
 
   /* Шаг 7.1: LPUART1 и LPDMA1 выключены: PA2 и PA3 в analog, тактирование выключено, источник LPUART1 = PCLK3 (CCIPR3 = 0). */
@@ -455,10 +467,10 @@ int main(void)
   /* Шаг 3.6: одно измерение батарей при старте (АЦП включается и полностью выключается внутри). Строка лога нужна
    * всегда, поэтому при старте PURRGO_STAGE3_BATT_LOG не действует. */
   {
-    purrgo_battery_t batt;
+    purrgo_batt_sample_t batt;
     const uint32_t t0 = HAL_GetTick();
 
-    if (purrgo_battery_measure(&batt))
+    if (purrgo_batt_adc_measure(&batt))
     {
       purrgo_log("BATT boot: vdda=%u mV vref_raw=%u pin_raw=%u pin=%u mV pack=%u mV (%lu ms)", (unsigned)batt.vdda_mv,
                  (unsigned)batt.vrefint_raw, (unsigned)batt.pin_raw, (unsigned)batt.pin_mv, (unsigned)batt.pack_mv,
@@ -485,6 +497,8 @@ int main(void)
   purrgo_fs_selftest();
   /* Шаг 9.1.7: проверка display_hal на плате (при выключенном флаге пусто, см. display_selftest.h). */
   purrgo_display_selftest();
+  /* Шаг 9.1.16: PVD включается до монтирования карты (конфигурацию читает приложение). */
+  purrgo_power_port_init();
 #if PURRGO_APP_RUN
   /* Шаг 9.1.10: приложение: дисплей, баннер, ядро (конфигурация с SD), кнопки. */
   purrgo_app_main_init();
@@ -558,6 +572,8 @@ int main(void)
     }
 #endif
 
+    purrgo_sound_port_service(HAL_GetTick());  /* шаг 9.1.17: следующий шаг сигнала или его конец */
+
     purrgo_logger_sd_service(HAL_GetTick());   /* шаг 9.1.5: лог на SD (пусто, пока не включён) */
 
     purrgo_fs_service(HAL_GetTick());          /* шаг 9.1.6: выключить SD после простоя */
@@ -593,6 +609,11 @@ int main(void)
       /* false - будильник не поставлен: спать нельзя, пройти цикл ещё раз. */
       if (purrgo_timebase_wake_arm(next_wake_ms()))
       {
+        if (purrgo_sound_port_busy())
+        {
+          __WFI();   /* шаг 9.1.17: TIM16 в Stop 2 не тактируется, пока звучит сигнал - только Sleep */
+        }
+        else
 #if PURRGO_APP_RUN
         /* Шаг 9.1.10: ядро занято (кадр, поиск) или дисплею нужен опрос через считанные мс: Stop 2 не оправдан, Sleep.
          * Шаг 9.1.12: приём GNSS стоит после ошибки - тоже Sleep, до следующего прохода. */

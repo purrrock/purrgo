@@ -19,6 +19,8 @@
 #include "fs_port.h"
 #include "fs_stats.h"
 #include "gnss_port.h"
+#include "power_port.h"
+#include "sound_port.h"
 #include "log.h"
 #include "main.h"
 #include "stackmon.h"
@@ -105,7 +107,8 @@ static void gnss_poll(uint32_t now)
 /* Нарисовать кадр, если ядро просит и дисплей не читает framebuffer. 80 МГц только на время счёта кадра. */
 static void render_if_due(uint32_t now)
 {
-  if (!purrgo_display_ready_for_render() || !purrgo_app_ui_needs_render(now))
+  /* Шаг 9.1.17: кадр блокирует цикл и меняет частоту шин (тон TIM16 уехал бы), поэтому ждёт конца сигнала. */
+  if (purrgo_sound_port_busy() || !purrgo_display_ready_for_render() || !purrgo_app_ui_needs_render(now))
   {
     return;
   }
@@ -178,7 +181,8 @@ bool purrgo_app_main_busy(void)
   {
     return false;
   }
-  return purrgo_buttons_pending() || (purrgo_display_ready_for_render() && purrgo_app_ui_needs_render(HAL_GetTick()));
+  return purrgo_buttons_pending() ||
+         (!purrgo_sound_port_busy() && purrgo_display_ready_for_render() && purrgo_app_ui_needs_render(HAL_GetTick()));
 }
 
 bool purrgo_app_main_stop2_allowed(void)
@@ -212,6 +216,13 @@ uint32_t purrgo_app_main_next_ms(void)
   if (duty_ms < ms)
   {
     ms = duty_ms;
+  }
+
+  const uint32_t power_ms = purrgo_power_port_next_ms();   /* шаг 9.1.16: подтверждение просадки VDD */
+
+  if (power_ms < ms)
+  {
+    ms = power_ms;
   }
   return ms;
 }

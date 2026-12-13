@@ -1,11 +1,13 @@
 /*
- * Измерение напряжения батарей. См. battery.h.
+ * Измерение напряжения батарей. См. batt_adc.h.
  *
  * Опорой АЦП служит VDDA (3.3 В, неточная), поэтому сначала измеряется внутренний канал VREFINT и по заводской
  * калибровке вычисляется реальное VDDA, затем канал PB1. На каждый канал BATT_SAMPLES преобразований, берётся
  * среднее. Время выборки максимальное: источник - делитель на мегаомных резисторах (скорость не важна).
  */
-#include "battery.h"
+#include "batt_adc.h"
+
+#include "purrgo/hardware_config.h"
 
 #include "adc.h"
 #include "clock.h"
@@ -58,7 +60,7 @@ static bool adc_read_average(uint32_t channel, uint16_t *out_avg)
 }
 
 /* Измерения при включённом и откалиброванном АЦП. */
-static bool measure_adc_on(purrgo_battery_t *out)
+static bool measure_adc_on(purrgo_batt_sample_t *out)
 {
   if (!adc_read_average(ADC_CHANNEL_VREFINT, &out->vrefint_raw) || (out->vrefint_raw == 0U) ||
       !adc_read_average(ADC_CHANNEL_16, &out->pin_raw))
@@ -78,13 +80,13 @@ static bool measure_adc_on(purrgo_battery_t *out)
 
   out->vdda_mv = (uint16_t)vdda_mv;
   out->pin_mv  = (uint16_t)pin_mv;
-  const uint64_t pack_mv = (uint64_t)pin_mv * (PURRGO_BATT_DIV_R_TOP_OHM + PURRGO_BATT_DIV_R_BOTTOM_OHM) /
-                           PURRGO_BATT_DIV_R_BOTTOM_OHM * PURRGO_BATT_CAL_PERMILLE / 1000U;
+  const uint64_t pack_mv = (uint64_t)pin_mv * (PURRGO_HW_BATT_DIV_R_TOP_OHM + PURRGO_HW_BATT_DIV_R_BOTTOM_OHM) /
+                           PURRGO_HW_BATT_DIV_R_BOTTOM_OHM * PURRGO_HW_BATT_CAL_PERMILLE / 1000U;
   out->pack_mv = (uint16_t)pack_mv;
   return true;
 }
 
-bool purrgo_battery_measure(purrgo_battery_t *out)
+bool purrgo_batt_adc_measure(purrgo_batt_sample_t *out)
 {
   bool ok = false;
 

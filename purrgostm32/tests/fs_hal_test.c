@@ -153,6 +153,18 @@ static void test_card_swap(void){
   CHECK(!purrgo_fs_take_card_changed()); CHECK(purrgo_fs_close(f));
 }
 
+static void test_unmount(void){
+  static uint8_t b[16];
+  purrgo_file_t*r=purrgo_fs_open("0:/PURRGO/BIG.BIN",FS_READ); CHECK(r);
+  purrgo_file_t*w=purrgo_fs_open("0:/PURRGO/OFF.TXT",FS_WRITE_CREATE); CHECK(w);
+  CHECK(purrgo_fs_write(w,(const uint8_t*)"abc",3)==3);
+  purrgo_fs_unmount();                                 /* перед POWER OFF: всё закрыто, карта без питания */
+  CHECK(!purrgo_sd_is_on()); CHECK(!purrgo_fs_close(r)); CHECK(!purrgo_fs_take_card_changed());
+  purrgo_fs_unmount(); CHECK(!purrgo_sd_is_on());      /* повторный вызов безвреден */
+  w=purrgo_fs_open("0:/PURRGO/OFF.TXT",FS_READ); CHECK(w);   /* записанное на месте */
+  CHECK(purrgo_fs_read(w,b,16)==3); CHECK(memcmp(b,"abc",3)==0); CHECK(purrgo_fs_close(w));
+}
+
 int main(int argc, char **argv){
   if (argc > 1) s_path = argv[1];
   CHECK(!purrgo_fs_exists("0:/PURRGO/NOPE.BIN"));
@@ -189,6 +201,6 @@ int main(int argc, char **argv){
   test_write();
   test_sd_log();
   test_cache();
-  test_card_swap();
+  test_card_swap(); test_unmount();
   printf("%s (%d fails)\n",fails?"FAILED":"ALL OK",fails); return fails!=0;
 }

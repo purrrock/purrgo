@@ -11,6 +11,9 @@
 #define BUZZER_FREQ_MAX_HZ 20000U
 #define BUZZER_MS_MAX      10000U
 
+static bool s_tone_active;
+static bool s_tone_bridge;
+
 /* Частота тактирования TIM16 (APB2): при предделителе APB2 не 1 таймеры работают на удвоенной. */
 static uint32_t timer_clock_hz(void)
 {
@@ -46,16 +49,43 @@ void purrgo_buzzer_init(void)
   pins_low();
 }
 
-bool purrgo_buzzer_beep(uint32_t freq_hz, uint8_t duty_pct, uint32_t ms, bool bridge)
+void purrgo_buzzer_tone_stop(void)
 {
-  if ((freq_hz < BUZZER_FREQ_MIN_HZ) || (freq_hz > BUZZER_FREQ_MAX_HZ) || (duty_pct == 0U) || (duty_pct > 99U) || (ms == 0U) ||
-      (ms > BUZZER_MS_MAX))
+  if (s_tone_active)
+  {
+    if (s_tone_bridge)
+    {
+      (void)HAL_TIMEx_OCN_Stop(&htim16, TIM_CHANNEL_1);
+    }
+    (void)HAL_TIM_OC_Stop(&htim16, TIM_CHANNEL_1);
+    (void)HAL_TIM_Base_DeInit(&htim16);
+    s_tone_active = false;
+    s_tone_bridge = false;
+  }
+
+  pins_low();
+}
+
+bool purrgo_buzzer_tone_start(uint32_t freq_hz, uint8_t duty_pct, bool bridge)
+{
+  if ((freq_hz < BUZZER_FREQ_MIN_HZ) || (freq_hz > BUZZER_FREQ_MAX_HZ) ||
+      (duty_pct == 0U) || (duty_pct > 99U))
   {
     return false;
   }
 
-  /* Период тона в тактах APB2. Счётчик 16-битный: на 80 МГц низкие тоны не помещаются, тогда нужен предделитель. */
-  const uint32_t ticks = timer_clock_hz() / freq_hz;
+  /* Повторный запуск заменяет предыдущий тон. */
+  purrgo_buzzer_tone_stop();
+
+  const uint32_t timer_hz = timer_clock_hz();
+  const uint32_t ticks = timer_hz / freq_hz;
+
+  if (ticks < 2U)
+  {
+    return false;
+  }
+
+  /* Счётчик 16-битный: при необходимости увеличиваем предделитель. */
   const uint32_t psc = (ticks - 1U) / 65536U;
   uint32_t arr = ticks / (psc + 1U);
 
@@ -67,17 +97,27 @@ bool purrgo_buzzer_beep(uint32_t freq_hz, uint8_t duty_pct, uint32_t ms, bool br
   {
     arr = 65536U;
   }
-  uint32_t ccr = (arr * duty_pct) / 100U;
 
+  uint32_t ccr = (arr * duty_pct) / 100U;
   if (ccr == 0U)
   {
     ccr = 1U;
   }
 
-  MX_TIM16_Init();   /* тактирование TIM16, PA6 и PB6 в AF14 (HAL_TIM_MspPostInit) */
+  MX_TIM16_Init();
+  /*
+   * После MX_TIM16_Init() TIM16 уже инициализирован. С этого места любая ошибка
+   * должна пройти через purrgo_buzzer_tone_stop(), чтобы выключить тактирование
+   * и вернуть выводы в безопасное состояние.
+   */
+  s_tone_active = true;
+  s_tone_bridge = bridge;
+
   __HAL_TIM_SET_PRESCALER(&htim16, psc);
   __HAL_TIM_SET_AUTORELOAD(&htim16, arr - 1U);
-  htim16.Instance->EGR = TIM_EGR_UG;   /* PSC загружается только по событию обновления */
+  __HAL_TIM_SET_COMPARE(&htim16, TIM_CHANNEL_1, ccr);
+  __HAL_TIM_SET_COUNTER(&htim16, 0U);
+  htim16.Instance->EGR = TIM_EGR_UG;
 
   TIM_OC_InitTypeDef oc = {0};
 
@@ -88,31 +128,43 @@ bool purrgo_buzzer_beep(uint32_t freq_hz, uint8_t duty_pct, uint32_t ms, bool br
   oc.OCFastMode = TIM_OCFAST_DISABLE;
   oc.OCIdleState = TIM_OCIDLESTATE_RESET;
   oc.OCNIdleState = TIM_OCNIDLESTATE_RESET;
+
   if (HAL_TIM_OC_ConfigChannel(&htim16, &oc, TIM_CHANNEL_1) != HAL_OK)
   {
-    (void)HAL_TIM_Base_DeInit(&htim16);
-    pins_low();
+    purrgo_buzzer_tone_stop();
     return false;
   }
+
   if (!bridge)
   {
-    pin_low(BUZZER_N_GPIO_Port, BUZZER_N_Pin);   /* PB6 назад в Low, комплементарный канал не запускается */
+    /* PB6 остаётся GPIO-выходом Low, работает только PA6. */
+    pin_low(BUZZER_N_GPIO_Port, BUZZER_N_Pin);
   }
-  (void)HAL_TIM_OC_Start(&htim16, TIM_CHANNEL_1);
-  if (bridge)
+
+  if (HAL_TIM_OC_Start(&htim16, TIM_CHANNEL_1) != HAL_OK)
   {
-    (void)HAL_TIMEx_OCN_Start(&htim16, TIM_CHANNEL_1);
+    purrgo_buzzer_tone_stop();
+    return false;
+  }
+
+  if (bridge && (HAL_TIMEx_OCN_Start(&htim16, TIM_CHANNEL_1) != HAL_OK))
+  {
+    purrgo_buzzer_tone_stop();
+    return false;
+  }
+
+  return true;
+}
+
+bool purrgo_buzzer_beep(uint32_t freq_hz, uint8_t duty_pct, uint32_t ms, bool bridge)
+{
+  if ((ms == 0U) || (ms > BUZZER_MS_MAX) || !purrgo_buzzer_tone_start(freq_hz, duty_pct, bridge))
+  {
+    return false;
   }
 
   HAL_Delay(ms);
-
-  if (bridge)
-  {
-    (void)HAL_TIMEx_OCN_Stop(&htim16, TIM_CHANNEL_1);
-  }
-  (void)HAL_TIM_OC_Stop(&htim16, TIM_CHANNEL_1);
-  (void)HAL_TIM_Base_DeInit(&htim16);   /* тактирование TIM16 отключено */
-  pins_low();
+  purrgo_buzzer_tone_stop();
   return true;
 }
 
