@@ -9,14 +9,6 @@
 #include "log.h"
 #include "main.h"
 
-void purrgo_iwdg_note_reset(uint32_t rcc_csr)
-{
-  if ((rcc_csr & RCC_CSR_IWDGRSTF) != 0U)
-  {
-    purrgo_log("IWDG: previous reset was by the watchdog");
-  }
-}
-
 #if PURRGO_IWDG_ENABLED
 
 #define IWDG_LSI_HZ 32000U

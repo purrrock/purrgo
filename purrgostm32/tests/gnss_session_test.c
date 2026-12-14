@@ -53,9 +53,12 @@ int main(void)
 
   /* Часть ответов есть: повтора нет. Начало кадра UBX тоже "модуль заговорил". */
   purrgo_gnss_session_start(&s, 0U, false);
+  CHECK(!s.heard);   /* шаг 9.1.19: heard - модуль прислал \"$G\" или B5 62 */
   purrgo_gnss_session_byte(&s, 10U, 0xB5U);
+  CHECK(!s.heard);
   purrgo_gnss_session_byte(&s, 10U, 0x62U);
   CHECK(s.state == PURRGO_GNSS_SESSION_SETTLE);
+  CHECK(s.heard);
   purrgo_gnss_session_sent(&s, 400U);
   CHECK(!purrgo_gnss_session_poll(&s, 400U + PURRGO_GNSS_SESSION_ACK_MS, 2U, 5U, false));
   CHECK(s.state == PURRGO_GNSS_SESSION_DONE);

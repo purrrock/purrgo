@@ -18,6 +18,14 @@
 #define PURRGO_GNSS_IO_POLL_MS 250U
 #endif
 
+/* Шаг 9.1.19: шторм ошибок UART: столько ошибок приёма за окно - сообщение об отказе (gnss_link.h о молчании модуля). */
+#ifndef PURRGO_GNSS_ERR_STORM_N
+#define PURRGO_GNSS_ERR_STORM_N 10U
+#endif
+#ifndef PURRGO_GNSS_ERR_STORM_WINDOW_MS
+#define PURRGO_GNSS_ERR_STORM_WINDOW_MS 10000U
+#endif
+
 typedef struct
 {
   uint32_t bytes;       /* принято с включения */
@@ -37,6 +45,14 @@ uint32_t purrgo_gnss_io_next_ms(uint32_t now_ms);
 bool purrgo_gnss_io_stop_ready(void);
 
 void purrgo_gnss_io_stats(purrgo_gnss_io_stats_t *out);
+
+/*
+ * Шаг 9.1.19: запрет включения GNSS (модуль признан неисправным, purrgo/hw_health.h). Пока запрет стоит, purrgo_gnss_power_on()
+ * и purrgo_gnss_restart_profile() ничего не включают: ни читалка, ни трекер не подадут питание неисправному модулю. Само
+ * выключение делает вызывающий (port/node_control.c). Снимается пробой.
+ */
+void purrgo_gnss_set_disabled(bool disabled);
+bool purrgo_gnss_is_disabled(void);
 
 /* Строка в лог: режимы PA2/PA3 и тактирование LPUART1/LPDMA1. */
 void purrgo_gnss_io_log_state(void);

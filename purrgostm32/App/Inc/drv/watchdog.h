@@ -31,9 +31,6 @@
 #define PURRGO_IWDG_ENABLED 0
 #endif
 
-/* Запомнить причину сброса (RCC->CSR до очистки флагов): при сбросе от IWDG строка в лог. */
-void purrgo_iwdg_note_reset(uint32_t rcc_csr);
-
 /* Запустить IWDG (при PURRGO_STAGE8_IWDG_S = 0 только строка в лог). */
 void purrgo_iwdg_start(void);
 

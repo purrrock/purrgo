@@ -49,6 +49,8 @@
 #include "logger_port.h"
 #include "purrgo/logger.h"
 #include "purrgo/system_time.h"
+#include "node_port.h"
+#include "reset_guard.h"
 #include "watchdog.h"
 #include "power_port.h"
 #include "sound_port.h"
@@ -425,6 +427,10 @@ int main(void)
   /* Шаг 6.1: так же сразу выключаем SPI1, включённый генерируемым MX_SPI1_Init(), и усыпляем линии HAT: RST, SCK, MOSI, DC,
    * CS в Low, BUSY в analog (hat_power.c). Включается только на время работы с дисплеем (шаг 6.2). */
   purrgo_hat_sleep_lines();
+  /* Шаг 9.1.19: причина сброса и счётчик аварийных перезапусков (reset_guard.h) - до проверки таймбазы: не запустившаяся
+   * таймбаза тоже аварийный перезапуск. Флаги сброса RCC очищаются внутри, поэтому RCC->CSR запоминается здесь. */
+  const uint32_t boot_csr = RCC->CSR;
+  const bool boot_halt = purrgo_reset_guard_early(boot_csr);
   /* Таймбаза на LPTIM1 не запустилась (LSI или LPTIM1): светодиод горит постоянно, дальше не идём. */
   if (!purrgo_timebase_ready())
   {
@@ -441,10 +447,9 @@ int main(void)
   alive_led_blink(300);
 
   /* Шаг 3.3: одна строка в лог при старте (причина сброса), затем флаги сброса очищаются. */
-  purrgo_log("PurrGO 7.1: boot, RCC_CSR=0x%08lX", (unsigned long)RCC->CSR);
+  purrgo_log("PurrGO 7.1: boot, RCC_CSR=0x%08lX", (unsigned long)boot_csr);
   purrgo_logger_init();   /* шаг 9.1.3: логгер ядра */
-  purrgo_iwdg_note_reset(RCC->CSR);   /* шаг 8.2: причина сброса (IWDG, option byte loader) до очистки флагов */
-  __HAL_RCC_CLEAR_RESET_FLAGS();
+  purrgo_reset_guard_log();   /* шаг 9.1.19: причина сброса (IWDG, HardFault), счётчик перезапусков, останов */
   /* Шаг 4.1: контроль выключенного состояния по фактическим уровням выводов (оба должны быть 0). */
   purrgo_log("GNSS: off, GNSS_PWR=%d GNSS_EN=%d", (int)HAL_GPIO_ReadPin(GNSS_PWR_GPIO_Port, GNSS_PWR_Pin),
              (int)HAL_GPIO_ReadPin(GNSS_EN_GPIO_Port, GNSS_EN_Pin));
@@ -463,6 +468,12 @@ int main(void)
 
   /* Шаг 7.1: LPUART1 и LPDMA1 выключены: PA2 и PA3 в analog, тактирование выключено, источник LPUART1 = PCLK3 (CCIPR3 = 0). */
   purrgo_gnss_io_log_state();
+
+  /* Шаг 9.1.19: слишком много аварийных перезапусков подряд - не стартовать, всё выключить и уснуть (до выключателя батарей). */
+  if (boot_halt)
+  {
+    purrgo_reset_guard_halt();
+  }
 
   /* Шаг 3.6: одно измерение батарей при старте (АЦП включается и полностью выключается внутри). Строка лога нужна
    * всегда, поэтому при старте PURRGO_STAGE3_BATT_LOG не действует. */
@@ -519,6 +530,16 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
     purrgo_iwdg_refresh();     /* шаг 8.2: каждое пробуждение (пусто, пока IWDG не запущен) */
+    purrgo_reset_guard_service(HAL_GetTick());   /* шаг 9.1.19: после 5 минут работы счётчик перезапусков обнуляется */
+#if (PURRGO_STAGE9_FAULT_INJECT) & PURRGO_FAULT_INJECT_HANG
+    if (HAL_GetTick() > (PURRGO_FAULT_INJECT_HANG_S * 1000UL))
+    {
+      purrgo_log("FAULT INJECT: main loop hangs now, IWDG must reset the MCU");
+      for (;;)
+      {
+      }
+    }
+#endif
     purrgo_clkdump_report();   /* шаг 3.5e: снимок, сделанный перед последним сном (пусто, если флаг выключен) */
     /* Всё время в Stop 2. Будят кнопки K1..K4 и смена уровня на PWR_SRC (EXTI):
      * смена источника питания - две вспышки светодиода, затем снова сон.
@@ -695,10 +716,8 @@ void Error_Handler(void)
 {
   /* USER CODE BEGIN Error_Handler_Debug */
   /* User can add his own implementation to report the HAL error return state */
-  __disable_irq();
-  while (1)
-  {
-  }
+  /* Шаг 9.1.19: метка и программный сброс; PURRGO_BOOT_GUARD_MAX таких перезапусков подряд - останов (reset_guard.h). */
+  purrgo_reset_guard_fault_reset();
   /* USER CODE END Error_Handler_Debug */
 }
 #ifdef USE_FULL_ASSERT

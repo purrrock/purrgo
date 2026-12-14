@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include "ff.h"
 #include "diskio.h"
+#include "purrgo/hw_fault.h"
 #include "sd_drv.h"
 #include "log.h"
 #include "logger_port.h"
@@ -34,6 +35,13 @@ static FILE *img; static bool on; static int power_cycles; static int disk_reads
 bool purrgo_sd_power_on(void){ if(!on){ img=fopen(s_path,"r+b"); on=img!=NULL; power_cycles++;} return on; }
 void purrgo_sd_power_off(void){ if(on){ fclose(img); on=false;} }
 bool purrgo_sd_is_on(void){ return on; }
+static bool card_seen = true;
+bool purrgo_sd_card_seen(void){ return card_seen; }
+/* Шаг 9.1.19: отказы узла SD (hw_fault.h): счётчики вместо настоящего модуля. */
+static int faults, clears; static bool fault_active;
+void purrgo_hw_fault(purrgo_hw_t hw, const char *fmt, ...){ (void)fmt; if(hw==PURRGO_HWF_SD){ faults++; fault_active=true; } }
+void purrgo_hw_fault_clear(purrgo_hw_t hw){ if(hw==PURRGO_HWF_SD){ clears++; fault_active=false; } }
+bool purrgo_hw_fault_active(purrgo_hw_t hw){ return hw==PURRGO_HWF_SD && fault_active; }
 DSTATUS disk_status(BYTE p){(void)p; return on?0:STA_NOINIT;}
 DSTATUS disk_initialize(BYTE p){return disk_status(p);}
 DRESULT disk_read(BYTE p, BYTE*b, LBA_t s, UINT c){(void)p; if(!on) return RES_NOTRDY; disk_reads++; fseek(img,(long)s*512,SEEK_SET); return fread(b,512,c,img)==c?RES_OK:RES_ERROR;}
@@ -53,6 +61,31 @@ static int fails=0;
 static uint32_t slurp(const char *path, char *out, uint32_t size){ purrgo_file_t *f=purrgo_fs_open(path,FS_READ); uint32_t n=0;
   if(f){ n=purrgo_fs_read(f,(uint8_t*)out,size-1); purrgo_fs_close(f);} out[n]=0; return n; }
 static bool put(purrgo_file_t *f, const char *t){ return purrgo_fs_write(f,(const uint8_t*)t,(uint32_t)strlen(t))==strlen(t); }
+
+/* Шаг 9.1.19: отказ SD (карта не отвечает, мусорный том, карты нет), отключение и проба. */
+static void test_node(void){
+  purrgo_fs_idle_hint(); CHECK(!purrgo_sd_is_on());
+  faults=0; clears=0; fault_active=false;
+  /* Карта не отвечает при включении, Detect говорит: на месте - отказ. */
+  const char *saved=s_path; s_path="no_such_image.img";
+  CHECK(!purrgo_fs_exists(purrgo_fs_get_config_path())); CHECK(faults==1 && fault_active);
+  /* Карты нет (Detect): отказа нет, эпизод закрыт. */
+  card_seen=false; CHECK(!purrgo_fs_exists(purrgo_fs_get_config_path())); CHECK(faults==1 && !fault_active && clears==1);
+  card_seen=true; s_path=saved;
+  /* Карта снова работает: успешное монтирование закрывает эпизод. */
+  CHECK(purrgo_fs_exists(purrgo_fs_get_config_path())); CHECK(!fault_active);
+  /* Отключение: карта обесточена, обращения не включают её и не шумят отказами, проба возвращает. */
+  purrgo_fs_node_disable(); CHECK(purrgo_fs_is_disabled()); CHECK(!purrgo_sd_is_on());
+  int pc=power_cycles, f0=faults;
+  CHECK(!purrgo_fs_exists(purrgo_fs_get_config_path())); CHECK(!purrgo_fs_open(purrgo_fs_get_config_path(),FS_READ));
+  CHECK(!purrgo_sd_is_on() && power_cycles==pc && faults==f0);
+  CHECK(purrgo_fs_node_probe()); CHECK(!purrgo_fs_is_disabled()); CHECK(!purrgo_sd_is_on());   /* после пробы карта выключена */
+  CHECK(purrgo_fs_exists(purrgo_fs_get_config_path()));
+  /* Проба при мёртвой карте: false, новый отказ, узел остаётся рабочим для следующей пробы. */
+  purrgo_fs_node_disable(); s_path="no_such_image.img"; f0=faults;
+  CHECK(!purrgo_fs_node_probe()); CHECK(faults==f0+1); CHECK(!purrgo_sd_is_on());
+  s_path=saved; purrgo_fs_node_disable(); CHECK(purrgo_fs_node_probe()); fault_active=false;
+}
 
 static void test_write(void){
   char t[256]; uint32_t sz=0;
@@ -202,5 +235,6 @@ int main(int argc, char **argv){
   test_sd_log();
   test_cache();
   test_card_swap(); test_unmount();
+  test_node();
   printf("%s (%d fails)\n",fails?"FAILED":"ALL OK",fails); return fails!=0;
 }

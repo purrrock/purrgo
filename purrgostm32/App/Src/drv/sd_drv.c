@@ -321,6 +321,31 @@ void purrgo_sd_init(void)
   s_on = false;
 }
 
+/* Detect_SD на последней попытке включения (до снятия питания при неудаче); по умолчанию - карта на месте. */
+static bool s_card_seen = true;
+
+
+/* Detect_SD (PB10) должен быть входом с подтяжкой: вызывается между включением ключа и снятием питания. */
+static bool detect_card_seen(void)
+{
+#if PURRGO_SD_DETECT_ACTIVE_HIGH == 2
+  return true;
+#else
+  const GPIO_PinState level = HAL_GPIO_ReadPin(Detect_SD_GPIO_Port, Detect_SD_Pin);
+
+  return (level == GPIO_PIN_SET) == (PURRGO_SD_DETECT_ACTIVE_HIGH != 0);
+#endif
+}
+
+bool purrgo_sd_card_seen(void)
+{
+  if (s_on)
+  {
+    s_card_seen = detect_card_seen();   /* карта под питанием: PB10 - вход с подтяжкой */
+  }
+  return s_card_seen;
+}
+
 bool purrgo_sd_power_on(void)
 {
   if (s_on)
@@ -353,6 +378,7 @@ bool purrgo_sd_power_on(void)
   spi_set_prescaler(spi_prescaler(SD_SPI_MAX_HZ_INIT));
 
   const sd_spi_res_t r = sd_spi_init(&s_card, &s_port);
+  s_card_seen = detect_card_seen();   /* до снятия питания: потом PB10 уходит в Analog */
   if (r != SD_SPI_OK)
   {
     purrgo_log("SD: init failed (%d), Detect_SD=%d MISO=%d SPI2 CR1=%08lX CFG1=%08lX CFG2=%08lX SR=%08lX", (int)r,

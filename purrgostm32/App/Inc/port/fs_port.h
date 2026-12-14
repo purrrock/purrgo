@@ -38,6 +38,16 @@ bool purrgo_fs_take_card_changed(void);
  */
 void purrgo_fs_unmount(void);
 
+/*
+ * Шаг 9.1.19: узел SD признан неисправным (purrgo/hw_health.h). purrgo_fs_node_disable(): том сбрасывается, открытые указатели
+ * недействительны, питание снято, дальше карта не включается (fs_hal возвращает ошибки, как при отсутствии карты).
+ * purrgo_fs_node_probe(): запрет снят, карта включена и том смонтирован (блокирует на десятки - сотни мс); true - карта
+ * ответила, узел сообщил purrgo_hw_fault_clear(). После пробы карта выключается.
+ */
+void purrgo_fs_node_disable(void);
+bool purrgo_fs_node_probe(void);
+bool purrgo_fs_is_disabled(void);
+
 /* Вызывать из главного цикла: выключить карту, если вышел срок простоя. */
 void purrgo_fs_service(uint32_t now_ms);
 

@@ -79,6 +79,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     App/Src/drv/batt_adc.c
     App/Src/drv/buttons.c
+    App/Src/drv/reset_guard.c
     App/Src/drv/buzzer.c
     App/Src/app/app_main.c
     App/Src/app/button_app.c
@@ -88,6 +89,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Src/drv/eink.c
     App/Src/app/eink_selftest.c
     App/Src/app/fs_selftest.c
+    App/Src/drv/gnss_link.c
     App/Src/drv/gnss_power.c
     App/Src/drv/gnss_session.c
     App/Src/drv/hat_power.c
@@ -114,7 +116,7 @@ set(PURRGO_PORT_SOURCES
     App/Src/port/fs_hal.c
     App/Src/port/gnss_io.c
     App/Src/port/logger.c
-    App/Src/port/platform_stubs.c
+    App/Src/port/node_control.c
     App/Src/port/power.c
     App/Src/port/sound.c
     App/Src/port/system_time.c

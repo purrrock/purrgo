@@ -23,6 +23,7 @@
  */
 #include "purrgo/fs_hal.h"
 
+#include "purrgo/hw_fault.h"
 #include "purrgo/logger.h"
 #include "purrgo/purrgo_format.h"
 
@@ -32,6 +33,7 @@
 #include "diskio.h"
 #include "fs_port.h"
 #include "fs_stats.h"
+#include "node_port.h"
 #include "sd_drv.h"
 
 #include <stdbool.h>
@@ -86,6 +88,7 @@ static struct purrgo_dir_s  s_dirs[FS_MAX_DIRS];
 static uint32_t s_last_use_ms;   /* отсчёт простоя для парковки */
 static uint32_t s_vol_id;        /* серийный номер смонтированного тома (проверка, что после мягкой парковки та же карта) */
 static bool     s_card_changed;  /* карта оказалась другой: ждёт purrgo_fs_take_card_changed() */
+static bool     s_disabled;      /* узел SD признан неисправным (hw_health.h): карта не включается до пробы */
 /* Буфер многосекторного чтения. */
 static uint8_t s_ra_buf[PURRGO_FS_READ_AHEAD_MAX_SECTORS * PURRGO_FS_SECTOR_SIZE] __attribute__((aligned(4)));
 
@@ -184,10 +187,53 @@ static bool sd_power_on_timed(void)
   return purrgo_sd_power_on();
 }
 
-/* Карта включена и том смонтирован. false - карты нет или она не ответила (питание в этом случае уже снято). */
+/*
+ * Сбой карты (hw_health.h). Карты нет (Detect_SD) - действие пользователя, а не отказ: эпизод сбоя заканчивается.
+ * Сообщение с кодом уходит в лог и счётчик отказов, звук один на эпизод.
+ */
+static void sd_fault(const char *what, int code)
+{
+  if (purrgo_sd_card_seen())
+  {
+    purrgo_hw_fault(PURRGO_HWF_SD, "%s (%d)", what, code);
+  }
+  else
+  {
+    PURRGO_LOGW("fs: no card (Detect_SD), %s (%d)", what, code);
+    purrgo_hw_fault_clear(PURRGO_HWF_SD);
+  }
+}
+
+/* Ошибка FatFs при обмене с уже смонтированной картой: сбой железа, а не ошибка файла. */
+static void io_error(FRESULT fr)
+{
+  if ((fr == FR_DISK_ERR) || (fr == FR_NOT_READY) || (fr == FR_INT_ERR))
+  {
+    sd_fault("I/O error", (int)fr);
+  }
+}
+
+/* Обмен с картой прошёл: открытый эпизод сбоя (разовая ошибка) закончен. */
+static void io_ok(void)
+{
+  if (purrgo_hw_fault_active(PURRGO_HWF_SD))
+  {
+    purrgo_hw_fault_clear(PURRGO_HWF_SD);
+  }
+}
+
+/* Карта включена и том смонтирован. false - карты нет, она не ответила или узел отключён (питание в этом случае снято). */
 static bool fs_ready(void)
 {
   s_last_use_ms = purrgo_system_time_ms();
+  if (s_disabled)
+  {
+    return false;
+  }
+#if (PURRGO_STAGE9_FAULT_INJECT) & PURRGO_FAULT_INJECT_SD
+  purrgo_hw_fault(PURRGO_HWF_SD, "injected: card does not answer");
+  return false;
+#endif
   if (s_mounted && purrgo_sd_is_on())
   {
     return true;
@@ -196,10 +242,16 @@ static bool fs_ready(void)
   {
     /* Мягкая парковка: питание снято, том и открытые файлы на месте. Включить и убедиться, что карта та же. */
     uint32_t id = 0U;
+    const bool on = sd_power_on_timed();
 
-    if (sd_power_on_timed() && read_vol_id(&id) && (id == s_vol_id))
+    if (on && read_vol_id(&id) && (id == s_vol_id))
     {
+      io_ok();
       return true;
+    }
+    if (!on)
+    {
+      sd_fault("power on / init after soft park failed", 0);
     }
     PURRGO_LOGE("fs: card after soft park is gone or changed, volume dropped");
     drop_volume();
@@ -210,6 +262,7 @@ static bool fs_ready(void)
   if (!sd_power_on_timed())
   {
     PURRGO_LOGE("fs: SD power on / init failed");
+    sd_fault("power on / init failed", 0);
     return false;
   }
   const FRESULT fr = f_mount(&s_fs, "0:", 1);
@@ -218,10 +271,12 @@ static bool fs_ready(void)
   {
     PURRGO_LOGE("fs: f_mount failed: %d", (int)fr);
     (void)f_mount(NULL, "0:", 0);
+    sd_fault("mount failed", (int)fr);
     purrgo_sd_power_off();
     return false;
   }
   s_mounted = true;
+  io_ok();
   make_tree();
   return true;
 }
@@ -239,6 +294,35 @@ void purrgo_fs_unmount(void)
   }
   drop_volume();
   s_card_changed = false;
+}
+
+void purrgo_fs_node_disable(void)
+{
+  s_disabled = true;
+  /* Ядро файлы трека и карты уже закрыло (best effort). Оставшиеся указатели делаем недействительными, не обращаясь к карте
+   * (она может не отвечать): том сбрасывается, питание снимается. */
+  drop_volume();
+  s_card_changed = false;
+  PURRGO_LOGW("fs: SD node is switched off");
+}
+
+bool purrgo_fs_node_probe(void)
+{
+  s_disabled = false;
+
+  const bool ok = fs_ready();
+
+  if (ok)
+  {
+    purrgo_hw_fault_clear(PURRGO_HWF_SD);   /* проба удалась: узел сообщает, что исправен */
+    purrgo_fs_idle_hint();                  /* карта нужна была только для пробы */
+  }
+  return ok;
+}
+
+bool purrgo_fs_is_disabled(void)
+{
+  return s_disabled;
 }
 
 /* Карту можно выключить: нет каталогов и файлов на запись (файлы на чтение при мягкой парковке сохраняются). */
@@ -311,6 +395,7 @@ void purrgo_fs_service(uint32_t now_ms)
 /* Ошибка обмена с картой: выключить её, если это ничего не оборвёт (открытых объектов нет). */
 static void drop_card_on_error(FRESULT fr)
 {
+  io_error(fr);
   if ((fr == FR_DISK_ERR) || (fr == FR_NOT_READY))
   {
     purrgo_fs_idle_hint();
@@ -479,8 +564,10 @@ static const uint8_t *read_miss(purrgo_file_t *file, uint32_t sector, uint32_t *
   if ((fr != FR_OK) || (got <= wanted))
   {
     PURRGO_LOGE("fs_read: error %d at sector %lu", (int)fr, (unsigned long)sector);
+    io_error(fr);
     return NULL;
   }
+  io_ok();
   file->ra_cur = (uint8_t)n;
   file->ra_next = base + ((uint32_t)got + PURRGO_FS_SECTOR_SIZE - 1U) / PURRGO_FS_SECTOR_SIZE;
 
@@ -600,6 +687,10 @@ bool purrgo_fs_close(purrgo_file_t *file)
   purrgo_fs_cache_drop((uint8_t)(file - s_files));
   s_last_use_ms = purrgo_system_time_ms();   /* простой отсчитывается от последнего закрытия */
   drop_card_on_error(fr);
+  if (fr == FR_OK)
+  {
+    io_ok();
+  }
   return fr == FR_OK;
 }
 
@@ -700,12 +791,17 @@ uint32_t purrgo_fs_write(purrgo_file_t *file, const uint8_t *data, uint32_t size
   if (fr != FR_OK)
   {
     PURRGO_LOGE("fs_write: error %d", (int)fr);
+    io_error(fr);
   }
   else if (put < size)
   {
     /* Полный том: FatFs возвращает FR_OK и меньшее число байт. */
     s_write_no_space = true;
     PURRGO_LOGE("fs_write: no space left on card (%u of %u bytes)", (unsigned)put, (unsigned)size);
+  }
+  else
+  {
+    io_ok();
   }
   return (uint32_t)put;
 }
@@ -731,6 +827,7 @@ bool purrgo_fs_truncate(purrgo_file_t *file, uint32_t size)
   if (fr != FR_OK)
   {
     PURRGO_LOGE("fs_truncate: error %d", (int)fr);
+    io_error(fr);
   }
   return fr == FR_OK;
 }
@@ -746,6 +843,11 @@ bool purrgo_fs_sync(purrgo_file_t *file)
   if (fr != FR_OK)
   {
     PURRGO_LOGE("fs_sync: error %d", (int)fr);
+    io_error(fr);
+  }
+  else
+  {
+    io_ok();
   }
   return fr == FR_OK;
 }

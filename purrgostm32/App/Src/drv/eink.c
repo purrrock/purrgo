@@ -9,9 +9,12 @@
 
 #include "epd4g.h"
 #include "epd4g_bw.h"
+#include "purrgo/hw_fault.h"
+
 #include "hat_power.h"
 #include "log.h"
 #include "main.h"
+#include "node_port.h"
 #include "watchdog.h"
 
 /* Полное обновление в 4 gray: FAST ~3 с, DEEP ~5 с. В 1 bit: NORMAL ~2 с (температурная компенсация), FAST ~1 с. */
@@ -49,6 +52,21 @@ static uint32_t s_retry_at;
 static bool s_have_retry;
 static uint8_t s_failures;
 static bool s_failed;
+
+/*
+ * Шаг 9.1.19: дисплей признан неисправным (purrgo/hw_health.h). После последней попытки показать причину панель отключается
+ * насовсем (до перезапуска прибора): операция прервана, запросы сняты, HAT спит, новые обновления игнорируются.
+ *   s_disable_pending    отключение заказано; панель отключается, когда последний кадр прошёл и HAT заснул, когда последняя
+ *                        попытка не удалась, либо по сроку s_disable_deadline;
+ *   s_disable_not_before раньше этого момента не отключать: ядро ещё не успело заказать кадр с причиной (заказ идёт после
+ *                        решения о неисправности).
+ */
+#define EINK_DISABLE_GRACE_MS    500U
+#define EINK_DISABLE_DEADLINE_MS 45000U
+static bool s_disabled;
+static bool s_disable_pending;
+static uint32_t s_disable_not_before;
+static uint32_t s_disable_deadline;
 
 /* Контроль сна HAT (hat_sleep(), hat_wake(), log_stats()). */
 static uint32_t s_hat_t0;          /* момент последней смены состояния HAT, HAL_GetTick() */
@@ -151,9 +169,49 @@ static void panel_abort(void)
   s_analog_unsure = !purrgo_hat_asleep();
 }
 
+/* Отключить панель: операция прервана, запросы сняты, HAT в сон; обновления больше не запускаются. */
+static void disable_now(void)
+{
+  panel_abort();
+  if (s_analog_unsure)
+  {
+    /* Блокирующе: линии HAT гасим только после выключения аналога. Ошибка (панель не отвечает) здесь уже неважна: дисплей
+     * отключается насовсем, а RST = 0 - последнее средство. */
+    (void)epd4g_force_power_off();
+    s_analog_unsure = false;
+  }
+  s_op = OP_NONE;
+  s_req_full = false;
+  s_req_region = false;
+  s_have_retry = false;
+  s_failed = false;
+  invalidate_panel();
+  hat_sleep("disabled");
+  s_disabled = true;
+  s_disable_pending = false;
+  purrgo_log("E-Ink: display switched off after a fault");
+}
+
+static bool disable_due(uint32_t now)
+{
+  if (time_reached(now, s_disable_deadline))
+  {
+    return true;
+  }
+  return time_reached(now, s_disable_not_before) && !request_pending() && (s_op == OP_NONE) && !epd4g_is_busy() &&
+         (purrgo_hat_asleep() || (s_hw == HW_OFF));
+}
+
 static void op_done(int rc, uint32_t now)
 {
   const eink_op_t op = s_op;
+
+#if (PURRGO_STAGE9_FAULT_INJECT) & PURRGO_FAULT_INJECT_DISPLAY
+  if ((op == OP_INIT) || (op == OP_FULL) || (op == OP_PARTIAL))
+  {
+    rc = EPD4G_ERR_IO;   /* имитация отказа панели */
+  }
+#endif
 
   s_op = OP_NONE;
   s_idle_since = now;
@@ -165,21 +223,22 @@ static void op_done(int rc, uint32_t now)
     hat_sleep("force-off");
     if (rc != EPD4G_OK)
     {
-      purrgo_log("E-Ink: analog force power-off failed, rc=%d", rc);
+      purrgo_hw_fault(PURRGO_HWF_DISPLAY, "E-Ink analog power-off failed, rc=%d", rc);
     }
     return;
   }
 
   if (rc != EPD4G_OK)
   {
-    purrgo_log("E-Ink: %s failed, rc=%d, panel will be re-initialised", op_name(op), rc);
+    purrgo_hw_fault(PURRGO_HWF_DISPLAY, "E-Ink op %s failed, rc=%d, panel will be re-initialised", op_name(op), rc);
     panel_abort();
     invalidate_panel();
     if (op == OP_INIT || op == OP_FULL || op == OP_PARTIAL)
     {
       if (++s_failures >= PURRGO_EINK_MAX_FAILURES)
       {
-        s_req_full = false;   /* дальше без повторов: решение об отказе дисплея - шаг 9.1.18 */
+        /* Страховка: решение об отказе принимает hw_health (4 сбоя за 2 минуты), здесь повторы просто прекращаются. */
+        s_req_full = false;
         s_req_region = false;
         s_failed = true;
         s_failures = 0U;
@@ -192,8 +251,13 @@ static void op_done(int rc, uint32_t now)
         s_have_retry = true;
       }
     }
+    if (s_disable_pending && time_reached(now, s_disable_not_before))
+    {
+      disable_now();   /* последняя попытка показать причину не удалась */
+    }
     return;
   }
+  purrgo_hw_fault_clear(PURRGO_HWF_DISPLAY);   /* операция панели прошла: эпизод сбоя закончен */
 
   switch (op)
   {
@@ -381,6 +445,8 @@ void purrgo_eink_init(const uint8_t *framebuffer)
   s_analog_unsure = false;
   s_failures = 0U;
   s_failed = false;
+  s_disabled = false;
+  s_disable_pending = false;
   s_idle_since = HAL_GetTick();
   s_hat_t0 = s_idle_since;   /* HAT к этому моменту уже спит (main.c: purrgo_hat_sleep_lines() при старте) */
   s_hat_awake_ms = 0U;
@@ -393,6 +459,10 @@ void purrgo_eink_init(const uint8_t *framebuffer)
 
 void purrgo_eink_set_mode(display_mode_t mode)
 {
+  if (s_disabled)
+  {
+    return;
+  }
   if (mode != s_target_mode)
   {
     s_target_mode = mode;
@@ -403,13 +473,17 @@ void purrgo_eink_set_mode(display_mode_t mode)
 
 void purrgo_eink_request_full(void)
 {
+  if (s_disabled)
+  {
+    return;
+  }
   s_req_full = true;
   s_failed = false;
 }
 
 void purrgo_eink_request_region(int16_t x, int16_t y, int16_t w, int16_t h)
 {
-  if (w <= 0 || h <= 0)
+  if (s_disabled || w <= 0 || h <= 0)
   {
     return;
   }
@@ -454,6 +528,16 @@ uint8_t purrgo_eink_partial_count(void)
 void purrgo_eink_poll(void)
 {
   const uint32_t now = HAL_GetTick();
+
+  if (s_disabled)
+  {
+    return;
+  }
+  if (s_disable_pending && disable_due(now))
+  {
+    disable_now();
+    return;
+  }
 
   /*
    * epd4g_poll() вызывается всегда, не только при своей операции: именно он запускает автоматическое выключение
@@ -513,6 +597,10 @@ uint32_t purrgo_eink_wait_ms(bool *on_busy)
   {
     *on_busy = false;
   }
+  if (s_disabled)
+  {
+    return PURRGO_EINK_WAIT_FOREVER;
+  }
   if (s_analog_unsure)
   {
     return 0U;
@@ -566,6 +654,17 @@ uint32_t purrgo_eink_wait_ms(bool *on_busy)
       ms = wd_ms;
     }
   }
+
+  /* Шаг 9.1.19: срок отключения неисправной панели. */
+  if (s_disable_pending)
+  {
+    const uint32_t disable_ms = left_ms(now, s_disable_deadline);
+
+    if (disable_ms < ms)
+    {
+      ms = disable_ms;
+    }
+  }
   return ms;
 }
 
@@ -592,7 +691,7 @@ bool purrgo_eink_wait(void)
   {
     if ((uint32_t)(HAL_GetTick() - t0) > PURRGO_EINK_WAIT_LIMIT_MS)
     {
-      purrgo_log("E-Ink: wait timeout, dropping pending update");
+      purrgo_hw_fault(PURRGO_HWF_DISPLAY, "E-Ink wait timeout, dropping pending update");
       panel_abort();
       s_op = OP_NONE;
       s_req_full = false;
@@ -613,6 +712,10 @@ bool purrgo_eink_wait(void)
 
 void purrgo_eink_sleep(void)
 {
+  if (s_disabled)
+  {
+    return;   /* панель уже отключена, HAT спит */
+  }
   (void)purrgo_eink_wait();
 
   /* Дождаться и обычных заданий библиотеки (автоотключение аналога), которых purrgo_eink_is_busy() не видит. */
@@ -653,4 +756,44 @@ void purrgo_eink_sleep(void)
     s_ram_lost = true;
   }
   s_idle_since = HAL_GetTick();
+}
+
+void purrgo_eink_disable_on_fault(void)
+{
+  if (s_disabled || s_disable_pending)
+  {
+    return;
+  }
+
+  const uint32_t now = HAL_GetTick();
+
+  s_disable_pending = true;
+  s_disable_not_before = now + EINK_DISABLE_GRACE_MS;
+  s_disable_deadline = now + EINK_DISABLE_DEADLINE_MS;
+}
+
+bool purrgo_eink_is_disabled(void)
+{
+  return s_disabled;
+}
+
+void purrgo_eink_hat_off_after_reset(void)
+{
+  /* После аварийного сброса аналог мог остаться включённым (обновление прервано), библиотека об этом не знает. Линии HAT
+   * возвращаются (SPI1 включается с делителем по частоте шины), аналог выключается принудительно, и только потом линии гасятся.
+   * При ошибке RST = 0 - последнее средство. */
+  hat_wake();
+
+  int rc = epd4g_force_power_off();
+
+  if (rc != EPD4G_OK)
+  {
+    purrgo_log("E-Ink: forced analog off after reset failed (%d), retry", rc);
+    rc = epd4g_force_power_off();
+  }
+  if (rc != EPD4G_OK)
+  {
+    purrgo_log("E-Ink: analog off after reset failed (%d), HAT is forced to sleep (RST = 0)", rc);
+  }
+  hat_sleep("after reset");
 }

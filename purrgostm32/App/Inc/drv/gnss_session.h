@@ -47,6 +47,7 @@ typedef struct
   purrgo_gnss_cfg_mode_t mode;
   bool persist;        /* текущий профиль пишется в BBR */
   bool bbr_known;      /* такая настройка уже подтверждена (живёт между включениями модуля) */
+  bool heard;          /* с start() модуль прислал начало NMEA ("$G") или кадра UBX (B5 62): связь живая (9.1.19) */
 } purrgo_gnss_session_t;
 
 /* Модуль только что включён или сменился профиль. */

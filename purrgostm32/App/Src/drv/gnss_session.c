@@ -34,6 +34,7 @@ void purrgo_gnss_session_start(purrgo_gnss_session_t *s, uint32_t now_ms, bool p
 {
   s->tries = 0U;
   s->history = 0U;
+  s->heard = false;
   s->persist = persist;
   s->mode = PURRGO_GNSS_CFG_SENT;
   if (persist && s->bbr_known)
@@ -62,6 +63,10 @@ void purrgo_gnss_session_byte(purrgo_gnss_session_t *s, uint32_t now_ms, uint8_t
   const bool ubx = ((s->history & 0xFFFFU) == 0xB562U);
   const bool pvt = (s->history == 0xB5620107U);
 
+  if (nmea || ubx)
+  {
+    s->heard = true;
+  }
   if (s->state == PURRGO_GNSS_SESSION_WAIT_KEPT)
   {
     if (pvt)

@@ -7,15 +7,19 @@
  */
 #include "gnss_port.h"
 
+#include "gnss_link.h"
 #include "gnss_power.h"
 #include "gnss_session.h"
 #include "log.h"
+#include "node_port.h"
 
 #include "lpdma.h"
 #include "main.h"
 #include "usart.h"
 
 #include "purrgo/gnss_duty.h"
+#include "purrgo/hw_fault.h"
+#include "purrgo/logger.h"
 #include "purrgo/gnss_receiver.h"
 #include "purrgo/gnss_ubx.h"
 
@@ -38,6 +42,16 @@ static purrgo_gnss_io_stats_t s_stats;
 static purrgo_gnss_profile_t s_profile = PURRGO_GNSS_PROFILE_NAV;
 static purrgo_gnss_session_t s_session;   /* bbr_known живёт между включениями модуля */
 static purrgo_gnss_cfg_mode_t s_mode_seen;
+
+/* Шаг 9.1.19: отказы узла (hw_health.h). */
+static bool s_disabled;                 /* модуль признан неисправным: не включать до пробы */
+static purrgo_gnss_link_t s_link;       /* связь с модулем: молчит, не тот протокол, замолчал */
+static bool s_restart_reported;         /* о неудачном перезапуске приёма уже сообщено (иначе каждый проход - новое событие) */
+static uint32_t s_err_seen;             /* ошибок UART учтено монитором шторма */
+static uint32_t s_err_win_ms;           /* начало окна подсчёта ошибок */
+static uint32_t s_err_win_n;
+static uint32_t s_err_last_ms;
+static bool s_storm;                    /* шторм ошибок: связь живой не считается */
 
 static void session_start(void)
 {
@@ -183,7 +197,8 @@ static void tx_frame(const uint8_t *data, size_t len)
   {
     if (HAL_UART_Transmit(&hlpuart1, (uint8_t *)data, (uint16_t)len, TX_TIMEOUT_MS) != HAL_OK)
     {
-      purrgo_log("GNSS: TX failed (%u B)", (unsigned)len);
+      purrgo_hw_fault(PURRGO_HWF_GNSS, "TX failed (%u B, uart err 0x%lX)", (unsigned)len,
+                      (unsigned long)hlpuart1.ErrorCode);
     }
   }
 }
@@ -202,17 +217,27 @@ void purrgo_gnss_power_on(void)
   {
     return;
   }
+  if (s_disabled)
+  {
+    PURRGO_LOGD("GNSS: power on ignored, node is switched off\r\n");
+    return;
+  }
   memset(&s_stats, 0, sizeof s_stats);
+  s_err_seen = 0U;
+  s_err_win_n = 0U;
+  s_storm = false;
+  s_restart_reported = false;
   purrgo_gnss_pwr_on();   /* блокирует: пауза после снятия VCC и перед EN */
   if (!uart_start())
   {
-    purrgo_log("GNSS: RX DMA start failed");
+    purrgo_hw_fault(PURRGO_HWF_GNSS, "RX DMA start failed");
     uart_stop();
     purrgo_gnss_pwr_off();
     return;
   }
   s_on = true;
   session_start();
+  purrgo_gnss_link_start(&s_link, HAL_GetTick());
   purrgo_log("GNSS: on, profile %d", (int)s_profile);
 }
 
@@ -234,6 +259,9 @@ bool purrgo_gnss_read_byte(uint8_t *byte)
   {
     return false;
   }
+#if (PURRGO_STAGE9_FAULT_INJECT) & PURRGO_FAULT_INJECT_GNSS
+  return false;   /* имитация оборванных линий: байты модуля до ядра не доходят */
+#endif
 
   const uint32_t written = rx_written();
 
@@ -259,12 +287,22 @@ bool purrgo_gnss_write(const uint8_t *data, uint16_t length)
   {
     return false;
   }
-  return HAL_UART_Transmit(&hlpuart1, (uint8_t *)data, length, TX_TIMEOUT_MS) == HAL_OK;
+  if (HAL_UART_Transmit(&hlpuart1, (uint8_t *)data, length, TX_TIMEOUT_MS) != HAL_OK)
+  {
+    purrgo_hw_fault(PURRGO_HWF_GNSS, "TX failed (%u B, uart err 0x%lX)", (unsigned)length,
+                    (unsigned long)hlpuart1.ErrorCode);
+    return false;
+  }
+  return true;
 }
 
 void purrgo_gnss_restart_profile(purrgo_gnss_profile_t profile)
 {
   s_profile = profile;
+  if (s_disabled)
+  {
+    return;   /* профиль запомнен, включит проба */
+  }
   purrgo_gnss_power_off();   /* VCC снимается: RAM модуля стирается, BBR остаётся */
   purrgo_gnss_power_on();
 }
@@ -284,17 +322,82 @@ void purrgo_gnss_set_profile(purrgo_gnss_profile_t profile)
 
 /* ------------------------------ главный цикл ----------------------------- */
 
+/* Шаг 9.1.19: сообщить о шторме ошибок UART и о состоянии связи с модулем (gnss_link.h). */
+static void health_poll(uint32_t now_ms)
+{
+  const uint32_t errors = s_stats.errors;
+
+  if (errors != s_err_seen)
+  {
+    if (((uint32_t)(now_ms - s_err_win_ms) > PURRGO_GNSS_ERR_STORM_WINDOW_MS) || (s_err_win_n == 0U))
+    {
+      s_err_win_ms = now_ms;
+      s_err_win_n = 0U;
+    }
+    s_err_win_n += errors - s_err_seen;
+    s_err_seen = errors;
+    s_err_last_ms = now_ms;
+    if (!s_storm && (s_err_win_n >= PURRGO_GNSS_ERR_STORM_N))
+    {
+      s_storm = true;
+      purrgo_hw_fault(PURRGO_HWF_GNSS, "UART error storm: %lu errors in %lu ms (noise, baud or wiring)",
+                      (unsigned long)s_err_win_n, (unsigned long)(now_ms - s_err_win_ms));
+    }
+  }
+  else if (s_storm && ((uint32_t)(now_ms - s_err_last_ms) > PURRGO_GNSS_ERR_STORM_WINDOW_MS))
+  {
+    s_storm = false;
+  }
+
+  const uint32_t up_s = (uint32_t)(now_ms - s_link.t_start) / 1000U;
+
+  switch (purrgo_gnss_link_poll(&s_link, now_ms, s_stats.bytes, s_session.heard))
+  {
+    case PURRGO_GNSS_LINK_ALIVE:
+      PURRGO_LOGD("GNSS: link alive after %lu s\r\n", (unsigned long)up_s);
+      if (!s_storm)
+      {
+        purrgo_hw_fault_clear(PURRGO_HWF_GNSS);
+      }
+      break;
+    case PURRGO_GNSS_LINK_NO_DATA:
+      purrgo_hw_fault(PURRGO_HWF_GNSS, "module sends no data for %lu s (check wiring and power)", (unsigned long)up_s);
+      break;
+    case PURRGO_GNSS_LINK_NOT_VALID:
+      purrgo_hw_fault(PURRGO_HWF_GNSS, "module data is not NMEA/UBX (%lu s, %lu B): wrong baud, noise or wiring",
+                      (unsigned long)up_s, (unsigned long)s_stats.bytes);
+      break;
+    case PURRGO_GNSS_LINK_STOPPED:
+      purrgo_hw_fault(PURRGO_HWF_GNSS, "module stopped sending data (%lu B received)", (unsigned long)s_stats.bytes);
+      break;
+    default:
+      break;
+  }
+}
+
 void purrgo_gnss_io_service(uint32_t now_ms)
 {
   if (!s_on)
   {
     return;
   }
-  if (s_rx_error && !rx_start())
+  if (s_rx_error)
   {
-    purrgo_log("GNSS: RX restart failed");
-    s_rx_error = true;
+    if (!rx_start())
+    {
+      s_rx_error = true;
+      if (!s_restart_reported)
+      {
+        s_restart_reported = true;
+        purrgo_hw_fault(PURRGO_HWF_GNSS, "RX restart failed (uart err 0x%lX)", (unsigned long)hlpuart1.ErrorCode);
+      }
+    }
+    else
+    {
+      s_restart_reported = false;
+    }
   }
+  health_poll(now_ms);
   const bool send = purrgo_gnss_session_poll(&s_session, now_ms, purrgo_gnss_ubx_cfg_replies(),
                                              purrgo_gnss_ubx_cfg_count(), purrgo_gnss_ubx_cfg_nak_mask() != 0U);
 
@@ -334,6 +437,16 @@ bool purrgo_gnss_io_stop_ready(void)
 void purrgo_gnss_io_stats(purrgo_gnss_io_stats_t *out)
 {
   *out = s_stats;
+}
+
+void purrgo_gnss_set_disabled(bool disabled)
+{
+  s_disabled = disabled;
+}
+
+bool purrgo_gnss_is_disabled(void)
+{
+  return s_disabled;
 }
 
 void purrgo_gnss_io_log_state(void)

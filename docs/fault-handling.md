@@ -1,6 +1,6 @@
 # Отказы периферии: сценарии и реализация
 
-Что делает прибор, когда отказывает SD-карта, GNSS-модуль, дисплей или сам МК. Код: `include/purrgo/hw_fault.h` (фиксация сбоя), `hw_health.h` (решение «узел неисправен»), `boot_guard.h` и `stm32/port/power/watchdog.c` (зависание МК), `src/core/ui/app_fsm.c` (смена режима), `stm32/port/app/node_control.c` (отключение и проба узлов).
+Что делает прибор, когда отказывает SD-карта, GNSS-модуль, дисплей или сам МК. Код для STM32 нового проекта (`purrgostm32`, шаг 9.1.19): `App/Src/port/node_control.c` (отключение и проба узлов), `App/Src/port/fs_hal.c` (отказы SD), `App/Src/port/gnss_io.c` и `App/Src/drv/gnss_link.c` (отказы GNSS), `App/Src/drv/eink.c` (отказы и отключение дисплея), `App/Src/drv/reset_guard.c` (цикл перезагрузок); ниже пути `stm32/port/...` - старый проект. Код: `include/purrgo/hw_fault.h` (фиксация сбоя), `hw_health.h` (решение «узел неисправен»), `boot_guard.h` и `stm32/port/power/watchdog.c` (зависание МК), `src/core/ui/app_fsm.c` (смена режима), `stm32/port/app/node_control.c` (отключение и проба узлов).
 
 ## Три ступени
 
