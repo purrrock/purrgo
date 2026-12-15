@@ -14,7 +14,6 @@
 #include "hat_power.h"
 #include "log.h"
 #include "main.h"
-#include "node_port.h"
 #include "watchdog.h"
 
 /* Полное обновление в 4 gray: FAST ~3 с, DEEP ~5 с. В 1 bit: NORMAL ~2 с (температурная компенсация), FAST ~1 с. */
@@ -205,13 +204,6 @@ static bool disable_due(uint32_t now)
 static void op_done(int rc, uint32_t now)
 {
   const eink_op_t op = s_op;
-
-#if (PURRGO_STAGE9_FAULT_INJECT) & PURRGO_FAULT_INJECT_DISPLAY
-  if ((op == OP_INIT) || (op == OP_FULL) || (op == OP_PARTIAL))
-  {
-    rc = EPD4G_ERR_IO;   /* имитация отказа панели */
-  }
-#endif
 
   s_op = OP_NONE;
   s_idle_since = now;

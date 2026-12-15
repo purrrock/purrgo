@@ -11,7 +11,7 @@
 
 **Статус (10.12.2026):** этапы 1-8 выполнены. Ток простоя
 с USART1, ADC1, ключом GNSS, SD, HAT и LPUART1/LPDMA1 **0.26-0.27 мА** (пол платы). GNSS принимается по DMA без потерь
-и в Stop 2. Этап 8 закрыт. Идёт этап 9 (подшаги 9.1.1-9.1.19, раздел «Разбор шага 9.1»).
+и в Stop 2. Этап 8 закрыт. Идёт этап 9 (подшаги 9.1.1-9.1.20, раздел «Разбор шага 9.1»).
 
 ## 1. Правила работы
 
@@ -294,11 +294,11 @@ Analog (0.27 мА). С проснувшимся HAT ток 2.2-2.5 мА, ком�
 ### Этап 9: перенос из `/stm32` и сравнение
 
 - [ ] **9.1** Перенос остальных модулей (навигация, UI, хранилище, часы) с наведением порядка в коде. Разбит на
-  подшаги 9.1.1-9.1.19 (раздел «Разбор шага 9.1» ниже). Правила 1-8 действуют: подшаг - один патч, один коммит, тег
+  подшаги 9.1.1-9.1.20 (раздел «Разбор шага 9.1» ниже). Правила 1-8 действуют: подшаг - один патч, один коммит, тег
   `p9.1.N`, замер по правилу 4.
 - [ ] **9.2** Сборка полной прошивки, замер тока в режимах: `POWER OFF`, читалка, навигатор, GNSS работает.
 - [ ] **9.3** Сравнение с старым проектом и закрытие пункта «ток в простое» в `TODO.md`.
-- [ ] **9.4** удаление `/stm32`
+- [ ] **9.4** удаление `/stm32` (подготовка и порядок - раздел 5; шаги 9.4a и 9.4b)
 
 ### Разбор шага 9.1 (10.12.2026, `5b1807e`)
 
@@ -583,8 +583,49 @@ LPDMA1 (пока внутри `gnss_probe`), окна и автомат `gnss_du
   записать здесь и в `Curr_measure.txt`.
 - [ ] **9.1.20** Уборка: убрать флаги `PURRGO_STAGE*`, `eink_selftest`, `sd_selftest`, `clkdump`, `gnss_probe`; обновить
   `README.md`, `REPO_STRUCTURE.md`, `PurrGO_STM32U585_PINOUT.md`; сборка `purrgostm32` в CI. Ворота: чистая сборка, ток тот же.
+  Сделано (патч, ждёт замера). Убрано: все флаги `PURRGO_STAGE1..9_*` (ANALOG, WAKE_MS, LED_EVERY, BATT_PERIOD_S/BATT_LOG,
+  SD_TEST, EINK_TEST/EINK_SLEEP, FS_TEST, DISPLAY_TEST, BUTTON_TEST, CLOCK_TEST, FAULT_INJECT), `PURRGO_APP_RUN` (приложение
+  теперь всегда), `PURRGO_DUMP_CLK`; файлы `clkdump`, `display_selftest`, `eink_selftest`, `fs_selftest`, `sd_selftest`,
+  `button_app`, `port/node_port.h` (имитация отказов 9.1.19: проверка сценариев (1)-(5) возможна только на коммите
+  `efe28772`); `gnss_probe` убран ещё в 9.1.12. Переименованы оставленные опции: `PURRGO_STAGE8_IWDG_S` ->
+  `PURRGO_IWDG_TIMEOUT_S`, `PURRGO_STAGE9_FRAME_PROFILE` -> `PURRGO_FRAME_PROFILE`; `PURRGO_STAGE3_WAKE_CAP_MS` ->
+  `PURRGO_WAKE_CAP_MS` (в `main.c`, не настраивается). Строка загрузки теперь `PurrGO: boot, RCC_CSR=...`. Поведение не менялось:
+  размер Release ROM 213184 Б (было 213192), RAM 741064 Б; Debug ROM 362312 Б (было 362320); предупреждений нет (Debug, Release,
+  `-DPURRGO_WERROR=ON`, `-DPURRGO_FRAME_PROFILE=1`, `-DPURRGO_IWDG_TIMEOUT_S=0`). Добавлено: `tests/run.sh` (четыре host-теста
+  purrgostm32 с `-Werror`, ASan, UBSan), CI: задания `build-purrgostm32` (Debug, Release, `-DPURRGO_WERROR=ON`) и
+  `purrgostm32-host-tests`; обновлены `README.md`, `REPO_STRUCTURE.md`, `PurrGO_STM32U585_PINOUT.md`, `docs/HowTo_build_test.md`.
+  `docs/*.md` (hardware, development, architecture, eink, fault-handling, gnss-retention) ссылаются на `stm32/` - в 9.4.
+  Замер: Release, ток в простое 0.27 мА (POWER OFF 0.26), меню, карта, GNSS, звук как на 9.1.19; в Curr_measure.txt - строка
+  с хэшем коммита и флагами (флагов теперь нет).
 
-## 5. Если ток вырос на шаге
+## 5. Подготовка к 9.4 (аудит 14.12.2026, коммит `408c3e2`)
+
+Проверено: `purrgostm32` собирается без предупреждений; старая прошивка воспроизводится на коммите `e77be786` (последний до
+правок ядра в 9.1.13, `cmake --preset stm32u5-release` проходит, ROM 214176 Б); `.ioc` совпадают по набору периферии (новый
++ IWDG), отличия в выводах намеренные (SharedAnalog PB1, PB2, PB12 в Analog, подписи SPI); пять host-тестов `purrgostm32`
+проходят. Что мешает удалить `/stm32` и сделать `purrgostm32` главной сборкой:
+
+1. **Нет тега `old-stm32-final`** (в репозитории тегов `old-*` и `p9.*` нет; решение D1). Создать до удаления:
+   `git tag old-stm32-final e77be786 && git push origin old-stm32-final`.
+2. **Не закрыты 9.2 и 9.3** (сборка полной прошивки, замер режимов, сравнение со старой из тега).
+3. **Нет записей замеров** 9.1.18 и 9.1.19 в `Curr_measure.txt` (сценарии (1)-(6) шага 9.1.19: SD, GNSS, дисплей, IWDG, boot_guard,
+   читалка) - ворота 9.1.19 «ток читалки записан». После 9.1.20 имитацию отказов можно вернуть только из `efe28772`.
+4. **Корень репозитория ссылается на `stm32/`**: `CMakeLists.txt` (`add_subdirectory(stm32)`), пресеты `stm32u5-*` и
+   `cmake/toolchains/stm32u5-gcc-arm-none-eabi.cmake`; `tests/host/CMakeLists.txt` и `tests/host/run.sh` (`test_fs_cache_stm32`,
+   `test_sd_spi`, `test_sd_power`, `test_gnss_diag`, `test_gnss_link`, `test_display_eink`, `eink_selftest_host`, заглушки
+   `ff_stub/`, `stm32_shim/`, `fake_hat_power.c`); `ci.yml` (cppcheck по `stm32/port/*`); `TODO.md`; `docs/*.md`;
+   комментарии в `include/purrgo/*.h` (`render_prof.h`, `hw_health.h`, `sound.h`, `gnss_ring.h`, `utc_hint.h`, `gnss_hw_config.h`).
+5. **Тесты старого порта**: `test_fs_cache_stm32`, `test_gnss_diag`, старые `test_gnss_link`, `test_sd_power`,
+   `test_display_eink`, `eink_selftest_host` заменяются или удаляются (аналоги: `fs_hal_test`, `gnss_link_test`). `test_sd_spi`
+   проходит и на новом `App/Src/drv/sd_spi.c` (проверено, 146 проверок): перенацелить. Очередь `drv/eink.c` host-теста не
+   имеет - решить, нужен ли (нужны заглушки HAL).
+6. Осознанно не перенесено (D5): `hwtest/*` (`SD_SPEED`, `GNSS_BBR`, `STOP_FLOOR`, `eink_test`), `debug_buttons`,
+   `gnss_monitor/diag`, `eink_wake` (BUSY опрашивается раз в 100 мс).
+
+Порядок: 9.2, 9.3, затем 9.4a (корень репозитория, тесты, CI, документы - без удаления `stm32/`; после него `stm32/` нигде не
+используется), 9.4b (`git rm -r stm32`, тег уже стоит).
+
+## 6. Если ток вырос на шаге
 
 1. Откатить шаг: `git checkout <тег предыдущего шага>`, убедиться, что эталон снова около 0.26 мА.
 2. Разделить шаг на более мелкие (минимальное изменение за раз).

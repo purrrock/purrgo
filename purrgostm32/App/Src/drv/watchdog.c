@@ -14,7 +14,7 @@
 #define IWDG_LSI_HZ 32000U
 #define IWDG_PRESC  256U
 /* Таймаут = (reload + 1) * 256 / 32000 с: 125 отсчётов на секунду, 32 с - предел (reload 3999 из 4095). */
-#define IWDG_RELOAD ((((uint32_t)PURRGO_STAGE8_IWDG_S * IWDG_LSI_HZ) / IWDG_PRESC) - 1U)
+#define IWDG_RELOAD ((((uint32_t)PURRGO_IWDG_TIMEOUT_S * IWDG_LSI_HZ) / IWDG_PRESC) - 1U)
 
 static bool s_started;
 
@@ -35,8 +35,8 @@ void purrgo_iwdg_start(void)
   const bool runs_in_stop = (FLASH->OPTR & FLASH_OPTR_IWDG_STOP) != 0U;
 
   purrgo_log("IWDG: started, timeout %u s (reload %lu, prescaler 256), counter %s in Stop, wake cap %lu ms",
-             (unsigned)PURRGO_STAGE8_IWDG_S, (unsigned long)IWDG_RELOAD, runs_in_stop ? "runs" : "FROZEN",
-             (unsigned long)((uint32_t)PURRGO_STAGE8_IWDG_S * 500U));
+             (unsigned)PURRGO_IWDG_TIMEOUT_S, (unsigned long)IWDG_RELOAD, runs_in_stop ? "runs" : "FROZEN",
+             (unsigned long)((uint32_t)PURRGO_IWDG_TIMEOUT_S * 500U));
   if (!runs_in_stop)
   {
     purrgo_log("IWDG: WARNING option byte IWDG_STOP freezes the counter in Stop, set it to 1 (Plan.md 8.2)");
@@ -51,7 +51,7 @@ void purrgo_iwdg_refresh(void)
   }
 }
 
-#else /* PURRGO_STAGE8_IWDG_S == 0 */
+#else /* PURRGO_IWDG_TIMEOUT_S == 0 */
 
 void purrgo_iwdg_start(void)
 {

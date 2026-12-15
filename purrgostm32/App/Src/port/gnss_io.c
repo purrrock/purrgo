@@ -11,7 +11,6 @@
 #include "gnss_power.h"
 #include "gnss_session.h"
 #include "log.h"
-#include "node_port.h"
 
 #include "lpdma.h"
 #include "main.h"
@@ -259,9 +258,6 @@ bool purrgo_gnss_read_byte(uint8_t *byte)
   {
     return false;
   }
-#if (PURRGO_STAGE9_FAULT_INJECT) & PURRGO_FAULT_INJECT_GNSS
-  return false;   /* имитация оборванных линий: байты модуля до ядра не доходят */
-#endif
 
   const uint32_t written = rx_written();
 

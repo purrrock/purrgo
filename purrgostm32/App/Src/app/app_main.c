@@ -33,7 +33,7 @@ static bool s_ready;   /* дисплей и графика готовы, ядр�
 
 void purrgo_app_main_init(void)
 {
-#if PURRGO_STAGE9_FRAME_PROFILE
+#if PURRGO_FRAME_PROFILE
   purrgo_stack_paint();   /* как можно раньше: глубина стека считается только по закрашенному */
 #endif
   purrgo_display_init();
@@ -115,12 +115,12 @@ static void render_if_due(uint32_t now)
 
   const uint32_t t0 = HAL_GetTick();
 
-#if PURRGO_STAGE9_FRAME_PROFILE
+#if PURRGO_FRAME_PROFILE
   purrgo_fs_stats_take(NULL);   /* счётчики только этого кадра */
 #endif
   (void)purrgo_clock_fast();   /* false - остаёмся на 4 МГц, кадр просто медленнее */
   purrgo_app_ui_render(&s_gfx, purrgo_app_get_gnss_solution(), purrgo_app_get_sun_info());
-#if PURRGO_STAGE9_FRAME_PROFILE
+#if PURRGO_FRAME_PROFILE
   const uint32_t frame_ms = HAL_GetTick() - t0;
   purrgo_fs_stats_t st;
 
@@ -130,7 +130,7 @@ static void render_if_due(uint32_t now)
   const uint32_t stack_free = purrgo_stack_free();
 #endif
   purrgo_clock_slow();         /* SPI дисплея и Stop 2 - на 4 МГц */
-#if PURRGO_STAGE9_FRAME_PROFILE
+#if PURRGO_FRAME_PROFILE
   purrgo_log("Frame: state %d, %lu ms; fs: open %lu (%lu ms), read %lu (%lu B), miss %lu (%lu sect, %lu ms); stack: used %lu B, free %lu B",
              (int)purrgo_app_get_state(), (unsigned long)frame_ms, (unsigned long)st.opens, (unsigned long)st.open_ms,
              (unsigned long)st.reads, (unsigned long)st.read_bytes, (unsigned long)st.misses,

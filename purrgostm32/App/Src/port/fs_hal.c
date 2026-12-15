@@ -33,7 +33,6 @@
 #include "diskio.h"
 #include "fs_port.h"
 #include "fs_stats.h"
-#include "node_port.h"
 #include "sd_drv.h"
 
 #include <stdbool.h>
@@ -230,10 +229,6 @@ static bool fs_ready(void)
   {
     return false;
   }
-#if (PURRGO_STAGE9_FAULT_INJECT) & PURRGO_FAULT_INJECT_SD
-  purrgo_hw_fault(PURRGO_HWF_SD, "injected: card does not answer");
-  return false;
-#endif
   if (s_mounted && purrgo_sd_is_on())
   {
     return true;

@@ -1,8 +1,18 @@
-cmake --preset stm32u5-release -DPURRGO_HW_TEST=STOP_FLOOR -DPURRGO_HWTEST_FLOOR_RELEASE=31
+Прошивка purrgostm32 (из каталога purrgostm32; нужен arm-none-eabi-gcc):
 
-cmake --preset Release -DCMAKE_C_FLAGS="-DPURRGO_STAGE3_BATT_PERIOD_S=60"
+cmake --preset Release
+cmake --build --preset Release
 
-cmake --build --preset stm32u5-release
+Предупреждения проекта как ошибки (как в CI): cmake --preset Release -DPURRGO_WERROR=ON
+
+Опции сборки передаются через CMAKE_C_FLAGS, например:
+cmake --preset Release -DCMAKE_C_FLAGS="-DPURRGO_IWDG_TIMEOUT_S=0"      # IWDG не запускается (отладка с остановкой)
+cmake --preset Release -DCMAKE_C_FLAGS="-DPURRGO_FRAME_PROFILE=1"       # профилировка кадра и стека (app_main.h)
+cmake --preset Release -DPURRGO_LOG_LEVEL=3                              # уровень лога ядра 0..4
+
+Host-тесты драйверов и портов прошивки (нужны gcc, dosfstools, mtools):
+
+purrgostm32/tests/run.sh
 
 Чтобы временно развернуть проект на конкретном коммите в отдельной папке и не трогать текущую работу, используйте команду
 
@@ -13,5 +23,3 @@ git worktree add --detach ../temp-check a1b2c3d
 Удалите временный каталог после проверки. Вернитесь в основной репозиторий и корректно удалите рабочее дерево:
 git worktree remove ../temp-check
 (Если в процессе проверки во временной папке появились неотслеживаемые файлы или изменения, добавьте флаг --force)
-
-cmake --preset Release -DCMAKE_C_FLAGS="-DPURRGO_DUMP_CLK=1 -DPURRGO_STAGE2_WAKE_MS=1000"

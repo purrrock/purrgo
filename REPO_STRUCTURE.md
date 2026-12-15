@@ -8,13 +8,13 @@
 
 | Что | Где | Роль |
 |---|---|---|
-| Основная (старая) прошивка | `stm32/` + `src/core/` + `include/purrgo/` + `third_party/epd4g/` | Полнофункциональное устройство: карта, трекер, поиск, книги, меню. Собирается из корневого `CMakeLists.txt` |
-| Новая прошивка (рефакторинг с нуля) | `purrgostm32/` | Пошаговая пересборка проекта в CubeMX ради снижения тока простоя до «пола платы» (0.26–0.27 мА). Пока использует только `third_party/epd4g`, `src/core` пока не подключает. Ведётся по `purrgostm32/Plan.md` |
+| Основная прошивка | `purrgostm32/` + `src/core/` + `include/purrgo/` + `third_party/epd4g/` | Полнофункциональное устройство: карта, трекер, поиск, книги, меню, ток простоя на «полу платы» (0.26–0.27 мА). Пошаговая пересборка с нуля (CubeMX) ради снижения тока; собирается из каталога `purrgostm32/` (`cmake --preset Release`). Ведётся по `purrgostm32/Plan.md` |
+| Прежняя прошивка (устарела) | `stm32/` | Справочник до шага 9.4 `Plan.md`, затем удаляется. С текущим ядром не собирается (правки ядра в шаге 9.1.13); последнее собираемое состояние - коммит `e77be786`, тег `old-stm32-final` |
 | Платформенно-независимое ядро | `src/core/`, `include/purrgo/` | Весь прикладной код: GNSS, карта, навигация, UI, книги, питание. Работает и на STM32, и на PC |
 | PC-эмулятор и host-тесты | `emulator/`, `src/platform/pc/`, `tests/host/` | Запуск ядра на компьютере (SDL2 / WebAssembly) и модульные тесты |
 | Инструменты PC | `tools/` | Компиляторы карт и книг, просмотрщики, редакторы шрифта и иконок, анализ треков |
 
-Схема зависимостей: `src/core` (портируемое ядро) использует интерфейсы `include/purrgo/*.h` (HAL-абстракции `fs_hal.h`, `display_hal.h`, `gnss_io.h` и т. д.); их реализуют `stm32/port/*` (железо) или `src/platform/pc/*` (компьютер).
+Схема зависимостей: `src/core` (портируемое ядро) использует интерфейсы `include/purrgo/*.h` (HAL-абстракции `fs_hal.h`, `display_hal.h`, `gnss_io.h` и т. д.); их реализуют `purrgostm32/App/Src/port/*` (железо) или `src/platform/pc/*` (компьютер).
 
 ---
 
@@ -25,8 +25,8 @@
 | `README.md` | Описание проекта, возможности прошивки, структура репозитория, ссылки на документацию |
 | `TODO.md` | Открытые задачи и проверки на железе (выполненные пункты удаляются, история — в `git log`) |
 | `PurrGO_STM32U585_PINOUT.md` | Краткая распиновка STM32U585CIU6: что куда запаять |
-| `CMakeLists.txt` | Единая точка входа сборки: ядро `purrgo_core`, PC-платформа, эмулятор, host-тесты, а для кросс-сборки — подкаталог `stm32/`. Опции: `PURRGO_BUILD_EMULATOR`, `PURRGO_BUILD_TESTS`, `PURRGO_SANITIZE`, `PURRGO_TRACK_DIAG`, `USE_MOCK_GNSS` и др. |
-| `CMakePresets.json` | Пресеты сборки: `win-mingw-*`, `linux-gcc-*`, `macos-*`, `stm32u5-*` |
+| `CMakeLists.txt` | Единая точка входа сборки: ядро `purrgo_core`, PC-платформа, эмулятор, host-тесты, а прежняя кросс-сборка (подкаталог `stm32/`, устарела; прошивка собирается из `purrgostm32/`). Опции: `PURRGO_BUILD_EMULATOR`, `PURRGO_BUILD_TESTS`, `PURRGO_SANITIZE`, `PURRGO_TRACK_DIAG`, `USE_MOCK_GNSS` и др. |
+| `CMakePresets.json` | Пресеты сборки: `win-mingw-*`, `linux-gcc-*`, `macos-*`; `stm32u5-*` относятся к прежней прошивке. Пресеты прошивки: `purrgostm32/CMakePresets.json` |
 | `LICENSE` | Лицензия проекта |
 | `.gitignore` | Исключения: выходные каталоги сборки, IDE, артефакты (`*.hex`, `*.bin`, `*.map`), кэши Python, исходные карты (`*.osm`, `*.db`, `*.mlp`, `*.idx`) |
 | `.gitattributes` | Для `tests/host/data/*.nmea` отключено преобразование окончаний строк (CRLF сохраняется) |
@@ -199,14 +199,14 @@ SDL2-приложение, которое запускает ядро на ко�
 | `CMakeLists.txt`, `CMakePresets.json`, `cmake/stm32cubemx/CMakeLists.txt` | Сборка (CubeMX-часть + подключение `third_party/epd4g`) |
 | `STM32U585xx_FLASH.ld`, `STM32U585xx_RAM.ld`, `STM32U585xx_PURRGO.ld`, `startup_stm32u585xx.s` | Linker-скрипты и стартовый код |
 | `Curr_measure.txt` | Замеры тока по этапам |
-| `*.log` | Логи UART прогонов шага 8.3 (переключение тактирования) |
+| `*.log` | Логи UART замеров (`9.1.17.log` и др.) |
 | `Core/Inc`, `Core/Src` | Сгенерированный CubeMX код |
 | `Drivers/` | **Код от ST** (HAL и CMSIS) |
 | `Middlewares/FatFs/` | Сторонний FatFs R0.16 (ChaN) и `ffconf.h` проекта; интерфейс диска `disk_*` реализует `App/Src/drv/sd_drv.c`, `get_fattime()` - `App/Src/port/fattime.c` |
-| `App/Inc/drv`, `App/Src/drv` | Драйверы с замеренным током: `log` (лог в USART1 с включением на время вывода), `timebase` (LPTIM1), `battery` (ADC с опорой VREFINT), `buzzer` (TIM16), `gnss_power` (ключ MT9700-N, линии GNSS_PWR/GNSS_EN), `gnss_probe`, `gnss_duty` (политика окон), `gnss_config.h` (флаги сборки GNSS), `ubx` (кадры UBX), `sd_drv`, `sd_spi` (microSD по SPI2 с ключом питания), `hat_power`, `epd4g_cfg.h` (E-Ink HAT), `watchdog` (IWDG), `clock` (переключение MSIS 4 МГц ↔ PLL 80 МГц) |
-| `App/Inc/app`, `App/Src/app` | Прикладной слой и временная диагностика: `gnss_cycle` (цикл окон GNSS), `sd_selftest`, `eink_selftest`, `fs_selftest`, `clkdump` (дамп тактирования перед Stop 2). Главный цикл появится в шаге 9.1.10 (`Plan.md`) |
-| `App/Src/port` | Реализации интерфейсов ядра (`include/purrgo/*.h`): `system_time.c`, `logger.c` (вывод в UART и копия в `LOGS/LOG.TXT`), `fs_hal.c` (чтение и запись на SD через FatFs, read-ahead, CLMT, парковка карты по простою), `fs_cache.c` (кэш секторов), `fattime.c` (метки файлов по времени ядра). Остальное добавляется по шагам 9.1.x |
-| `tests/` | Host-тесты: `ubx_test.c`, `gnss_duty_test.c` (чистая логика), `fs_hal_test.c` (порт файловой системы на образе FAT, команда сборки в шапке файла) |
+| `App/Inc/drv`, `App/Src/drv` | Драйверы с замеренным током: `log` (лог в USART1 с включением на время вывода), `timebase` (LPTIM1), `batt_adc` (АЦП с опорой VREFINT), `buzzer` (TIM16, тон), `gnss_power` (ключ MT9700-N, линии GNSS_PWR/GNSS_EN), `gnss_session` (когда слать настройку приёмнику), `gnss_link` (контроль связи с модулем: молчание, ошибки UART), `sd_drv` и `sd_spi` (microSD по SPI2 с ключом питания), `hat_power` и `eink` (E-Ink HAT на epd4g: очередь операций, сон HAT, отказ панели), `epd4g_cfg.h`, `buttons` и `key_logic` (EXTI, debounce, SHORT/LONG, комбинация K1+K4), `watchdog` (IWDG), `reset_guard` (причина сброса, счётчик аварийных перезапусков, останов), `clock` (MSIS 4 МГц ↔ PLL 80 МГц), `stackmon` (контроль стека) |
+| `App/Inc/app`, `App/Src/app` | `app_main` - главный цикл приложения: тик ядра, кнопки -> конечный автомат, перерисовка, вклад в расчёт сна. Сам сон (Stop 2 / Sleep, будильник) - в `Core/Src/main.c` |
+| `App/Inc/port`, `App/Src/port` | Реализации интерфейсов ядра (`include/purrgo/*.h`): `system_time`, `logger` (вывод в UART и копия в `LOGS/LOG.TXT`), `fs_hal` (чтение и запись на SD через FatFs, read-ahead, CLMT, мягкая парковка карты по простою), `fs_cache` (кэш секторов), `fattime`, `display_hal` (E-Ink), `gnss_io` (LPUART1 + LPDMA1, кольцо в SRAM4), `power` (батарея, PVD, внешнее 5 В, POWER OFF), `sound` (проигрыватель сигналов), `node_control` (отключение и проба узлов при отказах) |
+| `tests/` | Host-тесты драйверов и портов (ASan + UBSan, запуск `tests/run.sh`, в CI): `key_logic_test.c`, `gnss_link_test.c`, `gnss_session_test.c`, `fs_hal_test.c` (порт файловой системы на образе FAT16 с настоящим FatFs) |
 
 ---
 

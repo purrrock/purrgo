@@ -28,8 +28,8 @@
 #define K1_DEBOUNCE_MS        30U
 
 /* Будильник в POWER OFF, мс: не больше половины таймаута IWDG (он считает и в Stop 2). */
-#if PURRGO_IWDG_ENABLED && ((PURRGO_STAGE8_IWDG_S) * 500U < 30000U)
-#define OFF_WAKE_MS ((PURRGO_STAGE8_IWDG_S) * 500U)
+#if PURRGO_IWDG_ENABLED && ((PURRGO_IWDG_TIMEOUT_S) * 500U < 30000U)
+#define OFF_WAKE_MS ((PURRGO_IWDG_TIMEOUT_S) * 500U)
 #else
 #define OFF_WAKE_MS 30000U
 #endif

@@ -2,7 +2,7 @@
  * Шаг 9.1.10: главный цикл приложения (ядро purrgo_core) и его вклад в менеджер сна.
  *
  * Модуль не владеет самим сном: Stop 2 / Sleep и будильник остаются в main.c, где собраны все сроки (SD, лог, дисплей, IWDG,
- * диагностика этапов). Модуль отвечает за свою часть:
+ * звук). Модуль отвечает за свою часть:
  *   purrgo_app_main_init()   один раз при старте: дисплей, графика, загрузочный баннер, purrgo_app_init() (конфигурация
  *                            читается с SD), кнопки;
  *   purrgo_app_main_poll()   каждый проход главного цикла: purrgo_app_tick(), кнопки -> purrgo_app_handle_button(),
@@ -22,16 +22,11 @@
  * после простоя, кэш при этом теряется, следующий кадр заново открывает 12 файлов за ~0.5 с) включается
  * -DPURRGO_APP_MAP_RELEASE_MS=20000.
  *
- * Профилировка кадра: -DPURRGO_STAGE9_FRAME_PROFILE=1 (шаг 9.1.11) закрашивает свободное место под стеком при старте и после
+ * Профилировка кадра: -DPURRGO_FRAME_PROFILE=1 (шаг 9.1.11) закрашивает свободное место под стеком при старте и после
  * каждого кадра пишет в лог (всегда, независимо от уровня PURRGO_LOG_LEVEL) время счёта кадра, счётчики SD (fs_stats.h) и
  * глубину стека: "Frame: state 3, 812 ms; fs: open 3 (210 ms), read 4000 (180000 B), miss 210 (1680 sect, 640 ms); stack:
  * used 5200 B, free 57000 B". Время кадра не включает обновление панели.
  *
- * Звук, батарея и выключение пока заглушки (port/platform_stubs.c, шаги 9.1.16-9.1.18).
- *
- * PURRGO_APP_RUN: приложение запускается, если не включена диагностика этапов, которой нужен дисплей, SD или GNSS для
- * себя (PURRGO_STAGE5_SD_TEST, _STAGE6_EINK_TEST, _STAGE9_FS_TEST, _STAGE9_DISPLAY_TEST). Принудительно:
- * -DPURRGO_APP_RUN=0 или =1. Без приложения кнопки только пишутся в лог (button_app.h).
  */
 #ifndef PURRGO_APP_MAIN_H
 #define PURRGO_APP_MAIN_H
@@ -70,8 +65,8 @@
 #endif
 
 /* 1 - после каждого кадра строка профилировки в лог (счётчики SD, стек). Только для замеров. */
-#ifndef PURRGO_STAGE9_FRAME_PROFILE
-#define PURRGO_STAGE9_FRAME_PROFILE 0
+#ifndef PURRGO_FRAME_PROFILE
+#define PURRGO_FRAME_PROFILE 0
 #endif
 
 void purrgo_app_main_init(void);

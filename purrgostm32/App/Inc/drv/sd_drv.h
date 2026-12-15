@@ -31,15 +31,6 @@
 #define PURRGO_SD_POWER_RAMP_MS 10U
 #endif
 
-/*
- * Шаг 5.2: 1 - один раз при старте включить карту, смонтировать FatFs, прочитать и перезаписать файл 0:/PG_STEP52.TXT,
- * выключить карту (sd_selftest.c). По умолчанию 0: кода нет, прошивка как на 5.1.
- * Сборка: cmake --preset Release -DCMAKE_C_FLAGS=-DPURRGO_STAGE5_SD_TEST=1
- */
-#ifndef PURRGO_STAGE5_SD_TEST
-#define PURRGO_STAGE5_SD_TEST 0
-#endif
-
 /* 1 - обмен напрямую через регистры SPI2 (алгоритм старого проекта, xfer_fast), 0 - через HAL_SPI_TransmitReceive. */
 #ifndef PURRGO_SD_SPI_FAST_XFER
 #define PURRGO_SD_SPI_FAST_XFER 1
@@ -82,10 +73,5 @@ int purrgo_sd_detect_level(void);
 
 /* Одна строка в лог: режимы и уровни PA4, PB10, PB12..PB15 по регистрам (контроль безопасных состояний, правило 6). */
 void purrgo_sd_log_pins(void);
-
-#if PURRGO_STAGE5_SD_TEST
-/* Шаг 5.2: цикл включение - монтирование - чтение/запись файла - выключение, результат и времена в лог. */
-void purrgo_sd_selftest(void);
-#endif
 
 #endif /* PURRGO_SD_DRV_H */

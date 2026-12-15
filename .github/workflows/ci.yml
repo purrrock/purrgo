@@ -48,6 +48,35 @@ jobs:
       - name: Build
         run: cmake --build --preset linux-gcc-release
 
+  # Прошивка purrgostm32 (основная, шаг 9.1.20): Debug и Release, предупреждения проекта - ошибки. Размеры Flash/RAM
+  # печатает линкер в конце сборки.
+  build-purrgostm32:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        build_type: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: sudo apt-get update && sudo apt-get install -y ninja-build gcc-arm-none-eabi libnewlib-arm-none-eabi
+      - name: Configure
+        working-directory: purrgostm32
+        run: cmake --preset ${{ matrix.build_type }} -DPURRGO_WERROR=ON
+      - name: Build
+        working-directory: purrgostm32
+        run: cmake --build --preset ${{ matrix.build_type }}
+
+  # Host-тесты драйверов и портов purrgostm32 (ASan + UBSan): key_logic, gnss_link, gnss_session, fs_hal на образе FAT16.
+  purrgostm32-host-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: sudo apt-get update && sudo apt-get install -y dosfstools mtools
+      - name: Test
+        run: purrgostm32/tests/run.sh
+
   # Статический анализ ядра и HAL-free модулей stm32/port (не включающих main.h и HAL).
   # cppcheck блокирует при ошибках/предупреждениях,
   # clang-tidy информативный (набор проверок - в .clang-tidy).

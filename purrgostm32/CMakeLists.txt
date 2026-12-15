@@ -82,13 +82,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Src/drv/reset_guard.c
     App/Src/drv/buzzer.c
     App/Src/app/app_main.c
-    App/Src/app/button_app.c
-    App/Src/app/clkdump.c
     App/Src/drv/clock.c
-    App/Src/app/display_selftest.c
     App/Src/drv/eink.c
-    App/Src/app/eink_selftest.c
-    App/Src/app/fs_selftest.c
     App/Src/drv/gnss_link.c
     App/Src/drv/gnss_power.c
     App/Src/drv/gnss_session.c
@@ -97,7 +92,6 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Src/drv/log.c
     App/Src/drv/sd_drv.c
     App/Src/drv/stackmon.c
-    App/Src/app/sd_selftest.c
     App/Src/drv/sd_spi.c
     App/Src/drv/timebase.c
     App/Src/drv/watchdog.c

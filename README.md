@@ -114,15 +114,12 @@ map.name
 ```text
 purrgo/
 ├── emulator/               # PC-эмулятор (SDL2, WebAssembly)
-├── stm32/                  # Прошивка STM32U585: CubeMX-проект (.ioc, Core/, Drivers/)
-│   └── port/               # весь наш код прошивки (CMake подхватывает port/<группа>/*.c сам):
-│       ├── app/            #   главный цикл, системное время, логгер
-│       ├── input/          #   кнопки
-│       ├── display/        #   дисплей, очередь обновлений E-Ink
-│       ├── gnss/           #   UART+DMA, связь с модулем, диагностика
-│       ├── storage/        #   SD по SPI, FatFs (storage/fatfs), привязка ФС
-│       ├── hwtest/         #   аппаратные тесты и самотест E-Ink (в навигатор не входят)
-│       └── power/          #   питание, батарея, PVD, таймбейз HAL (LPTIM1), Stop 2
+├── purrgostm32/            # Прошивка STM32U585 (основная): CubeMX-проект (.ioc, Core/, Drivers/), план и замеры (Plan.md)
+│   ├── App/Src/drv/        #   драйверы с замеренным током: лог, таймбаза, АЦП, кнопки, зуммер, GNSS, SD, E-Ink HAT, IWDG
+│   ├── App/Src/port/       #   реализации интерфейсов ядра (include/purrgo/*.h): ФС, дисплей, GNSS, питание, звук, отказы узлов
+│   ├── App/Src/app/        #   главный цикл приложения (app_main.c)
+│   └── tests/              #   host-тесты драйверов и портов (tests/run.sh)
+├── stm32/                  # Прежняя прошивка (устарела, не собирается с текущим ядром; тег old-stm32-final; будет удалена, Plan.md 9.4)
 │
 ├── docs/                   # Документация: hardware, user-guide, architecture, форматы карты, design/, datasheets/
 ├── include/
@@ -148,12 +145,12 @@ purrgo/
 ├── tools/                  # Компиляторы карт и книг, анализ треков, калибровка батареи, редакторы шрифта и иконок
 │
 ├── cmake/
-│   ├── toolchains/         # CMake toolchain file (STM32U5)
+│   ├── toolchains/         # CMake toolchain file прежней прошивки (stm32/)
 │   └── PurrgoWarnings.cmake# Флаги предупреждений проекта
 │
 ├── .github/workflows/      # CI (GitHub Actions)
 ├── CMakeLists.txt          # Единая точка входа сборки
-├── CMakePresets.json       # Пресеты: win-mingw-*, linux-gcc-*, macos-*, stm32u5-*
+├── CMakePresets.json       # Пресеты: win-mingw-*, linux-gcc-*, macos-* (прошивка: purrgostm32/CMakePresets.json)
 ├── PurrGO_STM32U585_PINOUT.md
 ├── TODO.md
 └── README.md
@@ -166,7 +163,8 @@ purrgo/
 Кратко (подробности, пресеты, флаги, CI, эмуляторы и аппаратные тесты - в [`docs/development.md`](docs/development.md)):
 
 ```bash
-cmake --preset stm32u5-release && cmake --build --preset stm32u5-release                      # прошивка STM32U585
+cd purrgostm32 && cmake --preset Release && cmake --build --preset Release                    # прошивка STM32U585 (нужен arm-none-eabi-gcc)
+purrgostm32/tests/run.sh                                                                       # host-тесты драйверов и портов прошивки
 ```
 
 ## Documentation
