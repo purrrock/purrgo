@@ -108,3 +108,4 @@
 			
 12.12.2026	9.1.17	04513f8		SD, GNSS, HAT	при POWER OFF 0.26 mA 
 15.12.2025	9.1.19	408c3e2		SD, GNSS, HAT	в читалке 0.26 mA, при POWER OFF 0.26 mA 
+			9.1.20	8be124c		SD, GNSS, HAT	в читалке 0.26 mA, при POWER OFF 0.26 mA

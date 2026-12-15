@@ -581,7 +581,7 @@ LPDMA1 (пока внутри `gnss_probe`), окна и автомат `gnss_du
   при `=8` каждый запуск снова зависает через 20 с, поэтому после третьего подряд - `halting` и Stop 2 (выход -
   выключатель батарей), ток в останове записать; (6) читалка: ток при чтении книги и после остановки перелистывания (GNSS Low, строка `GNSS: off`, Stop 2). Результаты
   записать здесь и в `Curr_measure.txt`.
-- [ ] **9.1.20** Уборка: убрать флаги `PURRGO_STAGE*`, `eink_selftest`, `sd_selftest`, `clkdump`, `gnss_probe`; обновить
+- [x] **9.1.20** Уборка: убрать флаги `PURRGO_STAGE*`, `eink_selftest`, `sd_selftest`, `clkdump`, `gnss_probe`; обновить
   `README.md`, `REPO_STRUCTURE.md`, `PurrGO_STM32U585_PINOUT.md`; сборка `purrgostm32` в CI. Ворота: чистая сборка, ток тот же.
   Сделано (патч, ждёт замера). Убрано: все флаги `PURRGO_STAGE1..9_*` (ANALOG, WAKE_MS, LED_EVERY, BATT_PERIOD_S/BATT_LOG,
   SD_TEST, EINK_TEST/EINK_SLEEP, FS_TEST, DISPLAY_TEST, BUTTON_TEST, CLOCK_TEST, FAULT_INJECT), `PURRGO_APP_RUN` (приложение
