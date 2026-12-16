@@ -13,6 +13,8 @@
 | [`gnss_test/`](gnss_test/) | Логи `GNSS_BBR_1` ... `GNSS_BBR_8` теста `PURRGO_HW_TEST=GNSS_BBR` (23-24.11.2026): сохранение BBR, эфемерид и RAM при `EN` = Low, в PSMOO и при сбросах, слой Flash. Методика, таблица прогонов (какие логи недостоверны) и итоги: [`../gnss-retention.md`](../gnss-retention.md) |
 | [`tracks/filter-tuning.md`](tracks/filter-tuning.md) | Подбор фильтра трека по `bicycle`, `bicycle2`, `indoor`, `pedestian`, `Tracker_mode_bicycle`: что показали данные, варианты и выбранные пороги |
 
+Замеры с `PURRGO_HW_TEST` сделаны прошивкой `stm32/` (тег `old-stm32-final`); замеры `purrgostm32` - `purrgostm32/Curr_measure.txt`.
+
 Правило: новый замер - новый файл с датой и сборкой (`PURRGO_HW_TEST`, ключевые `-D`, плата, источник питания) в начале.
 
 ## Итоги самотестов E-Ink
@@ -83,7 +85,7 @@
 ### Разбор времени чтения SD по стадиям (PROF5)
 
 Строка `PROF5` печатается после `PROF2` и раскладывает время физических чтений SD (`sd` в `PROF2`) по стадиям
-драйвера SPI (`stm32/port/storage/sd_spi.c`, счётчик тактов `DWT->CYCCNT`), мкс за кадр:
+драйвера SPI (`purrgostm32/App/Src/drv/sd_spi.c`, счётчик тактов `DWT->CYCCNT`), мкс за кадр:
 
 `PROF5 pre=.. cmd=.. tok=.. data=.. stop=.. post=.. sum=.. sd=.. calls=.. polls=.. multi=..`
 
@@ -100,4 +102,4 @@
 Как читать: `tok / polls` - время одного опроса. Если оно заметно больше времени байта на SPI (0,4 мкс при 20 МГц),
 шаг опроса упирается в CPU, а не в карту. Большой `stop` при малом `multi` показывает цену CMD12. `data` на сектор
 должно быть близко к 205 мкс при 20 МГц (проверка пропускной способности SPI). Запись счётчиков идёт в
-`disk_read` (`stm32/port/storage/sd_card.c`) только при `PURRGO_RENDER_PROF 1`.
+`disk_read` (`purrgostm32/App/Src/drv/sd_drv.c`) только при `PURRGO_RENDER_PROF 1`.

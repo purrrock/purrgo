@@ -86,7 +86,7 @@ bool purrgo_hw_mode_available(purrgo_hw_mode_t mode);
 bool purrgo_hw_any_mode_available(void);
 
 /*
- * Платформенные хуки (STM32: stm32/port/app/node_control.c; PC: заглушки).
+ * Платформенные хуки (STM32: purrgostm32/App/Src/port/node_control.c; PC: заглушки).
  *
  * purrgo_platform_node_disable(): физически отключить узел и запретить любое его включение до пробы.
  *   SD: размонтировать и снять питание; GNSS: EN = Low, выводы UART в Hi-Z; DISPLAY: сон HAT, обновления

@@ -1,6 +1,6 @@
 /*
  * Логгер для ядра (purrgo/logger.h). Шаг 9.1.3: вывод - drv/log.c (USART1 включается на время строки). Шаг 9.1.5:
- * запись на SD (purrgo_logger_sd_*), перенесена из stm32/port/app/purrgo_logger.c.
+ * запись на SD (purrgo_logger_sd_*), перенесена из old-stm32-final:stm32/port/app/purrgo_logger.c.
  *
  * В файл идут все строки drv/log.c (и ядра, и драйверов), в том же виде, что в UART. Строки копятся в кольце и
  * пишутся пачками из purrgo_logger_sd_service(). Пока файл открыт, карта запитана: запись лога - отладочная функция,

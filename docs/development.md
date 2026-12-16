@@ -11,9 +11,12 @@
 git submodule update --init --recursive
 ```
 
-Проект собирается из **корня репозитория**. Что именно собирать (PC-эмулятор или
-прошивку STM32, Debug или Release) выбирается **CMake-пресетом** из
-[`CMakePresets.json`](../CMakePresets.json), а не выбором папки проекта.
+В репозитории две независимые сборки с общим ядром `src/core`:
+
+- **PC** (эмулятор, host-тесты) собирается из **корня репозитория**; конфигурация выбирается
+  **CMake-пресетом** из [`CMakePresets.json`](../CMakePresets.json);
+- **прошивка STM32U585** собирается из каталога [`purrgostm32/`](../purrgostm32) своими пресетами
+  `Debug` и `Release` ([`purrgostm32/CMakePresets.json`](../purrgostm32/CMakePresets.json)), см. раздел «Прошивка».
 
 | Пресет | Что собирается | Окружение |
 |---|---|---|
@@ -21,7 +24,6 @@ git submodule update --init --recursive
 | `linux-gcc-debug`, `linux-gcc-release` | PC-эмулятор (SDL2) | Linux, GCC, Ninja, `libsdl2-dev` |
 | `linux-gcc-test` | Только ядро + host-тесты, ASan/UBSan (без SDL2) | Linux, GCC, Ninja |
 | `macos-debug`, `macos-release` | PC-эмулятор (SDL2) | macOS (Intel и Apple Silicon), Apple clang, Ninja, Homebrew `sdl2` |
-| `stm32u5-debug`, `stm32u5-release` | Прошивка STM32U585 | `arm-none-eabi-gcc` в `PATH`, Ninja |
 | `web-release` | Эмулятор в браузере (WebAssembly) | Emscripten, см. раздел «Web-эмулятор» ниже |
 
 Пресеты, неподходящие для текущей ОС, в списке не показываются.
@@ -53,21 +55,35 @@ cd out/build/macos-release/emulator && ./purrgo_emulator
 ### Visual Studio Code
 
 Откройте корень репозитория, установите расширение CMake Tools и выберите пресет в
-строке состояния. Для STM32 расширение STM32Cube for VS Code предоставляет `cube-cmake`.
+строке состояния (для прошивки откройте каталог `purrgostm32/`: расширение STM32Cube for VS Code предоставляет `cube-cmake`).
 Каталог `.vscode/` в репозиторий не входит (`.gitignore`), конфигурацию отладки
 (Cortex Debug, OpenOCD) настройте локально: она должна брать `.elf` активного пресета.
 
 ### Командная строка
 
+PC-эмулятор и host-тесты (из корня репозитория):
+
 ```sh
-cmake --preset stm32u5-debug
-cmake --build --preset stm32u5-debug
+cmake --preset linux-gcc-release
+cmake --build --preset linux-gcc-release
 ```
 
-Уровень логирования UART/stderr (`include/purrgo/logger.h`) выбирается кэш-переменной
-`PURRGO_LOG_LEVEL`: 0 NONE, 1 ERROR, 2 WARN, 3 INFO, 4 DEBUG. По умолчанию Release собирается
-с уровнем 1 (только ошибки, светодиод PC13 не мигает), остальные типы сборки - с 4 (DEBUG). Пример:
-`cmake --preset stm32u5-release -DPURRGO_LOG_LEVEL=3`.
+### Прошивка
+
+Нужны `arm-none-eabi-gcc` в `PATH` и Ninja. Сборка - из каталога `purrgostm32/`:
+
+```sh
+cd purrgostm32
+cmake --preset Release           # или Debug
+cmake --build --preset Release
+```
+
+Результат: `purrgostm32/build/<пресет>/purrgostm32.elf` (рядом `.map`); размеры Flash/RAM/SRAM4 линкер печатает в конце
+сборки. Общее ядро `src/core`, модули CMake из `cmake/` и `third_party/epd4g` подключаются из корня репозитория.
+
+Уровень логирования (`include/purrgo/logger.h`) выбирается кэш-переменной `PURRGO_LOG_LEVEL`: 0 NONE, 1 ERROR, 2 WARN,
+3 INFO, 4 DEBUG. По умолчанию Release собирается с уровнем 1 (только ошибки), Debug - с 4. Пример:
+`cmake --preset Release -DPURRGO_LOG_LEVEL=3`. Строка `GNSS FIX: ...` в консоль выводится на любом уровне (`PURRGO_GNSS_FIX_LOG`).
 
 Другие параметры сборки прошивки. Есть два способа передачи:
 
@@ -77,31 +93,27 @@ cmake --build --preset stm32u5-debug
 
 | Параметр | Как передать | Назначение |
 |---|---|---|
-| `PURRGO_HW_TEST=SD_SPEED\|SD_POWER\|GNSS_BBR\|STOP_FLOOR\|EINK_4GRAY\|EINK_PARTIAL` | CMake-опция | Аппаратный тест вместо навигатора, см. [`hardware.md`](hardware.md) и раздел «Аппаратные тесты» ниже |
-| `PURRGO_TRACK_DIAG=ON` | CMake-опция | Диагностическая запись трека (каждая эпоха GNSS), см. раздел [«Полевой тест фильтров трека»](#полевой-тест-фильтров-трека) |
 | `PURRGO_WERROR=ON` | CMake-опция | Предупреждения кода проекта - ошибки (включена в CI: host-тесты и сборка прошивки) |
 | `PURRGO_LOG_LEVEL=0..4` | CMake-опция | Уровень логирования, см. выше |
-| `PURRGO_STOP2=0` | флаг компилятора | Отключить Stop 2 целиком (по умолчанию 1) |
-| `PURRGO_STOP_HSI_KERNEL_ON=1` | флаг компилятора | HSI16 не гаснет в Stop (по умолчанию 0) |
-| `PURRGO_GNSS_TIMEPULSE=0` | флаг компилятора | Заводской 1PPS модуля, светодиод мигает (по умолчанию 1 - импульс не выдаётся, 2 - вывод отпущен) |
+| `PURRGO_FRAME_PROFILE=1` | флаг компилятора | После каждого кадра в лог: время счёта, счётчики `fs_hal`, использование стека |
+| `PURRGO_IWDG_TIMEOUT_S=N` | флаг компилятора | Период IWDG в секундах (по умолчанию 32; 0 - IWDG не запускается, для отладки с остановкой) |
+| `PURRGO_APP_GNSS=0` | флаг компилятора | Не включать GNSS при старте приложения |
 
-Результат сборки: `out/build/<пресет>/`. Прошивка — `out/build/stm32u5-*/PurrGO_STM32U5.elf`,
-эмулятор — `out/build/<пресет>/emulator/purrgo_emulator`.
-
-Платформу выбирает переменная `PURRGO_PLATFORM` (`pc` | `stm32u5`), которую задаёт
-пресет. Без пресета `cmake -S . -B build` собирает PC-эмулятор.
+Параметры эмулятора и host-тестов (`PURRGO_BUILD_EMULATOR`, `PURRGO_BUILD_TESTS`, `PURRGO_SANITIZE`, `PURRGO_TRACK_DIAG`,
+`USE_MOCK_GNSS`) действуют только в корневой PC-сборке. Результат PC-сборки: `out/build/<пресет>/`, эмулятор -
+`out/build/<пресет>/emulator/purrgo_emulator`.
 
 ### STM32CubeMX
 
-CubeMX-проект находится в `stm32/` (`PurrGO_STM32U5.ioc`, `Core/`, `Drivers/`, ...).
-Перегенерация кода обновляет `stm32/cmake/stm32cubemx/CMakeLists.txt` и
-`stm32/cmake/gcc-arm-none-eabi.cmake` — они подхватываются автоматически.
-`stm32/CMakeLists.txt` (пользовательский, CubeMX его не перезаписывает)
-подключается из корневого `CMakeLists.txt` и самостоятельно не конфигурируется.
+CubeMX-проект находится в `purrgostm32/` (`purrgostm32.ioc`, `Core/`, `Drivers/`, ...). Перегенерация кода обновляет
+`purrgostm32/cmake/stm32cubemx/CMakeLists.txt` и `purrgostm32/cmake/gcc-arm-none-eabi.cmake`; пользовательский
+`purrgostm32/CMakeLists.txt` CubeMX не перезаписывает. Линкер-скрипт `STM32U585xx_PURRGO.ld` (секция `.sram4` для LPDMA1)
+подменяется там же; при смене стека и кучи в CubeMX его сверяют с `STM32U585xx_FLASH.ld`.
 
-Весь наш код прошивки лежит в `stm32/port/<группа>/` (`app`, `input`, `display`, `gnss`, `storage`, `power`); в
-`stm32/Core/` только файлы CubeMX. Новый `.c` в `port/<группа>/` подхватывается сборкой сам (список файлов в CMake
-не нужен), новая группа-папка - тоже. Сторонний FatFs - `port/storage/fatfs/`, предупреждений проекта он не получает.
+Весь наш код прошивки лежит в `purrgostm32/App/` (`Src/drv`, `Src/port`, `Src/app`); в `purrgostm32/Core/` только файлы
+CubeMX (правки - в блоках `USER CODE`). Новый `.c` добавляется в списки `purrgostm32/CMakeLists.txt`. Сторонний FatFs -
+`purrgostm32/Middlewares/FatFs`, предупреждений проекта он не получает. После каждой регенерации смотрите `git diff`
+сгенерированного кода до замера тока (`purrgostm32/Plan.md`, правило 3).
 
 ---
 
@@ -145,30 +157,32 @@ ctest --preset linux-gcc-test
 
 | Подсистема | Тесты |
 |---|---|
-| GNSS | `test_gnss` (кольцевой буфер, разбор NMEA на записанном логе), `test_gnss_receiver` (UBX-кадры, UBX-CFG-VALSET), `test_gnss_ubx` (UBX-расширения M10: PVT, ODO, hAcc, SEC-SIG, MON-RF/VER, [`docs/gnss-ubx.md`](gnss-ubx.md)), `test_gnss_link` (поиск скорости и её смена), `test_gnss_diag`, `test_gnss_duty` (цикл по EN), `test_gnss_feed`, `test_utc_hint` |
+| GNSS | `test_gnss` (кольцевой буфер, разбор NMEA на записанном логе), `test_gnss_receiver` (UBX-кадры, UBX-CFG-VALSET), `test_gnss_ubx` (UBX-расширения M10: PVT, ODO, hAcc, SEC-SIG, MON-RF/VER, [`docs/gnss-ubx.md`](gnss-ubx.md)), `test_gnss_duty` (цикл по EN), `test_gnss_feed`, `test_utc_hint` |
 | Карта и графика | `test_map` (парсер Map Format V4, фаззинг), `test_map_mlp_stream`, `test_map_layers`, `test_map_center_persist`, `test_geometry_clip`, `test_gfx_fast_paths`, `test_gfx_line_equiv`, `test_gfx_line_halo` |
 | Поиск | `test_poi_search` (простой поиск), `test_map_search` (индекс `search.idx`), `test_smart_search_menu` |
-| Экран и интерфейс | `test_marker_pan_battery`, `test_ui_refresh_fixes`, `test_display_eink` (очередь E-Ink поверх `epd4g`, нужен сабмодуль), `test_keyboard`, `test_pgo_text`, `test_app_keymap`, `test_app_data_change`, `test_boot_banner`, `test_sound` |
+| Экран и интерфейс | `test_marker_pan_battery`, `test_ui_refresh_fixes`, `test_keyboard`, `test_pgo_text`, `test_app_keymap`, `test_app_data_change`, `test_boot_banner`, `test_sound` |
 | Трек и время | `test_time_logger`, `test_track_filter`, `test_track_diag`, `test_tracker_mode`, `test_negative_altitude`, `test_logger_retry`, `test_logger_time_gate`, `test_time_unknown`, `test_sd_log_setting`, `test_trig` |
 | Навигация | `test_navigation`, `test_waypoint`, `test_wpt_layer`, `test_route`, `test_open_track`, `test_gpx_repair` |
-| Питание | `test_power_off_screen`, `test_power_sequence`, `test_power_source`, `test_supply_low`, `test_supply_ui` (индикатор причины остановки записи на карте и в путевом компьютере), `test_sd_power` (последовательность питания microSD) |
+| Питание | `test_power_off_screen`, `test_power_sequence`, `test_power_source`, `test_supply_low`, `test_supply_ui` (индикатор причины остановки записи на карте и в путевом компьютере) |
 | Читалка | `test_pgb`, `test_book_reader`, `test_book_search`, `test_book_resume_track` |
-| Хранилище и ошибки | `test_sd_spi`, `test_refact_critical`, `test_ram_arena`, `test_fs_cache_stm32` (кэш секторов и read-ahead STM32) |
+| Хранилище и ошибки | `test_sd_spi`, `test_refact_critical`, `test_ram_arena` |
 
 Python-проверки в CI: `tests/check_pgo_text_table.py` (таблица PurrGO-256 в прошивке и компиляторе совпадает) и
 `python3 -m unittest tests/test_book_compiler.py` (конвертер книг), `tests/test_poi_categories.py` (таблица категорий простого поиска `src/core/map/poi_categories_gen.h` собрана из `features.csv` и `poi_categories.csv`; после правки любого из них запустить `python3 tools/map-compiler/gen_poi_categories.py`). `tests/audit_maps.py` (аудит бинарных файлов карты, версии V3 и V4 определяются по magic)
 запускается вручную и рекурсивно проверяет все карты в каталоге: `python3 tests/audit_maps.py <каталог с картами>`.
 
-Тесты на железе (SD, дисплей, ток, время кадра) в этот набор не входят.
+Host-тесты драйверов и портов прошивки (`key_logic`, `gnss_link`, `gnss_session`, `fs_hal` с настоящим FatFs на образе FAT16)
+лежат в `purrgostm32/tests`; запуск - `purrgostm32/tests/run.sh` (нужны `dosfstools` и `mtools`). Тесты на железе (SD, дисплей,
+ток, время кадра) в наборы не входят.
 
 ## CI
 
-`.github/workflows/ci.yml` на каждый push и pull request: host-тесты (ASan/UBSan), сборка
-PC-эмулятора, сборка прошивки STM32 с `-DPURRGO_WERROR=ON` (с выводом использования RAM/FLASH),
-`cppcheck` (блокирующий; ядро, платформа PC и HAL-free модули `stm32/port`: `sd_spi.c`, `sd_power.c`,
-`gnss_link.c`, `gnss_diag.c`, `system_time.c`, `display_stm32.c`) и `clang-tidy` (информативный, набор
-проверок в `.clang-tidy`). Новый файл `stm32/port`, который не включает `main.h` и HAL, добавляйте в список
-cppcheck в `ci.yml`.
+`.github/workflows/ci.yml` на каждый push и pull request: host-тесты ядра (ASan/UBSan), сборка
+PC-эмулятора, сборка прошивки `purrgostm32` (Debug и Release, `-DPURRGO_WERROR=ON`, с выводом использования RAM/FLASH),
+host-тесты драйверов прошивки (`purrgostm32/tests/run.sh`), `cppcheck` (блокирующий; ядро, платформа PC и HAL-free
+модули `purrgostm32/App/Src/drv`: `sd_spi.c`, `gnss_link.c`, `gnss_session.c`, `key_logic.c`) и `clang-tidy`
+(информативный, набор проверок в `.clang-tidy`). Новый файл `purrgostm32/App/Src/drv`, который не включает `main.h` и HAL,
+добавляйте в список cppcheck в `ci.yml`.
 
 ### Флаги сборки
 
@@ -182,97 +196,30 @@ cppcheck в `ci.yml`.
 
 ---
 
-## Аппаратные тесты (замеры на железе)
+## Замеры на железе
 
-Замеры из [`TODO.md`](../TODO.md) выполняются отдельной сборкой: после инициализации периферии CubeMX `main()` вызывает
-один тест и в главный цикл навигатора не попадает. Тест выбирается параметром CMake:
+Отдельной сборки аппаратных тестов (`PURRGO_HW_TEST=...`: `SD_SPEED`, `SD_POWER`, `GNSS_BBR`, `STOP_FLOOR`, самотесты E-Ink)
+в прошивке больше нет: прежний проект `stm32/` удалён (шаг 9.4, `purrgostm32/Plan.md`), его исходники лежат в git под тегом
+`old-stm32-final` (`git checkout old-stm32-final`, каталог `stm32/port/hwtest/`). Описание тестов и их результаты сохранились в
+[`hardware.md`](hardware.md), [`gnss-retention.md`](gnss-retention.md) и [`measurements/`](measurements/).
 
-```
-cmake --preset stm32u5-release -DPURRGO_HW_TEST=SD_SPEED
-cmake --build --preset stm32u5-release
-```
-
-Пустое значение (`-DPURRGO_HW_TEST=`) возвращает обычную прошивку. Допустимо: `SD_SPEED`, `SD_POWER`, `GNSS_BBR`, `STOP_FLOOR`, `EINK_4GRAY`,
-`EINK_PARTIAL` (последние два включают прежние `PURRGO_EINK_SELFTEST_*`). Результаты идут в UART1 строками
-`HWTEST ...` независимо от `PURRGO_LOG_LEVEL`, поэтому тесты можно собирать и в Release. Реализация:
-`stm32/port/hwtest/hw_test.c`, список имён: `PURRGO_HW_TEST_NAMES` в `stm32/CMakeLists.txt`.
-
-**`GNSS_BBR`.** Сохраняет ли GNSS-модуль (G10A-F30) слой конфигурации BBR, часы и эфемериды (а значит, возможен ли горячий
-старт) при выключении по `EN = Low`. Навигатор не запускается; приём идёт в «сыром» режиме
-(`stm32/port/gnss/gnss_raw.h`: без подбора скорости, настройки и восстановления связи), результаты - в UART1 строками
-`HWTEST GNSS_BBR ...` и на дисплей. Запускать на улице. Ход: связь на 38400/115200 бод и очистка следов прошлых запусков;
-`ACQ` - первый фикс и снимок `BASE`; `EN` - маркер в RAM+BBR (`CFG-ITFM-ENABLE = 1`), `EN = Low` на 15 с, снимок сразу
-после включения (маркер в BBR и RAM по `UBX-CFG-VALGET`, `msss` из `UBX-NAV-STATUS`, число спутников с эфемеридами и
-альманахом по `UBX-NAV-ORB`, достоверность времени), время до фикса; в конце откат (`VALDEL` BBR). Параметры передаются в CMake (например `-DPURRGO_HWTEST_GNSS_EN_CYCLES=5`; значение остаётся в кэше, пустое - умолчание): `PURRGO_HWTEST_GNSS_PHASES` (битовая маска: 1 EN, 4 FLASH, 8 COLD; по умолчанию 1, `4` - только Flash без ожидания фикса, `8` - только холодный старт, `0` - только связь и откат: очистка BBR модуля от следов прошлых прошивок, в том числе PSMOO),
-`..._ACQ_TIMEOUT_S`, `..._ACQ_HOLD_S`, `..._EN_CYCLES`, `..._EN_OFF_S`, `..._EN_FIX_TIMEOUT_S`, `..._HOT_MS`. Итоговые строки: `EN SUMMARY` / `EN VERDICT`. Фаза PSMOO удалена вместе с режимом (маска 2 - ошибка компиляции). Методика подробно и результаты прогонов: [`gnss-retention.md`](gnss-retention.md), логи: `docs/measurements/gnss_test/`.
-
-**`GNSS_BBR`, фаза COLD** (`-DPURRGO_HWTEST_GNSS_PHASES=8`). Принудительный холодный старт модуля без ожидания нескольких часов: `UBX-CFG-RST` с `navBbrMask = 0xFFFF` (стираются время RTC, эфемериды, альманах, позиция) и контролируемым программным сбросом. Конфигурация модуля не затрагивается. После сброса модуль опрашивается `UBX-NAV-PVT` раз в секунду; для каждого цикла (`-DPURRGO_HWTEST_GNSS_COLD_CYCLES`, по умолчанию 2; ожидание `-DPURRGO_HWTEST_GNSS_COLD_TIMEOUT_S`, по умолчанию 300 с) печатаются моменты от отправки сброса: первое `validDate + validTime` и его `tAcc`, первое время с `tAcc <= 1 с`, первый фикс, и когда стартовал бы трек по старому правилу (с проверкой `tAcc`) и по новому (без неё), строка `COLD n RESULT`. Запускать на улице. С `-DPURRGO_HWTEST_GNSS_COLD_MEASURE=0` тест только посылает холодный сброс и заканчивает: после этого прошивается обычная прошивка, и навигатор проверяется на холодном модуле.
-
-**`GNSS_BBR`, фаза FLASH** (`-DPURRGO_HWTEST_GNSS_PHASES=4`). Проверяет слой Flash конфигурации приёмника: три безвредных ключа записываются по одному в слои RAM, BBR и Flash, затем модуль сбрасывается `UBX-CFG-RST` сначала программно (RAM стирается, BBR остаётся), потом аппаратно (стираются RAM и BBR). После каждого сброса значения читаются из всех трёх слоёв: что пережило сброс и загружается ли Flash в RAM при старте. После аппаратного сброса печатается состояние эфемерид и альманаха: следующий фикс может быть холодным (до минуты). Итог: строки `FLASH SW reset`, `FLASH HW reset`, `FLASH VERDICT`. Ключи теста откатываются в `cleanup_receiver()` (в том числе при следующем запуске, если тест прерван). Запись во Flash ограничена ресурсом, поэтому запускать эту фазу нужно редко. Результат: слой Flash есть и переживает оба сброса, см. [`gnss-retention.md`](gnss-retention.md).
-
-**`STOP_FLOOR`.** Из чего складывается ток POWER OFF и что в нём можно выключить. Тест воспроизводит состояние перед уходом в Stop 2 при
-POWER OFF (карта запаркована, PVD включён, GNSS выключен по EN, HAT спит, зуммер в Low) и по шагам, накопительно, выключает лишнее; на каждом
-шаге МК спит, пока не нажата K1 (PA0; если HAT отсоединён, замыкать PA0 на GND). Ток меряется мультиметром в разрыве питания, отладчик и USB-UART
-отключить (на старте пауза `-DPURRGO_HWTEST_FLOOR_START_S`, по умолчанию 10 с). Номер шага - число вспышек светодиода PC13 в начале шага; таблица
-шагов печатается в UART1 при старте (дальше USART1 выключен). Шаги: 1 BASE (как сейчас), 2 USART1 off, 3 LPDMA1/LPUART1 и `SRDAMR` off, 4 тактирование
-SPI1/SPI2/TIM16/ADC12 off, 5 PVD off, 6 VDDA off, 7 неиспользуемые выводы (K2..K4, зуммер, SWD) в analog, 8 LPTIM1 и LSI off, 9 Stop 3 вместо Stop 2,
-10 Stop 3 без удержания SRAM/кэша (после K1 сброс МК), 11 Shutdown с пробуждением WKUP1 = K1 и PWR-подтяжками вниз на GNSS_EN, SD_PWR и линиях HAT
-(после K1 сброс МК). Если ток не упал после шага 7, виноват не МК, а остальная плата. Параметры: `-DPURRGO_HWTEST_FLOOR_FIRST=N` (первый шаг с ожиданием, шаги до
-него применяются без остановки: нужно после шагов 10 и 11, которые заканчиваются сбросом), `-DPURRGO_HWTEST_FLOOR_LAST=M`. Если ток одинаков на всех шагах (вплоть до Shutdown), нагрузку создаёт уровень на выводе: `-DPURRGO_HWTEST_FLOOR_RELEASE=<маска>` на шаге 7 отпускает группы выводов в Hi-Z (1 SD, 2 GNSS_EN, 4 HAT, 8 Alive_LED, 16 PWR_SRC); собрать с 31 и делить маску пополам. Реализация: `stm32/port/hwtest/hw_test_stop_floor.c`.
-
-**`SD_SPEED`.** Карта только читается (ничего не записывается). Замеры по `DWT->CYCCNT`:
-
-- A: сырое последовательное чтение 1 МиБ секторами по 1 / 2 / 8 / 32 за команду (CMD17 или CMD18);
-- B: случайное чтение одного сектора, 512 обращений: среднее, минимум, максимум;
-- C: FatFs, самый большой файл `0:/PURRGO/MAPS`: последовательное чтение блоками 512 Б / 4 КБ / 16 КБ и
-  случайные `f_lseek` + `f_read` 512 Б без CLMT и с CLMT (заодно видно `CLMT ok` / `CLMT off`).
-
-Скорость печатается в МБ/с и в процентах от предела SPI (`f_spi / 8`). Параметры (`-D` через
-`CMAKE_C_FLAGS` или `target_compile_definitions`): `PURRGO_HWTEST_SD_SEQ_SECTORS`, `PURRGO_HWTEST_SD_RANDOM_READS`,
-`PURRGO_HWTEST_SD_START_SECTOR`, `PURRGO_HWTEST_SD_FILE_BYTES`, `PURRGO_HWTEST_SD_FILE` (путь к файлу).
-Частота SPI берётся из `PURRGO_SD_SPI_RUN_PRESCALER` (`sd_card.c`, по умолчанию `/4` = 20 МГц), поэтому сравнение `/8` и `/4`
-делается двумя сборками с разным значением. Результат прогонов на плате: [`measurements/SD-speed-test-result.txt`](measurements/SD-speed-test-result.txt).
-
-**`SD_POWER`.** Циклы выключения и включения питания карты (`purrgo_sd_power_down()` / `purrgo_sd_power_up()`), две фазы по
-`PURRGO_HWTEST_SD_POWER_CYCLES` (20) циклов: «slow» держит питание выключенным `PURRGO_HWTEST_SD_POWER_OFF_MS` (1000 мс), за это время можно снять
-VCC карты мультиметром или осциллографом; «quick» включает карту сразу (драйвер сам выдерживает `PURRGO_SD_POWER_OFF_MIN_MS`). После каждого включения
-проверяется: состояние OFF в выключенном виде, монтирование, совпадение сектора 0 с прочитанным до выключения, наличие `0:/PURRGO`. В строке цикла
-печатаются время выключения, время без питания, время от включения до готовности и уровень `Detect_SD` в выключенном и включённом состоянии. Итог:
-`HWTEST SD_POWER done: PASS` или `FAIL`.
+Ток по режимам измеряют по протоколу `purrgostm32/Plan.md` (раздел 2), записи - `purrgostm32/Curr_measure.txt`; ток самой платы
+по режимам МК - отдельный проект `tools/power-bench`.
 
 ### Проверка дисплея на железе
 
-1. `PURRGO_EINK_SELFTEST_4GRAY` — 4 полосы серого, шахматка, градиент; картинка без мусора.
-2. `PURRGO_EINK_SELFTEST_PARTIAL` — самотест частичного обновления через тот же путь, что у приложения
-   (`display_init`, gfx, `display_refresh_region` + `display_flush`). Сцены выбираются маской
-   `PURRGO_EINK_TEST_SCENES` (по умолчанию `0x3F`), ход пишется в UART строками `EINKTEST ...`:
-   S1 — 1-bit меню, области как в приложении, пауза 0,6 с; S2 — то же, пауза 2,5 с (панель засыпает между
-   шагами); S3 — 1-bit меню, частичное обновление всего экрана; S4 — 4 gray меню; S5 — 1-bit карта
-   с маркёром и треком; S6 — 4 gray карта с маркёром и треком. В каждой сцене: полное обновление,
-   10 шагов частичных, выдержка 3 с, полное обновление того же кадра (эталон), выдержка 3 с.
-   Лимит «частичных подряд до полного» на время теста отключён. Сравнивать кадр до и после эталона:
-   любое отличие — артефакт частичных обновлений. На хосте тот же самотест прогоняется на модели
-   1-bit контроллера (`eink_selftest_host`, `eink_selftest_host_swap`) и сверяет «стекло» с framebuffer.
-3. Сцены S7 (1 bit) и S8 (4 gray), маска `-DPURRGO_EINK_TEST_SCENES=0xC0U`: 40 частичных подряд в худшем
-   случае (одни и те же пиксели меняются на каждом шаге); после 10, 20, 30 и 40 шагов кадр держится 4 с
-   (строка `checkpoint N partials`), в конце эталонное полное обновление.
-4. Приложение: запуск → карта; открытие меню (вход в 1-bit: одно полное мигание); перемещение курсора
-   по главному меню MENU (частичное без мигания); возврат на карту; движение маркера
-   (частичное 4 gray); выключение из карты и из меню (экран выключения в 4 gray).
-5. Ток в простое после засыпания панели — пока не измерялся.
+Приложение: запуск → карта; открытие меню (вход в 1-bit: одно полное мигание); перемещение курсора по главному меню MENU
+(частичное без мигания); возврат на карту; движение маркера (частичное 4 gray); выключение из карты и из меню (экран
+выключения в 4 gray). Ток в простое после сна HAT - 0.26-0.27 мА (`purrgostm32/Curr_measure.txt`).
 
-Результаты прогонов: [`measurements/README.md`](measurements/README.md#итоги-самотестов-e-ink).
-
-Лимиты `PURRGO_EINK_MONO_PARTIALS_BEFORE_FULL` и `PURRGO_EINK_GRAY_PARTIALS_BEFORE_FULL` по умолчанию равны
-значениям библиотеки (`EPD4G_*PARTIALS_BEFORE_FULL` = 10): библиотека сама выполняет полное обновление
-вместо одиннадцатого частичного. Питание панели она тоже снимает сама через
-`EPD4G_AUTO_POWEROFF_MS` = 500 мс простоя. Чем больше лимит, тем
+Лимиты `PURRGO_EINK_MONO_PARTIALS_BEFORE_FULL` и `PURRGO_EINK_GRAY_PARTIALS_BEFORE_FULL` по умолчанию равны значениям
+библиотеки (`EPD4G_*PARTIALS_BEFORE_FULL` = 10): библиотека сама выполняет полное обновление вместо одиннадцатого
+частичного. Питание панели она тоже снимает сама через `EPD4G_AUTO_POWEROFF_MS` = 500 мс простоя. Чем больше лимит, тем
 реже мигание всего экрана; поднимать можно не выше проверенного.
 
-Параметры в `display_eink.c` (переопределяются `-D`): `PURRGO_EINK_SPI_PRESCALER`,
-`PURRGO_EINK_GRAY_PARTIALS_BEFORE_FULL`, `PURRGO_EINK_MONO_PARTIALS_BEFORE_FULL`,
-`PURRGO_EINK_GRAY_FULL_MODE` (`EPD4G_FULL_FAST` ~3 с / `EPD4G_FULL_DEEP` ~5 с),
-`PURRGO_EINK_MONO_FULL_MODE`, `PURRGO_EINK_SLEEP_AFTER_MS`, `PURRGO_EINK_HAT_SLEEP_MIN_MS`.
+Параметры в `purrgostm32/App/Src/drv/eink.c` и `eink.h` (переопределяются `-D`): `PURRGO_EINK_GRAY_PARTIALS_BEFORE_FULL`,
+`PURRGO_EINK_MONO_PARTIALS_BEFORE_FULL`, `PURRGO_EINK_GRAY_FULL_MODE` (`EPD4G_FULL_FAST` ~3 с / `EPD4G_FULL_DEEP` ~5 с),
+`PURRGO_EINK_MONO_FULL_MODE`, `PURRGO_EINK_SLEEP_AFTER_MS`, `PURRGO_EINK_MAX_FAILURES`.
 
 ## Эмулятор на ПК: GNSS и время
 
@@ -452,8 +399,8 @@ HDOP ≤ 5, ≥ 4 спутников для 3D и ≥ 3 для 2D), стоянк
 ### Подготовка
 
 1. Собрать прошивку с `PURRGO_TRACK_DIAG`:
-   `cmake --preset stm32u5-release -DPURRGO_TRACK_DIAG=ON` (после смены опции пересоздайте каталог
-   сборки или очистите кэш). Если собираете не через CMake — в начале `src/core/nav/track_logger.c`
+   `cmake --preset linux-gcc-release -DPURRGO_TRACK_DIAG=ON` (PC-эмулятор; после смены опции пересоздайте каталог
+   сборки или очистите кэш). Для прошивки `purrgostm32` опции нет: в начале `src/core/nav/track_logger.c`
    замените значение по умолчанию на `#define PURRGO_TRACK_DIAG 1` (после теста верните 0).
 2. microSD с запасом: диагностическая запись ≈ 0,9 МБ в час. Батарея заряжена; напряжение и заряд
    тоже пишутся в точки, это заодно полезные данные.

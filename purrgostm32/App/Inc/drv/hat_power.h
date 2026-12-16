@@ -1,6 +1,6 @@
 /*
  * Линии E-Ink HAT в состоянии сна и SPI1. Этап 6 плана (Plan.md); перенесено из старого проекта
- * (stm32/port/display/hat_power.c): сон линий (шаг 6.1) и пробуждение (шаг 6.2).
+ * (old-stm32-final:stm32/port/display/hat_power.c): сон линий (шаг 6.1) и пробуждение (шаг 6.2).
  *
  * Состояние сна (HAT гаснет, когда RST = 0, а все остальные линии в 0 или в analog):
  *   RST (PB9) = Low, SPI1 выключен (HAL_SPI_DeInit: тактирование отключено), SCK (PA5), MOSI (PA7), DC (PB8), CS (PB7)

@@ -4,12 +4,11 @@
 
 ## Как устроен репозиторий (в двух словах)
 
-В репозитории **две независимые прошивки** для одного железа и одна общая платформенно-независимая часть:
+В репозитории одна прошивка для одного железа и общая платформенно-независимая часть (прежняя прошивка `stm32/` удалена, она сохранилась в git под тегом `old-stm32-final`):
 
 | Что | Где | Роль |
 |---|---|---|
-| Основная прошивка | `purrgostm32/` + `src/core/` + `include/purrgo/` + `third_party/epd4g/` | Полнофункциональное устройство: карта, трекер, поиск, книги, меню, ток простоя на «полу платы» (0.26–0.27 мА). Пошаговая пересборка с нуля (CubeMX) ради снижения тока; собирается из каталога `purrgostm32/` (`cmake --preset Release`). Ведётся по `purrgostm32/Plan.md` |
-| Прежняя прошивка (устарела) | `stm32/` | Справочник до шага 9.4 `Plan.md`, затем удаляется. С текущим ядром не собирается (правки ядра в шаге 9.1.13); последнее собираемое состояние - коммит `e77be786`, тег `old-stm32-final` |
+| Основная прошивка | `purrgostm32/` + `src/core/` + `include/purrgo/` + `third_party/epd4g/` | Полнофункциональное устройство: карта, трекер, поиск, книги, меню, ток простоя на «полу платы» (0.26–0.27 мА). Пошаговая пересборка с нуля (CubeMX) ради снижения тока; собирается только из каталога `purrgostm32/` (`cmake --preset Release`). История работ - `purrgostm32/Plan.md` |
 | Платформенно-независимое ядро | `src/core/`, `include/purrgo/` | Весь прикладной код: GNSS, карта, навигация, UI, книги, питание. Работает и на STM32, и на PC |
 | PC-эмулятор и host-тесты | `emulator/`, `src/platform/pc/`, `tests/host/` | Запуск ядра на компьютере (SDL2 / WebAssembly) и модульные тесты |
 | Инструменты PC | `tools/` | Компиляторы карт и книг, просмотрщики, редакторы шрифта и иконок, анализ треков |
@@ -25,13 +24,13 @@
 | `README.md` | Описание проекта, возможности прошивки, структура репозитория, ссылки на документацию |
 | `TODO.md` | Открытые задачи и проверки на железе (выполненные пункты удаляются, история — в `git log`) |
 | `PurrGO_STM32U585_PINOUT.md` | Краткая распиновка STM32U585CIU6: что куда запаять |
-| `CMakeLists.txt` | Единая точка входа сборки: ядро `purrgo_core`, PC-платформа, эмулятор, host-тесты, а прежняя кросс-сборка (подкаталог `stm32/`, устарела; прошивка собирается из `purrgostm32/`). Опции: `PURRGO_BUILD_EMULATOR`, `PURRGO_BUILD_TESTS`, `PURRGO_SANITIZE`, `PURRGO_TRACK_DIAG`, `USE_MOCK_GNSS` и др. |
-| `CMakePresets.json` | Пресеты сборки: `win-mingw-*`, `linux-gcc-*`, `macos-*`; `stm32u5-*` относятся к прежней прошивке. Пресеты прошивки: `purrgostm32/CMakePresets.json` |
+| `CMakeLists.txt` | Корневая сборка: ядро `purrgo_core`, PC-платформа, эмулятор, host-тесты. Прошивку не собирает (она собирается из `purrgostm32/`, где ядро подключается через `add_subdirectory(../src/core)`). Опции: `PURRGO_BUILD_EMULATOR`, `PURRGO_BUILD_TESTS`, `PURRGO_SANITIZE`, `PURRGO_TRACK_DIAG`, `USE_MOCK_GNSS` и др. |
+| `CMakePresets.json` | Пресеты PC-сборки: `win-mingw-*`, `linux-gcc-*` (в т. ч. `linux-gcc-test`), `macos-*`, `web-release`. Пресеты прошивки: `purrgostm32/CMakePresets.json` |
 | `LICENSE` | Лицензия проекта |
 | `.gitignore` | Исключения: выходные каталоги сборки, IDE, артефакты (`*.hex`, `*.bin`, `*.map`), кэши Python, исходные карты (`*.osm`, `*.db`, `*.mlp`, `*.idx`) |
 | `.gitattributes` | Для `tests/host/data/*.nmea` отключено преобразование окончаний строк (CRLF сохраняется) |
 | `.clang-tidy` | Узкий набор проверок статического анализа для `src/core` и `src/platform/pc` |
-| `.clangd` | Указывает clangd на базу компиляции `out/build/stm32u5-release` |
+| `.clangd` | Указывает clangd на базу компиляции прошивки `purrgostm32/build/Debug` |
 
 ---
 
@@ -39,7 +38,7 @@
 
 | Файл | Назначение |
 |---|---|
-| `ci.yml` | Основной CI (push в `main`/`master`): host-сборка и ctest (`linux-gcc-test`), проверка Python-инструментов, сборка эмулятора, кросс-сборка прошивки `stm32u5-release` с `-Werror`, отчёт о размере и проверка soft-float, статический анализ (cppcheck, clang-tidy) |
+| `ci.yml` | Основной CI (push в `main`/`master`): host-сборка и ctest (`linux-gcc-test`), проверка Python-инструментов, сборка эмулятора, сборка прошивки `purrgostm32` (Debug, Release, `-Werror`), host-тесты прошивки (`purrgostm32/tests/run.sh`), статический анализ (cppcheck, clang-tidy) |
 | `build-map-v4.yml` | Ручной запуск: скачивает OSM (Беларусь) и собирает карту формата V4 с поисковым индексом (`PURRGO/MAPS/<имя>/`) |
 | `pages.yml` | Сборка PC-эмулятора в WebAssembly (Emscripten) с демо-картой и публикация на GitHub Pages |
 
@@ -49,7 +48,6 @@
 
 | Файл | Назначение |
 |---|---|
-| `toolchains/stm32u5-gcc-arm-none-eabi.cmake` | Toolchain-файл кросс-сборки под STM32U5 (arm-none-eabi-gcc) |
 | `PurrgoWarnings.cmake` | Единые флаги предупреждений проекта |
 | `PurrgoMap.cmake` | `purrgo_target_map()`: создаёт linker-map (`<target>.map`) для каждого исполняемого файла |
 | `PurrgoVersion.cmake` | Номер версии прошивки (единственное место) и генерация `purrgo_version.h` для загрузочного баннера |
@@ -160,37 +158,9 @@ SDL2-приложение, которое запускает ядро на ко�
 
 ---
 
-## `stm32/` — основная (старая) прошивка STM32U585
+## `purrgostm32/` — прошивка STM32U585 (основная)
 
-Проект STM32CubeMX + наш код в `port/`.
-
-| Файл/каталог | Назначение |
-|---|---|
-| `PurrGO_STM32U5.ioc` | Проект STM32CubeMX (настройки выводов и периферии) |
-| `CMakeLists.txt`, `CMakePresets.json` | Сборка прошивки; `port/<группа>/*.c` подхватываются автоматически |
-| `cmake/gcc-arm-none-eabi.cmake`, `cmake/starm-clang.cmake` | Toolchain-файлы, сгенерированные CubeMX (GCC и ST Arm Clang) |
-| `STM32U585xx_FLASH.ld`, `STM32U585xx_RAM.ld`, `STM32U585xx_PURRGO.ld` | Linker-скрипты (первые два — стандартные CubeMX, `_PURRGO` — рабочий вариант проекта) |
-| `startup_stm32u585xx.s` | Стартовый код (вектор прерываний) |
-| `Core/Inc`, `Core/Src` | Сгенерированный CubeMX код и заголовки |
-| `Drivers/` | **Код от ST** (HAL-драйвер STM32U5xx и CMSIS). Генерируется CubeMX |
-
-### `stm32/port/` — наш код прошивки
-| Каталог | Содержимое |
-|---|---|
-| `app/` | `stm32_app.c/.h` — главный цикл и склейка ядра с железом; `node_control.c` — отключение и проба узлов при отказах; `system_time.c`; `purrgo_logger.c` — вывод лога в UART; `render_prof_stm32.c` — счётчик тактов DWT для профилировки |
-| `input/` | `buttons.c/.h` — кнопки (K1–K4 на HAT дисплея), `debug_buttons.c/.h` |
-| `display/` | `display_eink.c/.h`, `display_stm32.c/.h` — вывод на E-Ink через epd4g и очередь обновлений; `hat_power.c/.h` — сон HAT (~0.3 мА вместо ~1.9 мА); `eink_wake.c/.h` — пробуждение по сигналу BUSY |
-| `gnss/` | `gnss_io.c`, `gnss_link.c/.h` (определение скорости UART, смена скорости), `gnss_monitor.c/.h`, `gnss_diag.c/.h`, `gnss_raw.h`, `gnss_stop.h` (GNSS и Stop 2), `gnss_disable.h` (запрет включения неисправного модуля) |
-| `storage/` | `sd_card.c/.h`, `sd_spi.c/.h` (протокол microSD по SPI), `sd_power.c/.h` (последовательность питания карты), `fs_hal_stm32.c` (привязка FatFs, кэш секторов и read-ahead), `fattime.c` (время файлов FatFs из GNSS), `fatfs/` — **сторонняя библиотека FatFs (ChaN)** |
-| `power/` | `battery_adc.c` (напряжение батареи, ADC1), `power_source.c` (определение внешнего 5 В через LM66200), `power_stm32.c` (POWER OFF), `stop_mode.c/.h` (Stop 2), `supply_pvd.c`, `supply_stm32.h` (контроль VDD через PVD), `timebase.c/.h` (таймбаза HAL на LPTIM1 вместо SysTick), `watchdog.c/.h` (IWDG) |
-| `sound/` | `sound_stm32.c/.h` — пьезоизлучатель на TIM16 |
-| `hwtest/` | Аппаратные тесты, в навигатор не входят (`-DPURRGO_HW_TEST=...`): `hw_test.c/.h` (SD_SPEED и др.), `hw_test_gnss.c` (GNSS_BBR — что хранит приёмник при выключении), `hw_test_stop_floor.c` (из чего складывается ток POWER OFF), `eink_test.c/.h` (самотест E-Ink) |
-
----
-
-## `purrgostm32/` — новая прошивка (пошаговый рефакторинг)
-
-Создана ради поиска причины повышенного тока простоя: проект пересобирается с нуля, модули добавляются по одному, после каждого шага замеряется ток.
+Создана ради снижения тока простоя: проект пересобран с нуля, модули добавлялись по одному, после каждого шага замерялся ток. Заменила прежнюю прошивку `stm32/` (тег `old-stm32-final`).
 
 | Файл/каталог | Назначение |
 |---|---|
@@ -225,9 +195,8 @@ SDL2-приложение, которое запускает ядро на ко�
 | Файл/каталог | Назначение |
 |---|---|
 | `host/` | **Host-тесты ядра на C** ( `test_*.c`, каждый — отдельный бинарник; ASan/UBSan). `CMakeLists.txt` и `run.sh` — запуск через ctest или скриптом |
-| `host/test_*.c` | Покрывают: GNSS (`test_gnss*`, `test_gnss_ubx`, `test_gnss_duty`, `test_gnss_link`), карту и поиск (`test_map*`, `test_map_search`, `test_poi_search`), навигацию и треки (`test_navigation`, `test_route`, `test_waypoint`, `test_track_filter`, `test_logger_*`, `test_gpx_repair`, `test_tracker_*`), книги (`test_pgb`, `test_book_*`, `test_pgo_text`), графику (`test_gfx_*`, `test_geometry_clip`), UI (`test_ui_*`, `test_keyboard`, `test_app_*`, `test_smart_search_menu`), питание и SD (`test_power_*`, `test_supply_*`, `test_sd_*`), время и систему (`test_time_*`, `test_utc_hint`, `test_boot_guard`, `test_hw_health`, `test_ram_arena`, `test_degraded_mode` и др.) |
-| `host/fake_*.c/.h`, `fake_hat_power.c`, `ff_stub/`, `stm32_shim/` | Заглушки для тестов: фейковая файловая система и питание, заглушка FatFs, заглушки CubeMX-заголовков (`main.h`, `spi.h`) |
-| `host/fs_cache_stm32_check.c` | Проверка кэша секторов `fs_hal_stm32.c` на заглушке FatFs |
+| `host/test_*.c` | Покрывают: GNSS (`test_gnss*`, `test_gnss_ubx`, `test_gnss_duty`), карту и поиск (`test_map*`, `test_map_search`, `test_poi_search`), навигацию и треки (`test_navigation`, `test_route`, `test_waypoint`, `test_track_filter`, `test_logger_*`, `test_gpx_repair`, `test_tracker_*`), книги (`test_pgb`, `test_book_*`, `test_pgo_text`), графику (`test_gfx_*`, `test_geometry_clip`), UI (`test_ui_*`, `test_keyboard`, `test_app_*`, `test_smart_search_menu`), питание и SD (`test_power_*`, `test_supply_*`, `test_sd_*`), время и систему (`test_time_*`, `test_utc_hint`, `test_boot_guard`, `test_hw_health`, `test_ram_arena`, `test_degraded_mode` и др.) |
+| `host/fake_*.c/.h` | Заглушки для тестов: фейковая файловая система и питание |
 | `host/gfx_line_ref.c`, `gfx_line_orig.inc` | Эталонная (прежняя) реализация линий для проверки эквивалентности после ускорения |
 | `host/eink_selftest_host.c` | Host-вариант самотеста E-Ink |
 | `host/data/` | Тестовые данные: `gnss_sample.nmea`, эталонные книги `*.pgb` и их генератор `make_sample_pgb.py`, `search_fold_vectors.txt`, `make_search_map.py` и `search-map/` (маленькая карта V4 для теста поиска) |
@@ -297,7 +266,7 @@ SDL2-приложение, которое запускает ядро на ко�
 
 | Путь | Что это |
 |---|---|
-| `stm32/Drivers/`, `purrgostm32/Drivers/`, `tools/power-bench/Drivers/` | Копии пакета STM32Cube: **`STM32U5xx_HAL_Driver/`** (`Inc/`, `Src/`, `Inc/Legacy/`) — HAL-драйверы периферии STM32U5, **`CMSIS/Include/`** — заголовки ядра Cortex-M33 от Arm, **`CMSIS/Device/ST/STM32U5xx/Include/`** — регистровые определения STM32U5 |
-| `*/Core/` в `stm32/`, `purrgostm32/`, `tools/power-bench/` | Сгенерированная инициализация периферии (с блоками `USER CODE`) — меняется через `.ioc`, а не руками |
+| `purrgostm32/Drivers/`, `tools/power-bench/Drivers/` | Копии пакета STM32Cube: **`STM32U5xx_HAL_Driver/`** (`Inc/`, `Src/`, `Inc/Legacy/`) — HAL-драйверы периферии STM32U5, **`CMSIS/Include/`** — заголовки ядра Cortex-M33 от Arm, **`CMSIS/Device/ST/STM32U5xx/Include/`** — регистровые определения STM32U5 |
+| `*/Core/` в `purrgostm32/`, `tools/power-bench/` | Сгенерированная инициализация периферии (с блоками `USER CODE`) — меняется через `.ioc`, а не руками |
 | `*/startup_stm32u585xx.s`, `*/system_stm32u5xx.c` | Стартовый код и начальная настройка системы от ST |
-| `stm32/port/storage/fatfs/` | Сторонний FatFs (ChaN), не от ST |
+| `purrgostm32/Middlewares/FatFs/` | Сторонний FatFs (ChaN), не от ST |

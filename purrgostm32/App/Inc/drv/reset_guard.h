@@ -1,6 +1,6 @@
 /*
  * Шаг 9.1.19: защита от цикла перезагрузок на STM32 (политика - purrgo/boot_guard.h ядра, там же описание). Перенесено из
- * stm32/port/power/watchdog.c (purrgo_wdg_boot_check, purrgo_wdg_service, purrgo_wdg_fault_reset).
+ * old-stm32-final:stm32/port/power/watchdog.c (purrgo_wdg_boot_check, purrgo_wdg_service, purrgo_wdg_fault_reset).
  *
  * Регистры, переживающие сброс МК (TAMP, домен резервного питания; при снятии батарей обнуляются):
  *   BKP0R  счётчик аварийных перезапусков подряд (метка 0xB007 и счётчик, формат - boot_guard.h);

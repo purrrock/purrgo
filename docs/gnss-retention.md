@@ -1,6 +1,6 @@
 # GNSS-модуль G10A-F30: что сохраняется при выключении и сбросах
 
-Результаты и методика аппаратного теста `PURRGO_HW_TEST=GNSS_BBR` (23-24.11.2026, восемь прогонов, логи в
+Результаты и методика аппаратного теста `PURRGO_HW_TEST=GNSS_BBR` (код теста - в теге `old-stm32-final`, каталог `stm32/port/hwtest/`; в `purrgostm32` его заменили шаги 4.3-4.4 и 7.6 `purrgostm32/Plan.md`) (23-24.11.2026, восемь прогонов, логи в
 [`measurements/gnss_test/`](measurements/gnss_test/)). Тест отвечает на вопросы, от которых зависит питание GNSS в трекере:
 выключать ли модуль по `EN` между точками, можно ли надёжно пользоваться режимом PSMOO и что дают слои конфигурации.
 **Режим PSMOO из прошивки и из теста удалён** (решение 29.11.2026, см. [`gnss-ubx.md`](gnss-ubx.md), «PSMOO: отказ от
@@ -51,11 +51,12 @@
 
 ### 2.1. Запуск
 
-Тест подменяет навигатор (`PURRGO_HW_TEST=GNSS_BBR`, см. [`development.md`](development.md), «Аппаратные тесты»), приём идёт
-в «сыром» режиме (`stm32/port/gnss/gnss_raw.h`: без `gnss_link`, подбора скорости, автонастройки и восстановления связи -
-иначе автоматика вмешивалась бы в эксперимент). Исходник: `stm32/port/hwtest/hw_test_gnss.c`.
+Тест подменяет навигатор (`PURRGO_HW_TEST=GNSS_BBR`, см. [`development.md`](development.md), «Замеры на железе»), приём идёт
+в «сыром» режиме (`stm32/port/gnss/gnss_raw.h` в теге `old-stm32-final`: без `gnss_link`, подбора скорости, автонастройки и восстановления связи -
+иначе автоматика вмешивалась бы в эксперимент). Исходник: `stm32/port/hwtest/hw_test_gnss.c` (тег `old-stm32-final`).
 
 ```text
+# в теге old-stm32-final:
 cmake --preset stm32u5-release -DPURRGO_HW_TEST=GNSS_BBR                                  # EN (маска 1)
 cmake --preset stm32u5-release -DPURRGO_HW_TEST=GNSS_BBR -DPURRGO_HWTEST_GNSS_PHASES=0    # только связь и очистка BBR модуля
 cmake --preset stm32u5-release -DPURRGO_HW_TEST=GNSS_BBR -DPURRGO_HWTEST_GNSS_PHASES=4    # только Flash

@@ -570,7 +570,7 @@
 #endif
 
 /*
- * Скорость UART связи с GNSS-модулем (только STM32, stm32/port/gnss).
+ * Скорость UART связи с GNSS-модулем (только STM32, purrgostm32/App/Src/port/gnss_io.c).
  *
  * PURRGO_GNSS_BAUD_DEFAULT - скорость модуля после включения (G10A F30: 38400,
  * настройка слоя RAM пропадает при выключении по EN).

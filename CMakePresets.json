@@ -18,10 +18,7 @@
         {
             "name": "pc-base",
             "hidden": true,
-            "inherits": "base",
-            "cacheVariables": {
-                "PURRGO_PLATFORM": "pc"
-            }
+            "inherits": "base"
         },
         {
             "name": "win-mingw-base",
@@ -137,37 +134,10 @@
                 "rhs": ""
             },
             "cacheVariables": {
-                "PURRGO_PLATFORM": "pc",
                 "CMAKE_BUILD_TYPE": "Release",
                 "PURRGO_BUILD_EMULATOR": "ON",
                 "PURRGO_GENERATE_MAP": "OFF",
                 "USE_MOCK_GNSS": "ON"
-            }
-        },
-        {
-            "name": "stm32u5-base",
-            "hidden": true,
-            "inherits": "base",
-            "generator": "Ninja",
-            "toolchainFile": "${sourceDir}/cmake/toolchains/stm32u5-gcc-arm-none-eabi.cmake",
-            "cacheVariables": {
-                "PURRGO_PLATFORM": "stm32u5"
-            }
-        },
-        {
-            "name": "stm32u5-debug",
-            "displayName": "STM32U585 firmware - Debug",
-            "inherits": "stm32u5-base",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug"
-            }
-        },
-        {
-            "name": "stm32u5-release",
-            "displayName": "STM32U585 firmware - Release",
-            "inherits": "stm32u5-base",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release"
             }
         }
     ],
@@ -238,14 +208,6 @@
         {
             "name": "web-release",
             "configurePreset": "web-release"
-        },
-        {
-            "name": "stm32u5-debug",
-            "configurePreset": "stm32u5-debug"
-        },
-        {
-            "name": "stm32u5-release",
-            "configurePreset": "stm32u5-release"
         }
     ],
     "testPresets": [

@@ -1,4 +1,4 @@
-# Платформенный слой для ПК (подключается из корневого CMakeLists.txt при PURRGO_PLATFORM=pc)
+# Платформенный слой для ПК (подключается из корневого CMakeLists.txt)
 
 file(GLOB_RECURSE PC_PLATFORM_SOURCES CONFIGURE_DEPENDS "*.c")
 

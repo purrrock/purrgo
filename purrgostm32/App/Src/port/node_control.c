@@ -1,6 +1,6 @@
 /*
  * Шаг 9.1.19: отключение и проба узлов при отказе (purrgo/hw_health.h, docs/fault-handling.md). Перенесено из
- * stm32/port/app/node_control.c.
+ * old-stm32-final:stm32/port/app/node_control.c.
  *
  *   SD       отключение: том сброшен, питание карты снято, до пробы карта не включается (port/fs_hal.c);
  *            проба: питание и монтирование, после пробы карта снова выключается;

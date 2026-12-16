@@ -1,7 +1,7 @@
 /*
  * Шаг 9.1.19: контроль связи с GNSS-модулем: когда сообщать об отказе (purrgo_hw_fault(PURRGO_HWF_GNSS)) и когда о том,
  * что модуль жив (purrgo_hw_fault_clear()). Без HAL: время и счётчики приходят параметрами, host-тест
- * tests/gnss_link_test.c. Заменяет gnss_monitor.c старого проекта (stm32/port/gnss).
+ * tests/gnss_link_test.c. Заменяет gnss_monitor.c старого проекта (old-stm32-final:stm32/port/gnss).
  *
  * Модуль включён (purrgo_gnss_link_start()), дальше на каждом проходе purrgo_gnss_link_poll() получает число байт,
  * принятых с включения, и признак heard (из gnss_session: пришло начало NMEA или кадра UBX). Каждое событие

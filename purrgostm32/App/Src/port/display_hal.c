@@ -1,5 +1,5 @@
 /*
- * Шаги 9.1.7-9.1.8: purrgo/display_hal.h на E-Ink HAT (drv/eink.c, библиотека epd4g). Перенесено из stm32/port/display/
+ * Шаги 9.1.7-9.1.8: purrgo/display_hal.h на E-Ink HAT (drv/eink.c, библиотека epd4g). Перенесено из old-stm32-final:stm32/port/display/
  * display_stm32.c: тот же framebuffer и те же callbacks графического ядра.
  *
  * Обновления отложенные (контракт display_hal.h): display_refresh_region() только накапливает охватывающий прямоугольник,

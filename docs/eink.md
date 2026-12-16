@@ -7,7 +7,7 @@
 (перенесена в проект: `third_party/epd4g`; изначально `eink_part_refresh/epd4g`). Устройство библиотеки,
 API, настройки и подключение к проекту описаны в её [README](https://github.com/purrrock/eink_part_refresh#readme); ниже только то, что относится к PurrGO.
 
-В `stm32/CMakeLists.txt` подключены `add_subdirectory(.../epd4g)` и `epd4g` в
+В `purrgostm32/CMakeLists.txt` подключены `add_subdirectory(.../epd4g)` и `epd4g` в
 `target_link_libraries` ([как подключать](https://github.com/purrrock/eink_part_refresh#подключение-к-своему-проекту)); метки CubeMX `EINK_CS/DC/RST/BUSY`
 и `hspi1` используются штатным портом ([настройка CubeMX](https://github.com/purrrock/eink_part_refresh#настройка-stm32cubemx-для-готового-порта)).
 Определение `EPD4G_BW_THRESHOLD=3` сохраняет семантику 1-bit режима: белый → белый, любой серый → чёрный
@@ -18,24 +18,20 @@ API, настройки и подключение к проекту описан
 |---|---|
 | `include/purrgo/display_hal.h` | `display_set_mode(DISPLAY_MODE_GRAY4 / DISPLAY_MODE_MONO)`; `display_refresh()` и `display_flush()` неблокирующие, `display_sleep()` блокирующая |
 | `src/core/ui/app_ui.c` | режим выбирается по экрану: карта и экран выключения — 4 gray, остальное — 1 bit |
-| `stm32/port/display/display_eink.c` | очередь обновлений поверх epd4g |
-| `stm32/port/display/display_stm32.c` | framebuffer, накопление области, `display_stm32_poll()`, `display_stm32_ready_for_render()` |
-| `stm32/port/display/hat_power.c` | сон и пробуждение линий HAT (RST = 0, SPI1 выключен): `purrgo_hat_sleep_lines()` / `purrgo_hat_wake_lines()` |
-| `stm32/port/display/eink_wake.c` | пробуждение МК по спаду BUSY (PB2, EXTI2): `purrgo_eink_busy_wake_arm()` / `_disarm()` на время сна, вектор `EXTI2_IRQHandler` |
-| `stm32/port/app/stm32_app.c` | `display_stm32_poll()` на каждом проходе цикла; рендер только при `display_stm32_ready_for_render()` |
-| `stm32/port/hwtest/eink_test.c` | самотесты на железе (`PURRGO_EINK_SELFTEST_4GRAY`, `PURRGO_EINK_SELFTEST_PARTIAL`) |
-| `stm32/port/hwtest/hw_test.c` | аппаратные замеры вместо навигатора (`-DPURRGO_HW_TEST=SD_SPEED`), см. `docs/hardware.md` |
-| `tests/host/test_display_eink.c` | host-тест очереди на модели панели (нужен сабмодуль) |
+| `purrgostm32/App/Src/port/display_hal.c` | реализация `display_hal.h`: framebuffer, режимы, накопление области, передача в драйвер очереди |
+| `purrgostm32/App/Src/drv/eink.c` | очередь обновлений поверх epd4g, сон HAT по простою, отказ панели (`purrgo_eink_poll()`, `purrgo_eink_wait_ms()`) |
+| `purrgostm32/App/Src/drv/hat_power.c` | сон и пробуждение линий HAT (RST = 0, SPI1 выключен): `purrgo_hat_sleep_lines()` / `purrgo_hat_wake_lines()` |
+| `purrgostm32/App/Src/app/app_main.c` | `purrgo_eink_poll()` на каждом проходе цикла; рендер только когда дисплей не читает framebuffer |
 
 Framebuffer PurrGO (176×264, 2 бита на пиксель, 0 = чёрный … 3 = белый) совпадает с буфером epd4g
 ([формат](https://github.com/purrrock/eink_part_refresh#формат-буфера-кадра)): конвертации и поворота нет. Меню в 1-bit режиме выводятся прямо из него
 (`EPD4G_SRC_2BPP`, см. [1-bit режим](https://github.com/purrrock/eink_part_refresh#1-bit-режим)), второй буфер не нужен.
 
-Логика `display_eink.c`:
+Логика `eink.c`:
 
 * Одно обновление в работе. `display_refresh()` / `display_flush()` только ставят запрос; пока идёт
   предыдущее, запросы сливаются (полное перекрывает частичное, области объединяются). Запуск из
-  очереди — в `display_eink_poll()`. Простого вызова `epd4g_start_*` из `display_flush()` недостаточно:
+  очереди — в `purrgo_eink_poll()`. Простого вызова `epd4g_start_*` из `display_flush()` недостаточно:
   `epd4g_data_busy() == 0` не значит `epd4g_is_busy() == 0`, и `epd4g_start_*` вернёт `EPD4G_ERR_BUSY`.
 * Рендер запрещён, пока `epd4g_data_busy()`: передача кадра по SPI (десятки мс), а для 1-bit partial
   ещё и до конца волны (~0,3 с: окно повторно пишется в RAM `0x24`, см. ниже). Волна 4 gray
@@ -45,9 +41,8 @@ Framebuffer PurrGO (176×264, 2 бита на пиксель, 0 = чёрный �
   слой PurrGO делает это автоматически.
 * Лимит частичных подряд контролирует сама библиотека: по достижении лимита очередной запрос она выполняет
   как полное обновление того же кадра ([`EPD4G_PARTIALS_BEFORE_FULL`, `EPD4G_BW_PARTIALS_BEFORE_FULL`](https://github.com/purrrock/eink_part_refresh#конфигурация)).
-  Слой PurrGO счётчика не ведёт: `display_eink_partial_count()` читает `epd4g_partials_since_full()`, лимиты
-  задаются через `epd4g_set_partials_before_full()` в `display_eink_init()` и
-  `display_eink_set_partial_limits()`. Для 4 gray `prev` копируется как и раньше: при полном обновлении на
+  Слой PurrGO счётчика не ведёт: `purrgo_eink_partial_count()` читает `epd4g_partials_since_full()`, лимиты
+  задаются через `epd4g_set_partials_before_full()` в `purrgo_eink_init()` (значения `PURRGO_EINK_*_PARTIALS_BEFORE_FULL`). Для 4 gray `prev` копируется как и раньше: при полном обновлении на
   панели тот же кадр.
 * 4 gray: перерисовываются только пиксели, отличающиеся от буфера `prev` (11616 байт, «что на
   панели»). Сравнивается весь кадр, а не накопленная область, и копируется весь буфер:
@@ -63,46 +58,43 @@ Framebuffer PurrGO (176×264, 2 бита на пиксель, 0 = чёрный �
   частичных подряд по-прежнему дают полное обновление. Отключается `PURRGO_MAP_SHIFT_PARTIAL_REFRESH=0`.
 * 1 bit: частичное обновление окна накопленной области.
 * Питание панели снимает библиотека ([`EPD4G_AUTO_POWEROFF_MS`](https://github.com/purrrock/eink_part_refresh#конфигурация), [как это работает](https://github.com/purrrock/eink_part_refresh#как-это-работает)):
-  молчаливое задание power off идёт ~0,3 с с `epd4g_is_busy() == 1`. Поэтому `display_eink_poll()` вызывает
+  молчаливое задание power off идёт ~0,3 с с `epd4g_is_busy() == 1`. Поэтому `purrgo_eink_poll()` вызывает
   `epd4g_poll()` на каждом проходе, даже когда своей операции нет, и не запускает новое задание, пока
   библиотека занята.
 * Ожидание BUSY без опроса: пока задание ждёт BUSY (волна панели 0,3 .. 2,5 с), главный цикл спит
   (Sleep или Stop 2), а будит его спад BUSY (PB2, EXTI2) или будильник LPTIM1 на срок из
-  `display_stm32_wait_ms()` (`epd4g_wait_hint()` плюс сроки самого драйвера). Линия EXTI включается из кода
-  только на время сна (`stm32/port/display/eink_wake.c`, в CubeMX PB2 остаётся обычным входом).
-  Если BUSY уже низкий, фронт упущен: спать нельзя, нужен опрос. Подробности по току:
+  `purrgo_eink_wait_ms()` (`epd4g_wait_hint()` плюс сроки самого драйвера). Пробуждение по фронту BUSY (EXTI2) в `purrgostm32` не перенесено: BUSY опрашивается, интервал между опросами возвращает
+  `purrgo_eink_wait_ms()` (около 100 мс), между опросами МК спит. Подробности по току:
   [`hardware.md`](hardware.md).
 * Сон HAT: простой `PURRGO_EINK_SLEEP_AFTER_MS` (1 с) → `epd4g_start_power_off()` (питание аналога уже снято
-  библиотекой, задание пустое), затем `purrgo_hat_sleep_lines()` (`stm32/port/display/hat_power.c`): RST = 0, SPI1
+  библиотекой, задание пустое), затем `purrgo_hat_sleep_lines()` (`purrgostm32/App/Src/drv/hat_power.c`): RST = 0, SPI1
   выключен, SCK/MOSI/DC/CS = 0, BUSY в analog. Ток HAT ~0,3 мА вместо ~1,9 мА ([Docs/DISPLAY_POWER.md](https://github.com/purrrock/eink_part_refresh/blob/main/Docs/DISPLAY_POWER.md)).
   Картинка на панели остаётся, RAM контроллера теряется. Deep sleep панели (`epd4g_start_sleep()`, 0x10) не
   используется: он хуже на 0,2 мА. Следующее обновление будит HAT (`purrgo_hat_wake_lines()`) и инициализирует
   панель заново: в 4 gray `epd4g_start_init()` (обновление остаётся частичным), в 1 bit `epd4g_start_bw_restore()`
   с картинкой, которая сейчас на стекле (`s_prev`, без вспышки), или `bw_init` перед полным обновлением. Пока
-  HAT спит, `display_eink_wait_ms()` возвращает `DISPLAY_EINK_WAIT_FOREVER`, и МК уходит в Stop 2 без BUSY-wake.
-  Пауза до следующего обновления: после перерисовки карты и путевого компьютера `stm32_app.c` сообщает дисплею остаток
-  интервала перерисовки по данным (`purrgo_ui_dirty_data_wait_ms()`: 5 с, на карте 7 с, `ui_dirty.h`) через
-  `display_stm32_set_next_update_hint()`. Это срок, а не длительность: в момент решения о сне дисплей смотрит, сколько до
-  него осталось, и при остатке меньше `PURRGO_EINK_HAT_SLEEP_MIN_MS` (1500 мс) HAT не усыпляет (и будит МК к сроку). Срок
-  прошёл, а обновления нет — пауза неизвестна, HAT засыпает. Перерисовка по кнопке подсказку сбрасывает. На остальных
-  экранах (меню, читалка) подсказки нет: пауза неизвестна — засыпает.
+  HAT спит, `purrgo_eink_wait_ms()` возвращает `PURRGO_EINK_WAIT_FOREVER`, и МК уходит в Stop 2 без BUSY-wake.
+  Подсказка дисплею о паузе до следующего обновления в `purrgostm32` не перенесена: HAT засыпает через
+  `PURRGO_EINK_SLEEP_AFTER_MS` в любом случае. В прежнем проекте (тег `old-stm32-final`) подсказка запрещала сон, если до
+  следующего обновления оставалось меньше `PURRGO_EINK_HAT_SLEEP_MIN_MS` (1500 мс); вопрос открыт для навигатора с кадром раз
+  в несколько секунд.
 * Ошибка (например, таймаут BUSY): панель считается потерянной, запрос ставится заново как полное
   обновление, повтор через 2 с.
 * Аналог панели нельзя оставлять включённым (перегрузка, риск неисправности), а HAT нельзя гасить при включённом
   аналоге. `epd4g_abort()` (ошибка операции, таймаут ожидания, отключение дисплея) сбрасывает признак «аналог
   включён» в библиотеке, но саму панель не трогает, и обычный `epd4g_power_off()` после этого ничего не шлёт. Поэтому
-  каждый обрыв ставит `s_analog_unsure` (`panel_abort()` в `display_eink.c`), и до повтора и до сна HAT аналог
+  каждый обрыв ставит `s_analog_unsure` (`panel_abort()` в `eink.c`), и до повтора и до сна HAT аналог
   выключается принудительно: `epd4g_start_force_power_off()` (ждёт спада BUSY и шлёт 0x22 0x83 0x20 безусловно),
-  в `display_eink_poll()` это `OP_FORCEOFF`, в `disable_now()` и `display_eink_sleep()` блокирующий вызов. Так же
-  после аварийного сброса (порог перезапусков, `stm32_app.c`) вызывается `display_eink_hat_off_after_reset()`. Если
+  в `purrgo_eink_poll()` это `OP_FORCEOFF`, в `disable_now()` и `purrgo_eink_sleep()` блокирующий вызов. Так же
+  после аварийного сброса (`reset_guard`, `app_main.c`) вызывается `purrgo_eink_hat_off_after_reset()`. Если
   панель не отвечает, RST = 0 остаётся последним средством, и в лог пишется ошибка. Других мест, где линии HAT
   переводятся в analog или RST в 0, быть не должно.
 * `display_sleep()` (выключение питания): ждёт все поставленные обновления, в том числе экран
   выключения, затем `epd4g_wait()` (доводит до конца автоматическое выключение питания), `epd4g_power_off()` и сон HAT; ограничение 30 с. Последовательность в ядре:
-  `display_refresh()` → `display_sleep()` (`src/core/power/power.c`), `power_stm32.c` менять не нужно.
+  `display_refresh()` → `display_sleep()` (`src/core/power/power.c`), `port/power.c` менять не нужно.
   Экран выключения — карта, рисуется без смены экрана, поэтому `purrgo_app_ui_render_power_off()`
   сам вызывает `display_set_mode(DISPLAY_MODE_GRAY4)`. Если после этого HAT всё ещё не спит (`epd4g_power_off()`
-  не прошёл, панель не была инициализирована), `display_eink_sleep()` выключает аналог принудительно и усыпляет HAT
+  не прошёл, панель не была инициализирована), `purrgo_eink_sleep()` выключает аналог принудительно и усыпляет HAT
   в любом случае, в лог пишется WARN `HAT awake at power-down`.
 * Контроль сна HAT (по току его не увидеть, поэтому он виден в логе). Каждая смена состояния пишется в DEBUG:
   `E-Ink: HAT sleep (<причина>), was awake N ms; total awake S s, asleep S s, wakes N` и `E-Ink: HAT wake, was asleep

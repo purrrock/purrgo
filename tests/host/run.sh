@@ -5,10 +5,9 @@
 # Альтернатива: cmake --preset linux-gcc-test && ctest --preset linux-gcc-test
 #
 # Ошибка сборки одного теста не прерывает прогон: тест помечается BUILD-FAIL,
-# код возврата ненулевой. Тесты E-Ink используют third_party/epd4g; если каталога нет, они пропускаются (SKIP).
+# код возврата ненулевой. Тесты драйверов прошивки - purrgostm32/tests/run.sh.
 CC=${CC:-gcc}
 OUT=${OUT:-/tmp/purrgo_host_tests}
-EPD=third_party/epd4g
 mkdir -p "$OUT"
 rc=0
 
@@ -66,34 +65,9 @@ for t in tests/host/test_*.c; do
         test_gfx_line_equiv)
             extra="tests/host/gfx_line_ref.c" ;;
         test_sd_spi)
-            extra="stm32/port/storage/sd_spi.c -Istm32/port/storage" ;;
-        test_sd_power)
-            extra="stm32/port/storage/sd_power.c -Istm32/port/storage" ;;
-        test_gnss_diag)
-            extra="stm32/port/gnss/gnss_diag.c -Istm32/port/gnss" ;;
-        test_gnss_link)
-            extra="stm32/port/gnss/gnss_link.c stm32/port/gnss/gnss_diag.c \
-                -Istm32/port/gnss" ;;
-        test_display_eink)
-            if [ ! -f $EPD/src/epd4g.c ]; then echo "== $name"; echo "SKIP (нет third_party/epd4g)"; continue; fi
-            extra="stm32/port/display/display_eink.c tests/host/fake_hat_power.c $EPD/src/epd4g.c $EPD/src/epd4g_fb.c \
-                -Itests/host/stm32_shim -Istm32/port/hwtest -Istm32/port/display -I$EPD/include -DEPD4G_BW_THRESHOLD=3" ;;
+            extra="purrgostm32/App/Src/drv/sd_spi.c -Ipurrgostm32/App/Inc/drv" ;;
     esac
     run_one "$name" $COMMON $extra "$t"
 done
 
-# Самотест частичного обновления E-Ink на модели панели: модель 1 и 2 (смена ролей плоскостей RAM).
-if [ -f $EPD/src/epd4g.c ]; then
-    for model in 1 2; do
-        RUN_ARGS=$model
-        run_one "eink_selftest_host_$model" src/platform/pc/purrgo_logger.c \
-            tests/host/eink_selftest_host.c stm32/port/hwtest/eink_test.c \
-            stm32/port/display/display_stm32.c stm32/port/display/display_eink.c tests/host/fake_hat_power.c \
-            $EPD/src/epd4g.c $EPD/src/epd4g_fb.c \
-            -Itests/host/stm32_shim -Istm32/port/hwtest -Istm32/port/display -I$EPD/include \
-            -DEPD4G_BW_THRESHOLD=3 -DPURRGO_EINK_TEST_SCENES=0xFFU -Wl,--wrap=display_set_mode
-    done
-else
-    echo "== eink_selftest_host"; echo "SKIP (нет third_party/epd4g)"
-fi
 exit $rc

@@ -65,15 +65,11 @@ The main architectural boundaries are:
 ```text
 purrgo/
 ├── emulator/               # PC emulator (SDL2, WebAssembly)
-├── stm32/                  # STM32U585 firmware: CubeMX project (microSD over SPI2)
-│   └── port/               # all project code of the firmware (CMake globs port/<group>/*.c)
-│       ├── app/            #   main-loop wrapper, system time, logger
-│       ├── input/          #   buttons
-│       ├── display/        #   display, E-Ink update queue
-│       ├── gnss/           #   UART+DMA input, link setup, diagnostics
-│       ├── storage/        #   SD over SPI, FatFs (storage/fatfs), filesystem glue
-│       ├── hwtest/         #   hardware tests and E-Ink self-test (not part of the navigator)
-│       └── power/          #   supply, battery, PVD, HAL timebase (LPTIM1), Stop 2
+├── purrgostm32/            # STM32U585 firmware: CubeMX project (microSD over SPI2), builds on its own
+│   └── App/                # all project code of the firmware
+│       ├── Src/drv/        #   drivers with measured idle current (log, timebase, ADC, buttons, buzzer, GNSS, SD, E-Ink HAT, IWDG)
+│       ├── Src/port/       #   implementations of the core interfaces (include/purrgo/*.h)
+│       └── Src/app/        #   application main loop (app_main.c)
 │
 ├── include/
 │   └── purrgo/             # Public interfaces
@@ -165,31 +161,29 @@ The PC environment is a development and validation platform, not a separate navi
 ## STM32
 
 The STM32 platform adapters implement the interfaces declared in
-`include/purrgo/`. All project code of the firmware lives in `stm32/port/`,
-grouped by function (`app`, `input`, `display`, `gnss`, `storage`, `power`);
-`stm32/Core/` holds only STM32CubeMX-generated code:
+`include/purrgo/`. All project code of the firmware lives in `purrgostm32/App/`:
+`Src/drv/` holds the drivers (each measured for idle current, see `purrgostm32/Plan.md`),
+`Src/port/` implements the core interfaces on top of them, `Src/app/` is the main loop.
+`purrgostm32/Core/` holds only STM32CubeMX-generated code:
 
-* UART + DMA GNSS input (`gnss_io.c`: LPUART1_RX with an LPDMA1 linked-list circular
+* UART + DMA GNSS input (`port/gnss_io.c`: LPUART1_RX with an LPDMA1 linked-list circular
   channel; the ring-buffer logic is in the portable header
   `include/purrgo/gnss_ring.h` and is covered by host tests);
-* microSD + FatFs (`fs_hal_stm32.c`, `sd_card.c`, `storage/`):
+* microSD + FatFs (`port/fs_hal.c`, `port/fs_cache.c`, `drv/sd_drv.c`, `drv/sd_spi.c`):
   the card is on SPI2 (the 48-pin package has no SDMMC) with the HAL-free card
-  protocol in `storage/sd_spi.c` (host-tested) and FatFs R0.16 in `storage/fatfs`
-  (see `docs/hardware.md`, section microSD). `fs_hal_stm32.c` keeps a built-in 64-sector LRU cache
-  (in map mode a 768-sector cache is attached from the shared RAM arena, `ram_arena.h`),
+  protocol in `drv/sd_spi.c` (host-tested) and FatFs R0.16 in `Middlewares/FatFs`
+  (see `docs/hardware.md`, section microSD). `fs_cache.c` keeps a sector cache
+  (in map mode the arena of the core is used, `ram_arena.h`), `fs_hal.c`
   builds a FatFs cluster link map (CLMT, fast seek) for read-only files of 256 KB and
-  more (map files), and supports an optional per-file read-ahead
-  (`purrgo_fs_set_read_ahead`, a single multi-sector SD request per cache miss; the map
-  uses a fixed 4-sector block for `.mlp` and an adaptive block of up to 8 sectors for `.idx`,
-  `purrgo_fs_set_adaptive_read_ahead`);
-* display drivers (`display_eink.c`, `display_stm32.c`);
-* buttons (`buttons.c`, `debug_buttons.c`);
-* system time and logger (`system_time.c`, `purrgo_logger.c`);
-* power control (`power_stm32.c`);
-* GNSS link and diagnostics (HAL-free, host-tested, in `gnss/`): `gnss_link` (UART speed search and
-  switch 38400 -> 115200 with fallback), `gnss_diag` (link state),
-  `gnss_monitor.c` (periodic log report);
-* battery and supply monitoring: `battery_adc.c` (ADC1, VREFINT) and `supply_pvd.c` (PVD) in `power/`,
+  more (map files), supports read-ahead (`purrgo_fs_set_read_ahead`,
+  `purrgo_fs_set_adaptive_read_ahead`) and parks the card (power switch off) after idle time;
+* display (`port/display_hal.c`, `drv/eink.c`, `drv/hat_power.c`);
+* buttons (`drv/buttons.c`, debounce and SHORT/LONG logic in the HAL-free `drv/key_logic.c`);
+* system time and logger (`port/system_time.c`, `port/logger.c`);
+* power control (`port/power.c`, `drv/batt_adc.c`, `drv/watchdog.c`, `drv/reset_guard.c`);
+* GNSS link monitoring (HAL-free, host-tested): `drv/gnss_link.c` (silence, UART error storm),
+  `drv/gnss_session.c` (when to send the receiver configuration), power switch in `drv/gnss_power.c`;
+* battery and supply monitoring: `drv/batt_adc.c` (ADC1, VREFINT) and PVD in `port/power.c`,
   the policy is in the portable `src/core/power/battery.c` and `supply.c`.
 
 Board-specific peripheral configuration and pin assignments belong outside the portable core.
@@ -234,7 +228,7 @@ portable core
 
 ## STM32
 
-`stm32/` is the composition point for the final firmware.
+`purrgostm32/` is the composition point for the final firmware (`purrgostm32/App/Src/app/app_main.c` and `Core/Src/main.c`).
 
 It connects:
 
@@ -505,7 +499,7 @@ Display refreshes, storage operations and GNSS activity should therefore be cont
 Hardware-specific power control belongs to the STM32 platform adapters.
 
 Current state (details and open work: `TODO.md`, P1): between events the MCU waits in Stop 2 in every mode
-(`purrgo_stm32_idle()`, woken by buttons, GNSS data, E-Ink BUSY or an LPTIM1 alarm; plain Sleep (`WFI`) is used
+(the sleep manager in `purrgostm32/Core/Src/main.c`, woken by buttons, GNSS data, E-Ink BUSY or an LPTIM1 alarm; plain Sleep (`WFI`) is used
 when Stop 2 is not allowed at that moment). The GNSS receiver is switched off through its EN pin on POWER OFF and
 in the book reader mode (`purrgo_gnss_power_off()`); in navigation it runs in u-blox PSMCT, and in the screen-off
 tracker the firmware cycles it through EN (`docs/gnss-ubx.md`). The e-ink panel is put to sleep after one second

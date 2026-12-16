@@ -69,7 +69,7 @@ typedef struct {
 /*
  * Платформенный хук: питание сейчас идёт от внешнего источника 5 В через модуль
  * ORing LM66200 (вывод ST модуля: низкий уровень - работает вход VI2 = 5 В,
- * высокий - вход VI1 = батареи). STM32: stm32/port/power/power_source.c (PA8,
+ * высокий - вход VI1 = батареи). STM32: purrgostm32/App/Src/port/power.c (PA8,
  * метка PWR_SRC); без модуля в схеме (PURRGO_HW_ORING_PRESENT = 0) и на PC -
  * false.
  *
@@ -89,7 +89,7 @@ purrgo_power_source_t purrgo_battery_active_source(void);
 
 /*
  * Платформенный хук: напряжение на выводе АЦП (середина делителя), мВ;
- * 0 - не измерено. STM32: stm32/port/power/battery_adc.c.
+ * 0 - не измерено. STM32: purrgostm32/App/Src/drv/batt_adc.c.
  *
  * При питании 5 В (источник PURRGO_POWER_SRC_EXTERNAL_5V: сигнал ORing или ручной
  * выбор в меню) ядро хук не вызывает: АЦП не включается, батарея не измеряется.

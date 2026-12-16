@@ -1,5 +1,5 @@
 /*
- * Шаг 9.1.16: питание. См. power_port.h. Перенесено из stm32/port/power/ (battery_adc.c, power_source.c,
+ * Шаг 9.1.16: питание. См. power_port.h. Перенесено из old-stm32-final:stm32/port/power/ (battery_adc.c, power_source.c,
  * supply_pvd.c, power_stm32.c, purrgo_stop2_power_off() из stop_mode.c).
  */
 #include "power_port.h"

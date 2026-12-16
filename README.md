@@ -119,7 +119,6 @@ purrgo/
 │   ├── App/Src/port/       #   реализации интерфейсов ядра (include/purrgo/*.h): ФС, дисплей, GNSS, питание, звук, отказы узлов
 │   ├── App/Src/app/        #   главный цикл приложения (app_main.c)
 │   └── tests/              #   host-тесты драйверов и портов (tests/run.sh)
-├── stm32/                  # Прежняя прошивка (устарела, не собирается с текущим ядром; тег old-stm32-final; будет удалена, Plan.md 9.4)
 │
 ├── docs/                   # Документация: hardware, user-guide, architecture, форматы карты, design/, datasheets/
 ├── include/
@@ -145,11 +144,10 @@ purrgo/
 ├── tools/                  # Компиляторы карт и книг, анализ треков, калибровка батареи, редакторы шрифта и иконок
 │
 ├── cmake/
-│   ├── toolchains/         # CMake toolchain file прежней прошивки (stm32/)
-│   └── PurrgoWarnings.cmake# Флаги предупреждений проекта
+│   └── PurrgoWarnings.cmake# Флаги предупреждений проекта (общие для PC-сборки и purrgostm32)
 │
 ├── .github/workflows/      # CI (GitHub Actions)
-├── CMakeLists.txt          # Единая точка входа сборки
+├── CMakeLists.txt          # Корневая сборка: ядро, PC-эмулятор, host-тесты (прошивка - purrgostm32/CMakeLists.txt)
 ├── CMakePresets.json       # Пресеты: win-mingw-*, linux-gcc-*, macos-* (прошивка: purrgostm32/CMakePresets.json)
 ├── PurrGO_STM32U585_PINOUT.md
 ├── TODO.md

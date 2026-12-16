@@ -77,7 +77,7 @@ jobs:
       - name: Test
         run: purrgostm32/tests/run.sh
 
-  # Статический анализ ядра и HAL-free модулей stm32/port (не включающих main.h и HAL).
+  # Статический анализ ядра и HAL-free модулей purrgostm32 (не включающих main.h и HAL).
   # cppcheck блокирует при ошибках/предупреждениях,
   # clang-tidy информативный (набор проверок - в .clang-tidy).
   static-analysis:
@@ -92,12 +92,13 @@ jobs:
             --error-exitcode=1 -q \
             --suppress=duplicateAssignExpression:src/core/ui/ui_map.c \
             -Iinclude -Isrc/core \
-            -Istm32/port/storage -Istm32/port/gnss -Istm32/port/display -Istm32/port/app \
+            -Ipurrgostm32/App/Inc/drv \
             -D__GNUC__ \
             src/core src/platform/pc include \
-            stm32/port/storage/sd_spi.c stm32/port/storage/sd_power.c \
-            stm32/port/gnss/gnss_link.c stm32/port/gnss/gnss_diag.c \
-            stm32/port/app/system_time.c stm32/port/display/display_stm32.c
+            purrgostm32/App/Src/drv/sd_spi.c \
+            purrgostm32/App/Src/drv/gnss_link.c \
+            purrgostm32/App/Src/drv/gnss_session.c \
+            purrgostm32/App/Src/drv/key_logic.c
       - name: Configure (compile_commands.json)
         run: cmake --preset linux-gcc-test
       - name: clang-tidy (informational)

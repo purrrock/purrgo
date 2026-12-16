@@ -156,7 +156,7 @@ __attribute__((unused)) static bool xfer_hal(const uint8_t *tx, uint8_t *rx, siz
 
 #if PURRGO_SD_SPI_FAST_XFER
 /*
- * Обмен напрямую через регистры SPI2 (SPI v2 в STM32U5), перенесён из старого проекта (stm32/port/storage/sd_card.c,
+ * Обмен напрямую через регистры SPI2 (SPI v2 в STM32U5), перенесён из старого проекта (old-stm32-final:stm32/port/storage/sd_card.c,
  * xfer_fast) без изменений алгоритма. Одна транзакция = TSIZE + SPE + CSTART, конец - флаг EOT. Блок len >= 16 и
  * кратный 4 идёт 32-битными обращениями (порог FIFO 4 кадра), остальное побайтно. В полёте не больше 12 байт
  * (FIFO 16 байт), поэтому переполнения RX нет. HAL-состояние hspi2 не трогается (остаётся READY).
