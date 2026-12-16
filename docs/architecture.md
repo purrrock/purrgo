@@ -162,7 +162,7 @@ The PC environment is a development and validation platform, not a separate navi
 
 The STM32 platform adapters implement the interfaces declared in
 `include/purrgo/`. All project code of the firmware lives in `purrgostm32/App/`:
-`Src/drv/` holds the drivers (each measured for idle current, see `purrgostm32/Plan.md`),
+`Src/drv/` holds the drivers (each measured for idle current, see `docs/power.md`),
 `Src/port/` implements the core interfaces on top of them, `Src/app/` is the main loop.
 `purrgostm32/Core/` holds only STM32CubeMX-generated code:
 

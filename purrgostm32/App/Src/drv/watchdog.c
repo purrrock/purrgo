@@ -39,7 +39,7 @@ void purrgo_iwdg_start(void)
              (unsigned long)((uint32_t)PURRGO_IWDG_TIMEOUT_S * 500U));
   if (!runs_in_stop)
   {
-    purrgo_log("IWDG: WARNING option byte IWDG_STOP freezes the counter in Stop, set it to 1 (Plan.md 8.2)");
+    purrgo_log("IWDG: WARNING option byte IWDG_STOP freezes the counter in Stop, set it to 1 (docs/power.md)");
   }
 }
 

@@ -1,5 +1,5 @@
 /*
- * Пьезоизлучатель на TIM16 (PA6 = TIM16_CH1 = BUZZER_P, PB6 = TIM16_CH1N = BUZZER_N). Шаг 8.1 плана (Plan.md);
+ * Пьезоизлучатель на TIM16 (PA6 = TIM16_CH1 = BUZZER_P, PB6 = TIM16_CH1N = BUZZER_N). Замеры тока: docs/power.md;
  * перенесено из старого проекта (old-stm32-final:stm32/port/sound/sound_stm32.c), без проигрывателя шагов: пока только тон заданной
  * длительности.
  *

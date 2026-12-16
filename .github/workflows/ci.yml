@@ -75,7 +75,7 @@ jobs:
       - name: Install
         run: sudo apt-get update && sudo apt-get install -y dosfstools mtools
       - name: Test
-        run: purrgostm32/tests/run.sh
+        run: bash purrgostm32/tests/run.sh
 
   # Статический анализ ядра и HAL-free модулей purrgostm32 (не включающих main.h и HAL).
   # cppcheck блокирует при ошибках/предупреждениях,

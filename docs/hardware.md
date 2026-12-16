@@ -90,7 +90,7 @@ EN
    (подтяжка модуля пересилит), нужен внешний pull-down на EN или ключ (ключ добавляется: см. «Ключ питания GNSS (MT9700-N)»).
 - После каждого включения GNSS настраивается заново (`purrgostm32/App/Src/drv/gnss_session.c` решает, когда слать настройку): UART
   остаётся на 38400, NMEA выключается, включаются NAV-PVT и NAV-DOP (слои RAM и BBR, SENT/KEPT/RESENT, `docs/gnss-ubx.md`,
-  выводы шагов 7.5-7.6 в `purrgostm32/Plan.md`). Смена скорости на 115200 не используется.
+  выводы замеров в [`gnss-duty.md`](gnss-duty.md)). Смена скорости на 115200 не используется.
 - Что делает EN = Low (тест `GNSS_BBR`, [`gnss-retention.md`](gnss-retention.md)): ядро приёмника перезапускается (`msss` с нуля,
   RAM стирается), но слой BBR (настройка, эфемериды, альманах, время) сохраняется, так что после EN = High старт горячий:
   первый байт через 0,26-0,29 с, `rx-ttff` около 1 с на хорошем небе, 7-11 с при 4-5 спутниках. BBR живёт и при выключенном
@@ -101,7 +101,7 @@ EN
 
 Статус: в CubeMX выводы настроены (`GNSS_PWR` - PB5, `GNSS_EN` - PB0, оба стартуют в Low). В новом проекте `purrgostm32`
 порядок включения и выключения реализован в `App/Src/drv/gnss_power.c` (`purrgo_gnss_power_on()` / `purrgo_gnss_power_off()`, паузы
-`PURRGO_GNSS_PWR_*` в `gnss_power.h`, шаг 4.1 в `purrgostm32/Plan.md`). Ключ нужен потому, что при `EN` = Low модуль добавляет
+`PURRGO_GNSS_PWR_*` в `gnss_power.h`, см. [`power.md`](power.md)). Ключ нужен потому, что при `EN` = Low модуль добавляет
 около 0,26 мА (см. «POWER OFF» в `TODO.md` и замеры в `docs/measurements`).
 
 **Схема.** Модуль WeAct MT9700-N между 3V3 и VCC GNSS, как у microSD: `VI` ← 3V3, `VO` → VCC модуля (вывод 2), `GND` общий, `EN` ключа ← PB5.

@@ -113,7 +113,7 @@ CubeMX-проект находится в `purrgostm32/` (`purrgostm32.ioc`, `Co
 Весь наш код прошивки лежит в `purrgostm32/App/` (`Src/drv`, `Src/port`, `Src/app`); в `purrgostm32/Core/` только файлы
 CubeMX (правки - в блоках `USER CODE`). Новый `.c` добавляется в списки `purrgostm32/CMakeLists.txt`. Сторонний FatFs -
 `purrgostm32/Middlewares/FatFs`, предупреждений проекта он не получает. После каждой регенерации смотрите `git diff`
-сгенерированного кода до замера тока (`purrgostm32/Plan.md`, правило 3).
+сгенерированного кода до замера тока (`docs/power.md`, п. 6).
 
 ---
 
@@ -199,11 +199,11 @@ host-тесты драйверов прошивки (`purrgostm32/tests/run.sh`)
 ## Замеры на железе
 
 Отдельной сборки аппаратных тестов (`PURRGO_HW_TEST=...`: `SD_SPEED`, `SD_POWER`, `GNSS_BBR`, `STOP_FLOOR`, самотесты E-Ink)
-в прошивке больше нет: прежний проект `stm32/` удалён (шаг 9.4, `purrgostm32/Plan.md`), его исходники лежат в git под тегом
+в прошивке больше нет: прежний проект `stm32/` удалён, его исходники лежат в git под тегом
 `old-stm32-final` (`git checkout old-stm32-final`, каталог `stm32/port/hwtest/`). Описание тестов и их результаты сохранились в
 [`hardware.md`](hardware.md), [`gnss-retention.md`](gnss-retention.md) и [`measurements/`](measurements/).
 
-Ток по режимам измеряют по протоколу `purrgostm32/Plan.md` (раздел 2), записи - `purrgostm32/Curr_measure.txt`; ток самой платы
+Ток по режимам измеряют по протоколу [`power.md`](power.md) (п. 7), записи - `purrgostm32/Curr_measure.txt`; ток самой платы
 по режимам МК - отдельный проект `tools/power-bench`.
 
 ### Проверка дисплея на железе

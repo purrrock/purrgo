@@ -114,7 +114,7 @@ map.name
 ```text
 purrgo/
 ├── emulator/               # PC-эмулятор (SDL2, WebAssembly)
-├── purrgostm32/            # Прошивка STM32U585 (основная): CubeMX-проект (.ioc, Core/, Drivers/), план и замеры (Plan.md)
+├── purrgostm32/            # Прошивка STM32U585 (основная): CubeMX-проект (.ioc, Core/, Drivers/), README и журнал замеров тока
 │   ├── App/Src/drv/        #   драйверы с замеренным током: лог, таймбаза, АЦП, кнопки, зуммер, GNSS, SD, E-Ink HAT, IWDG
 │   ├── App/Src/port/       #   реализации интерфейсов ядра (include/purrgo/*.h): ФС, дисплей, GNSS, питание, звук, отказы узлов
 │   ├── App/Src/app/        #   главный цикл приложения (app_main.c)
@@ -175,6 +175,9 @@ purrgostm32/tests/run.sh                                                        
 | [`docs/architecture.md`](docs/architecture.md) | Архитектура программного обеспечения, в том числе порядок отрисовки слоёв карты |
 | [`docs/development.md`](docs/development.md) | Сборка, тесты, CI, аппаратные тесты, эмуляторы, полевой тест трека |
 | [`docs/eink.md`](docs/eink.md) | Драйвер E-Ink (epd4g) |
+| [`docs/power.md`](docs/power.md) | Энергопотребление: что и сколько потребляет, что съедало ток, правила работы с током, протокол замера |
+| [`docs/gnss-duty.md`](docs/gnss-duty.md) | GNSS: окна приёма, BBR, PSMCT, выводы замеров |
+| [`purrgostm32/README.md`](purrgostm32/README.md) | Прошивка STM32U585: сборка, структура, настройки CubeMX, открытые пункты |
 | [`docs/map-format-v4.md`](docs/map-format-v4.md), [`docs/map-conformance.md`](docs/map-conformance.md) | Формат карт V4, проверка соответствия |
 | [`tools/map-compiler/README.md`](tools/map-compiler/README.md) | Создание карт |
 | [`tools/book-compiler/README.md`](tools/book-compiler/README.md), [`PGB-format.md`](tools/book-compiler/PGB-format.md) | Конвертер книг и формат PGB |
