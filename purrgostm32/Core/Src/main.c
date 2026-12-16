@@ -48,6 +48,7 @@
 #include "watchdog.h"
 #include "power_port.h"
 #include "sound_port.h"
+#include "swd_gate.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -351,6 +352,7 @@ int main(void)
       purrgo_log("PWR_SRC: %s (events=%lu)", (HAL_GPIO_ReadPin(PWR_SRC_GPIO_Port, PWR_SRC_Pin) == GPIO_PIN_SET) ? "high" : "low",
                  (unsigned long)events);
     }
+    purrgo_swd_service();                      /* лог об отключённом SWD (однократно) */
     purrgo_sound_port_service(HAL_GetTick());  /* шаг 9.1.17: следующий шаг сигнала или его конец */
 
     purrgo_logger_sd_service(HAL_GetTick());   /* шаг 9.1.5: лог на SD (пусто, пока не включён) */
@@ -392,6 +394,7 @@ int main(void)
         }
         else
         {
+          purrgo_swd_off();   /* только перед Stop 2: Sleep отладку не мешает (swd_gate.h) */
           HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
         }
       }

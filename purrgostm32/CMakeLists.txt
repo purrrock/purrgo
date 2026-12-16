@@ -65,6 +65,22 @@ else()
 endif()
 message(STATUS "PurrGO core log level: ${_purrgo_log_level}")
 
+# Отключение SWD перед Stop 2 (App/Inc/drv/swd_gate.h). Пусто - по типу сборки: Debug 0 (отладка из IDE), остальные 1.
+set(PURRGO_SWD_OFF_IN_STOP "" CACHE STRING "Switch SWD off before Stop 2: 0, 1 (empty = auto by build type)")
+if("${PURRGO_SWD_OFF_IN_STOP}" STREQUAL "")
+    if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+        set(_purrgo_swd_off 0)
+    else()
+        set(_purrgo_swd_off 1)
+    endif()
+else()
+    if(NOT PURRGO_SWD_OFF_IN_STOP MATCHES "^[01]$")
+        message(FATAL_ERROR "PURRGO_SWD_OFF_IN_STOP must be 0 or 1 (got '${PURRGO_SWD_OFF_IN_STOP}')")
+    endif()
+    set(_purrgo_swd_off ${PURRGO_SWD_OFF_IN_STOP})
+endif()
+message(STATUS "PurrGO SWD off in Stop 2: ${_purrgo_swd_off}")
+
 include(PurrgoWarnings)
 include(PurrgoVersion)   # purrgo_version.h для загрузочного баннера ядра
 add_subdirectory(${PURRGO_ROOT_DIR}/src/core ${CMAKE_BINARY_DIR}/purrgo_core)
@@ -92,6 +108,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Src/drv/log.c
     App/Src/drv/sd_drv.c
     App/Src/drv/stackmon.c
+    App/Src/drv/swd_gate.c
     App/Src/drv/sd_spi.c
     App/Src/drv/timebase.c
     App/Src/drv/watchdog.c
@@ -156,6 +173,8 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     EPD4G_BW_THRESHOLD=3
     # Шаг 9.1.5a: запись лога на SD (port/logger.c) есть только в сборке Debug.
     PURRGO_SD_LOG=$<IF:$<CONFIG:Debug>,1,0>
+    # Отключение SWD перед Stop 2 (swd_gate.h).
+    PURRGO_SWD_OFF_IN_STOP=${_purrgo_swd_off}
 )
 
 # Remove wrong libob.a library dependency when using cpp files

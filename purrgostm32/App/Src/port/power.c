@@ -18,6 +18,7 @@
 #include "gnss_power.h"
 #include "log.h"
 #include "main.h"
+#include "swd_gate.h"
 #include "timebase.h"
 #include "watchdog.h"
 
@@ -149,6 +150,9 @@ void purrgo_platform_enter_power_off(void)
     purrgo_iwdg_refresh();
   }
   HAL_Delay(K1_DEBOUNCE_MS);
+
+  purrgo_swd_off();      /* дальше только Stop 2; вернуть SWD - NRST */
+  purrgo_swd_service();
 
   __disable_irq();
   /* Будить должна только K1 (и будильник LPTIM1 ради IWDG): все остальные линии NVIC снимаются. */

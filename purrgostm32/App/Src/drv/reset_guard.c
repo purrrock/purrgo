@@ -11,6 +11,7 @@
 #include "gnss_power.h"
 #include "log.h"
 #include "main.h"
+#include "swd_gate.h"
 
 #define BKP_GUARD    (TAMP->BKP0R)
 #define BKP_FAULT    (TAMP->BKP1R)
@@ -94,6 +95,7 @@ void purrgo_reset_guard_halt(void)
   purrgo_eink_hat_off_after_reset();    /* аналог панели выключен принудительно, затем сон HAT */
   HAL_GPIO_WritePin(Alive_LED_GPIO_Port, Alive_LED_Pin, GPIO_PIN_SET);   /* светодиод погашен */
   purrgo_clock_slow();
+  purrgo_swd_off();                     /* дальше только Stop 2 без пробуждения; вернуть SWD - NRST */
 
   __disable_irq();
   /* Будить нечему: все линии NVIC сняты, будильник LPTIM1 не взводится, IWDG ещё не запущен. */
