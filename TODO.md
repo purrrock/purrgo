@@ -15,12 +15,14 @@ PurrGO — TODO
 - [x] Отключение SWD при переходе в Stop 2 (`App/Src/drv/swd_gate.c`, `PURRGO_SWD_OFF_IN_STOP`: Debug 0, Release 1): PA13/PA14 в Analog, отладочные биты DBGMCU сброшены; вызывается в главном цикле перед Stop 2, в POWER OFF и в остановке после сбросов. Вернуть SWD - NRST.
   - [x] **[HW]** Проверить: сборка Release, ST-LINK остаётся на SWDIO/SWCLK/GND (без 3V3), в логе один раз `SWD: off`, после NRST прошивка и отладка с подключением под сбросом работают; ток в Stop 2 не отличается от замера с отсоединённым ST-LINK (0.26-0.27 мА). Проверено.
   - [ ] **[HW]** Сеанс по защите от зависаний (методика - `docs/fault-handling.md`, «Проверка на железе», пп. 4-8; Release, лог по UART, ток логгером в CSV). Отказы внедряются флагом `-DPURRGO_FI=...` (`watchdog.h`), без правки кода:
-    - [ ] `PURRGO_FI_HANG` x3: в логе `BOOT: reset kind=WATCHDOG, BKP0R=0xB007000N`, N растёт 1, 2, 3 (TAMP `BKP0R` переживает IWDG), на третьем останов, ток 0.26-0.27 мА, выход выключателем батарей, затем `kind=NORMAL` и счётчик 0.
-    - [ ] `PURRGO_FI_HARDFAULT`: перезапуск сразу, `kind=FAULT` (`BKP1R` переживает сброс).
-    - [ ] Обнуление счётчика: `-DPURRGO_FI_DELAY_S=330`, строка `BOOT: healthy for 300 s` до следующего отказа, затем снова `restarts in a row: 1`.
-    - [ ] `PURRGO_FI_STOP_NO_ALARM`: сброс по WATCHDOG через ~32 с (иначе байт опций `IWDG_STOP` = 0 и защита во сне не работает); в обычной прошивке при старте в логе `IWDG: ... counter runs in Stop`, без `WARNING`.
-    - [ ] `-DPURRGO_WAKE_DIAG=1`: трекер на паузе по EN (`PURRGO_GNSS_DUTY_BACKOFF_MAX_S`, 600 с) минимум 15 минут и POWER OFF минимум 2 минуты: интервалы `Stop2 wake` не длиннее ~16 с (`PURRGO_WAKE_CAP_MS`), перезапусков по WATCHDOG нет.
-    - [ ] Debug (SWD не отключается): остановка по точке останова дольше 32 с не сбрасывает МК (`DBGMCU` freeze); сборка с `-DPURRGO_IWDG_TIMEOUT_S=0` работает без IWDG.
+    - [x] `PURRGO_FI_HANG` x3: `BKP0R` переживает IWDG (`0xB0070001`, `...02`, `...03`), на третьем `halting`. Проверено 17.12.2026 (`FI_HANG.log`).
+    - [ ] Останов после третьего зависания: ток 0.26-0.27 мА и выход выключателем батарей (`kind=NORMAL`, счётчик 0) - в логах не отражено.
+    - [x] `PURRGO_FI_HARDFAULT`: `kind=FAULT`, `BKP1R` переживает сброс (`FI_HARDFAULT.log`).
+    - [x] `PURRGO_FI_STOP_NO_ALARM`: сброс по WATCHDOG во сне, `IWDG_STOP` работает, счётчик IWDG идёт в Stop 2 (`FI_STOP_NO_ALARM.log`).
+    - [x] `-DPURRGO_WAKE_DIAG=1`: 20 минут, включая паузу GNSS по EN 600 с; `Stop2 wake` каждые ~5 с (потолок `PURRGO_WAKE_CAP_MS` 16 с не достигается, 5 с задаёт тик приложения), перезапусков по WATCHDOG нет (`WAKE_DIAG=1.log`).
+    - [ ] POWER OFF 2+ минуты с `PURRGO_WAKE_DIAG=1`: в логе сеанса POWER OFF не было.
+    - [ ] Обнуление счётчика после аварийного старта: `-DPURRGO_FI=PURRGO_FI_HANG -DPURRGO_FI_DELAY_S=330`. Лог `FI_DELAY_S=330.log` снят без `PURRGO_FI` (строки `healthy for 300 s` есть, но счётчик и так был 0), переснять с флагом: `healthy for 300 s`, затем снова `restarts in a row: 1`.
+    - [x] Debug (SWD не отключается): остановка по точке останова не сбрасывает МК. Сборка с `-DPURRGO_IWDG_TIMEOUT_S=0` без IWDG - не подтверждена.
 - [-] Решить, не нужно ли рисовать GNSS маркёр иконками. Если лучше, то нарисовать 7 иконок. (Отброшено.)
 - [-] RTC и батарейка CR2032 на VBAT: пока не ставить. На плате WeAct VBAT питается от 3V3 через BAT54C, вывод `VB` на гребёнке (P1, вывод 20), кварц LSE есть; TAMP (`BKP0R`, `BKP1R`) и RTC и так переживают сбросы (IWDG, HardFault) и не переживают только снятие батарей AA, для защиты от зависаний этого достаточно. CR2032 дала бы время и BKP через замену батарей (штампы FAT, подсказка времени GNSS), модуль GNSS своё BBR теряет через 5-12,5 ч независимо. Вернуться, если понадобятся часы через замену батарей; тогда в `reset_guard.h` поправить комментарий «при снятии батарей обнуляются».
 ---
