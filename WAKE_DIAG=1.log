@@ -1,0 +1,139 @@
+=~=~=~=~=~=~=~=~=~=~=~= PuTTY log 2026.12.17 16:38:52 =~=~=~=~=~=~=~=~=~=~=~=
+[303] PurrGO: boot, RCC_CSR=0x0C004400
+[307] BOOT: reset kind=NORMAL, BKP0R=0xB0070000, restarts in a row: 0
+[315] GNSS: off, GNSS_PWR=0 GNSS_EN=0
+[320] SD pins: PA4=out/0 PB10=an PB12=an PB13=an PB14=an PB15=an SPI2=off
+[329] HAT pins: RST=out/0 SCK=out/0 MOSI=out/0 DC=out/0 CS=out/0 BUSY=an SPI1=off
+[340] BUZZER pins: PA6=out/0 PB6=out/0 TIM16=off
+[347] LPUART1: PA2=an PA3=an LPUART1EN=0 LPDMA1EN=0 LPUART1SEL=0
+[372] BATT boot: vdda=3322 mV vref_raw=5912 pin_raw=6469 pin=1312 mV pack=2643 mV (18 ms)
+[382] BATT: CCIPR3=0x00000400 ADCDACSEL=0
+[389] Supply: PVD on, VDD above threshold
+[699] E-Ink: HAT wake, was asleep 270 ms
+[766] [epd4g] init done
+[4181] App: boot banner 0.1.0 f3a3a48
+[4441] GNSS: on, profile 0
+[4445] App: init ok, state 0
+[4449] IWDG: started, timeout 32 s (reload 3999, prescaler 256), counter runs in Stop, wake cap 16000 ms
+[5049] SWD: off (PA13/PA14 analog, DBGMCU cleared), press NRST to reconnect the debugger
+[8231] E-Ink: HAT sleep (idle), was awake 7532 ms; total awake 7 s, asleep 0 s, wakes 1
+[11385] E-Ink: HAT wake, was asleep 3154 ms
+[11476] [epd4g] init done
+[16724] E-Ink: HAT sleep (idle), was awake 5339 ms; total awake 12 s, asleep 3 s, wakes 2
+[18045] E-Ink: HAT wake, was asleep 1321 ms
+[23127] E-Ink: HAT sleep (idle), was awake 5082 ms; total awake 17 s, asleep 4 s, wakes 3
+[24210] GNSS: off, 9308 B, lost 0, errors 0
+[24575] GNSS: on, profile 1
+[24590] E-Ink: HAT wake, was asleep 1463 ms
+[28206] E-Ink: HAT sleep (idle), was awake 3616 ms; total awake 21 s, asleep 6 s, wakes 4
+[114212] GNSS: off, 12515 B, lost 0, errors 0
+[119320] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[124329] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[129338] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[134347] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[139356] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[144213] Stop2 wake: slept 4846 ms, alarm 4848 ms, max 4998 ms
+[144227] GNSS: on, profile 1
+[144485] GNSS: config KEPT in BBR
+[294222] GNSS: off, 19278 B, lost 0, errors 0
+[299330] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[304339] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[304346] BOOT: healthy for 300 s, restart counter reset
+[309354] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[314363] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[319372] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[324381] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[324400] E-Ink: HAT wake, was asleep 296194 ms
+[326675] E-Ink: HAT sleep (idle), was awake 2275 ms; total awake 23 s, asleep 302 s, wakes 5
+[331686] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[336695] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[341704] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[346713] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[351722] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[354223] Stop2 wake: slept 2490 ms, alarm 2492 ms, max 4998 ms
+[354237] GNSS: on, profile 1
+[354495] GNSS: config KEPT in BBR
+[564232] GNSS: off, 26964 B, lost 0, errors 0
+[569340] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[574349] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[579358] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[584367] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[589376] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[594385] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[599394] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[604403] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[609412] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[614421] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[619430] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[624439] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[624458] E-Ink: HAT wake, was asleep 297783 ms
+[626733] E-Ink: HAT sleep (idle), was awake 2275 ms; total awake 26 s, asleep 600 s, wakes 6
+[631744] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[636753] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[641762] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[646771] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[651780] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[656789] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[661798] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[666807] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[671816] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[676825] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[681834] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[684233] Stop2 wake: slept 2388 ms, alarm 2390 ms, max 4998 ms
+[684247] GNSS: on, profile 1
+[684503] GNSS: config KEPT in BBR
+[924242] GNSS: off, 30744 B, lost 0, errors 0
+[929350] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[929369] E-Ink: HAT wake, was asleep 302636 ms
+[931645] E-Ink: HAT sleep (idle), was awake 2276 ms; total awake 28 s, asleep 902 s, wakes 7
+[936656] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[941665] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[946674] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[951683] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[956692] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[961701] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[966710] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[971719] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[976728] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[981737] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[986746] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[991755] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[996764] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1001773] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1006782] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1011791] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1016800] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1021809] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1026818] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1031827] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1036836] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1041845] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1046854] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1051863] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1056872] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1061881] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1066890] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1071899] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1076908] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1081917] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1086926] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1091935] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1096944] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1101953] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1106962] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1111971] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1116980] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1121989] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1126998] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1132007] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1137016] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1142025] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1147034] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1152043] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1157052] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1162061] Stop2 wake: slept 4998 ms, alarm 5000 ms, max 4998 ms
+[1164243] Stop2 wake: slept 2171 ms, alarm 2173 ms, max 4998 ms
+[1164257] GNSS: on, profile 1
+[1164513] GNSS: config KEPT in BBR
+[1229588] E-Ink: HAT wake, was asleep 297943 ms
+[1231892] E-Ink: HAT sleep (idle), was awake 2304 ms; total awake 30 s, asleep 1200 s, wakes 8
