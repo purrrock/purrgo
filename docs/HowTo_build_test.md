@@ -8,6 +8,8 @@ cmake --build --preset Release
 Опции сборки передаются через CMAKE_C_FLAGS, например:
 cmake --preset Release -DCMAKE_C_FLAGS="-DPURRGO_IWDG_TIMEOUT_S=0"      # IWDG не запускается (отладка с остановкой)
 cmake --preset Release -DCMAKE_C_FLAGS="-DPURRGO_FRAME_PROFILE=1"       # профилировка кадра и стека (app_main.h)
+cmake --preset Release -DCMAKE_C_FLAGS="-DPURRGO_FI=PURRGO_FI_HANG"      # внедрение отказа через 20 с (HANG, HARDFAULT, STOP_NO_ALARM, watchdog.h)
+cmake --preset Release -DCMAKE_C_FLAGS="-DPURRGO_WAKE_DIAG=1"            # строка "Stop2 wake" после каждого сна дольше 1 с
 cmake --preset Release -DPURRGO_LOG_LEVEL=3                              # уровень лога ядра 0..4
 
 Host-тесты драйверов и портов прошивки (нужны gcc, dosfstools, mtools):

@@ -8,6 +8,9 @@
 #include "iwdg.h"
 #include "log.h"
 #include "main.h"
+#include "reset_guard.h"
+#include "swd_gate.h"
+#include "timebase.h"
 
 #if PURRGO_IWDG_ENABLED
 
@@ -60,6 +63,74 @@ void purrgo_iwdg_start(void)
 
 void purrgo_iwdg_refresh(void)
 {
+}
+
+#endif
+
+/* ------------------------- внедрение отказов (watchdog.h) ------------------------- */
+
+#if (PURRGO_FI) != (PURRGO_FI_NONE)
+
+void purrgo_fi_service(uint32_t now_ms)
+{
+  static bool s_armed;
+  static bool s_done;
+  static uint32_t s_t0;
+
+  if (s_done)
+  {
+    return;
+  }
+  if (!s_armed)
+  {
+    s_armed = true;
+    s_t0 = now_ms;
+    purrgo_log("FI: mode %d armed, fires in %u s", (int)(PURRGO_FI), (unsigned)(PURRGO_FI_DELAY_S));
+    return;
+  }
+  if ((uint32_t)(now_ms - s_t0) < ((uint32_t)(PURRGO_FI_DELAY_S) * 1000U))
+  {
+    return;
+  }
+  s_done = true;
+
+#if (PURRGO_FI) == (PURRGO_FI_HANG)
+  purrgo_log("FI: HANG, expect IWDG reset in ~%u s", (unsigned)(PURRGO_IWDG_TIMEOUT_S));
+  for (;;)
+  {
+  }
+#elif (PURRGO_FI) == (PURRGO_FI_HARDFAULT)
+  purrgo_log("FI: UsageFault (call to address 0), expect immediate reset");
+  {
+    void (*volatile bad)(void) = (void (*)(void))0U;   /* бит Thumb сброшен: INVSTATE */
+
+    bad();
+  }
+  purrgo_log("FI: fault did not happen");
+#elif (PURRGO_FI) == (PURRGO_FI_STOP_NO_ALARM)
+  purrgo_log("FI: Stop 2 without alarm, expect IWDG reset in ~%u s", (unsigned)(PURRGO_IWDG_TIMEOUT_S));
+  purrgo_timebase_wake_disarm();
+  purrgo_swd_off();
+  __disable_irq();
+  for (uint32_t i = 0U; i < (sizeof(NVIC->ICER) / sizeof(NVIC->ICER[0])); i++)
+  {
+    NVIC->ICER[i] = 0xFFFFFFFFU;
+    NVIC->ICPR[i] = 0xFFFFFFFFU;
+  }
+  for (;;)
+  {
+    HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);   /* IWDG не обслуживается */
+  }
+#else
+#error "unknown PURRGO_FI"
+#endif
+}
+
+#else
+
+void purrgo_fi_service(uint32_t now_ms)
+{
+  (void)now_ms;
 }
 
 #endif

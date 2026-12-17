@@ -83,6 +83,13 @@
 static volatile uint32_t s_src_events;
 /* Сколько мс МК может спать, пока дисплею ничего не нужно от главного цикла (purrgo_eink_wait_ms()). */
 static uint32_t s_eink_ms = PURRGO_EINK_WAIT_FOREVER;
+#if PURRGO_WAKE_DIAG
+/* Диагностика сна (watchdog.h, PURRGO_WAKE_DIAG): длительность последнего Stop 2, поставленный будильник, максимум. */
+static volatile bool s_diag_pending;
+static uint32_t s_diag_slept_ms;
+static uint32_t s_diag_alarm_ms;
+static uint32_t s_diag_max_ms;
+#endif
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -333,6 +340,15 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
     purrgo_iwdg_refresh();     /* шаг 8.2: каждое пробуждение (пусто, пока IWDG не запущен) */
+#if PURRGO_WAKE_DIAG
+    if (s_diag_pending)
+    {
+      s_diag_pending = false;
+      purrgo_log("Stop2 wake: slept %lu ms, alarm %lu ms, max %lu ms", (unsigned long)s_diag_slept_ms,
+                 (unsigned long)s_diag_alarm_ms, (unsigned long)s_diag_max_ms);
+    }
+#endif
+    purrgo_fi_service(HAL_GetTick());   /* внедрение отказа для проверки защиты (watchdog.h, пусто в обычной сборке) */
     purrgo_reset_guard_service(HAL_GetTick());   /* шаг 9.1.19: после 5 минут работы счётчик перезапусков обнуляется */
     /* Всё время в Stop 2. Будят кнопки K1..K4 и смена уровня на PWR_SRC (EXTI):
      * смена источника питания - две вспышки светодиода, затем снова сон.
@@ -379,7 +395,9 @@ int main(void)
         && (s_eink_ms != 0U))   /* драйвер дисплея ждёт опроса прямо сейчас (отправка кадра по SPI) */
     {
       /* false - будильник не поставлен: спать нельзя, пройти цикл ещё раз. */
-      if (purrgo_timebase_wake_arm(next_wake_ms()))
+      const uint32_t wake_ms = next_wake_ms();
+
+      if (purrgo_timebase_wake_arm(wake_ms))
       {
         if (purrgo_sound_port_busy())
         {
@@ -395,7 +413,26 @@ int main(void)
         else
         {
           purrgo_swd_off();   /* только перед Stop 2: Sleep отладку не мешает (swd_gate.h) */
+#if PURRGO_WAKE_DIAG
+          const uint32_t diag_t0 = HAL_GetTick();
+#endif
           HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
+#if PURRGO_WAKE_DIAG
+          {
+            const uint32_t slept = HAL_GetTick() - diag_t0;
+
+            if (slept > s_diag_max_ms)
+            {
+              s_diag_max_ms = slept;
+            }
+            if (slept >= (uint32_t)(PURRGO_WAKE_DIAG_MIN_MS))
+            {
+              s_diag_slept_ms = slept;
+              s_diag_alarm_ms = wake_ms;
+              s_diag_pending = true;
+            }
+          }
+#endif
         }
       }
       purrgo_timebase_wake_disarm();

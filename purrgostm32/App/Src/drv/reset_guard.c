@@ -56,6 +56,10 @@ void purrgo_reset_guard_log(void)
 {
   s_boot_ms = HAL_GetTick();
   s_healthy_done = false;
+  /* Всегда: по этой строке на железе видно, что BKP0R пережил сброс (TODO.md, P0). */
+  purrgo_log("BOOT: reset kind=%s, BKP0R=0x%08lX, restarts in a row: %u",
+             (s_kind == PURRGO_RESET_FAULT) ? "FAULT" : ((s_kind == PURRGO_RESET_WATCHDOG) ? "WATCHDOG" : "NORMAL"),
+             (unsigned long)BKP_GUARD, (unsigned)purrgo_boot_guard_count(BKP_GUARD));
   if (s_kind != PURRGO_RESET_NORMAL)
   {
     purrgo_log("BOOT: abnormal restart after %s, in a row: %u",
@@ -74,6 +78,7 @@ void purrgo_reset_guard_service(uint32_t now_ms)
   {
     s_healthy_done = true;
     BKP_GUARD = purrgo_boot_guard_on_healthy(BKP_GUARD);
+    purrgo_log("BOOT: healthy for %lu s, restart counter reset", (unsigned long)(PURRGO_BOOT_GUARD_HEALTHY_MS / 1000UL));
   }
 }
 
