@@ -1,0 +1,38 @@
+=~=~=~=~=~=~=~=~=~=~=~= PuTTY log 2026.12.17 16:21:14 =~=~=~=~=~=~=~=~=~=~=~=
+[303] PurrGO: boot, RCC_CSR=0x0C004400
+[307] BOOT: reset kind=NORMAL, BKP0R=0xB0070000, restarts in a row: 0
+[315] GNSS: off, GNSS_PWR=0 GNSS_EN=0
+[320] SD pins: PA4=out/0 PB10=an PB12=an PB13=an PB14=an PB15=an SPI2=off
+[329] HAT pins: RST=out/0 SCK=out/0 MOSI=out/0 DC=out/0 CS=out/0 BUSY=an SPI1=off
+[340] BUZZER pins: PA6=out/0 PB6=out/0 TIM16=off
+[347] LPUART1: PA2=an PA3=an LPUART1EN=0 LPDMA1EN=0 LPUART1SEL=0
+[372] BATT boot: vdda=3323 mV vref_raw=5911 pin_raw=6468 pin=1312 mV pack=2643 mV (18 ms)
+[382] BATT: CCIPR3=0x00000400 ADCDACSEL=0
+[389] Supply: PVD on, VDD above threshold
+[699] E-Ink: HAT wake, was asleep 270 ms
+[766] [epd4g] init done
+[4181] App: boot banner 0.1.0 0d31128
+[4441] GNSS: on, profile 0
+[4445] App: init ok, state 0
+[4449] IWDG: started, timeout 32 s (reload 3999, prescaler 256), counter runs in Stop, wake cap 16000 ms
+[5047] SWD: off (PA13/PA14 analog, DBGMCU cleared), press NRST to reconnect the debugger
+[8391] E-Ink: HAT sleep (idle), was awake 7692 ms; total awake 7 s, asleep 0 s, wakes 1
+[120675] E-Ink: HAT wake, was asleep 112284 ms
+[120769] [epd4g] init done
+[123189] E-Ink: HAT sleep (idle), was awake 2515 ms; total awake 10 s, asleep 112 s, wakes 2
+[165909] E-Ink: HAT wake, was asleep 42719 ms
+[166096] [epd4g] init done
+[168549] E-Ink: HAT sleep (idle), was awake 2641 ms; total awake 12 s, asleep 155 s, wakes 3
+[224716] E-Ink: HAT wake, was asleep 56166 ms
+[224891] [epd4g] init done
+[227420] E-Ink: HAT sleep (idle), was awake 2705 ms; total awake 15 s, asleep 211 s, wakes 4
+[284269] E-Ink: HAT wake, was asleep 56848 ms
+[284443] [epd4g] init done
+[286917] E-Ink: HAT sleep (idle), was awake 2649 ms; total awake 18 s, asleep 268 s, wakes 5
+[300476] BOOT: healthy for 300 s, restart counter reset
+[342556] E-Ink: HAT wake, was asleep 55638 ms
+[342731] [epd4g] init done
+[345241] E-Ink: HAT sleep (idle), was awake 2686 ms; total awake 20 s, asleep 323 s, wakes 6
+[401983] E-Ink: HAT wake, was asleep 56741 ms
+[402168] [epd4g] init done
+[404605] E-Ink: HAT sleep (idle), was awake 2623 ms; total awake 23 s, asleep 380 s, wakes 7

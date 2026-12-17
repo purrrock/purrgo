@@ -1,0 +1,68 @@
+=~=~=~=~=~=~=~=~=~=~=~= PuTTY log 2026.12.17 16:30:12 =~=~=~=~=~=~=~=~=~=~=~=
+[303] PurrGO: boot, RCC_CSR=0x0C004400
+[307] BOOT: reset kind=NORMAL, BKP0R=0xB0070000, restarts in a row: 0
+[315] GNSS: off, GNSS_PWR=0 GNSS_EN=0
+[320] SD pins: PA4=out/0 PB10=an PB12=an PB13=an PB14=an PB15=an SPI2=off
+[329] HAT pins: RST=out/0 SCK=out/0 MOSI=out/0 DC=out/0 CS=out/0 BUSY=an SPI1=off
+[340] BUZZER pins: PA6=out/0 PB6=out/0 TIM16=off
+[347] LPUART1: PA2=an PA3=an LPUART1EN=0 LPDMA1EN=0 LPUART1SEL=0
+[372] BATT boot: vdda=3323 mV vref_raw=5911 pin_raw=6473 pin=1313 mV pack=2645 mV (18 ms)
+[382] BATT: CCIPR3=0x00000400 ADCDACSEL=0
+[389] Supply: PVD on, VDD above threshold
+[699] E-Ink: HAT wake, was asleep 270 ms
+[766] [epd4g] init done
+[4179] App: boot banner 0.1.0 0d31128
+[4439] GNSS: on, profile 0
+[4443] App: init ok, state 0
+[4447] IWDG: started, timeout 32 s (reload 3999, prescaler 256), counter runs in Stop, wake cap 16000 ms
+[4458] FI: mode 3 armed, fires in 20 s
+[5050] SWD: off (PA13/PA14 analog, DBGMCU cleared), press NRST to reconnect the debugger
+[8255] E-Ink: HAT sleep (idle), was awake 7556 ms; total awake 7 s, asleep 0 s, wakes 1
+[11450] E-Ink: HAT wake, was asleep 3195 ms
+[11641] [epd4g] init done
+[14067] E-Ink: HAT sleep (idle), was awake 2617 ms; total awake 10 s, asleep 3 s, wakes 2
+[24508] FI: Stop 2 without alarm, expect IWDG reset in ~32 s
+[303] PurrGO: boot, RCC_CSR=0x24004400
+[307] BOOT: reset kind=WATCHDOG, BKP0R=0xB0070001, restarts in a row: 1
+[316] BOOT: abnormal restart after WATCHDOG (MCU hang), in a row: 1
+[323] GNSS: off, GNSS_PWR=0 GNSS_EN=0
+[328] SD pins: PA4=out/0 PB10=an PB12=an PB13=an PB14=an PB15=an SPI2=off
+[337] HAT pins: RST=out/0 SCK=out/0 MOSI=out/0 DC=out/0 CS=out/0 BUSY=an SPI1=off
+[348] BUZZER pins: PA6=out/0 PB6=out/0 TIM16=off
+[354] LPUART1: PA2=an PA3=an LPUART1EN=0 LPDMA1EN=0 LPUART1SEL=0
+[379] BATT boot: vdda=3323 mV vref_raw=5910 pin_raw=6481 pin=1315 mV pack=2649 mV (17 ms)
+[390] BATT: CCIPR3=0x00000400 ADCDACSEL=0
+[397] Supply: PVD on, VDD above threshold
+[707] E-Ink: HAT wake, was asleep 270 ms
+[774] [epd4g] init done
+[4189] App: boot banner 0.1.0 0d31128
+[4449] GNSS: on, profile 0
+[4453] App: init ok, state 0
+[4457] IWDG: started, timeout 32 s (reload 3999, prescaler 256), counter runs in Stop, wake cap 16000 ms
+[4468] FI: mode 3 armed, fires in 20 s
+[5060] SWD: off (PA13/PA14 analog, DBGMCU cleared), press NRST to reconnect the debugger
+[8239] E-Ink: HAT sleep (idle), was awake 7533 ms; total awake 7 s, asleep 0 s, wakes 1
+[11374] E-Ink: HAT wake, was asleep 3134 ms
+[11564] [epd4g] init done
+[13981] E-Ink: HAT sleep (idle), was awake 2607 ms; total awake 10 s, asleep 3 s, wakes 2
+[24685] FI: Stop 2 without alarm, expect IWDG reset in ~32 s
+[303] PurrGO: boot, RCC_CSR=0x24004400
+[307] BOOT: reset kind=WATCHDOG, BKP0R=0xB0070002, restarts in a row: 2
+[316] BOOT: abnormal restart after WATCHDOG (MCU hang), in a row: 2
+[323] GNSS: off, GNSS_PWR=0 GNSS_EN=0
+[328] SD pins: PA4=out/0 PB10=an PB12=an PB13=an PB14=an PB15=an SPI2=off
+[337] HAT pins: RST=out/0 SCK=out/0 MOSI=out/0 DC=out/0 CS=out/0 BUSY=an SPI1=off
+[348] BUZZER pins: PA6=out/0 PB6=out/0 TIM16=off
+[354] LPUART1: PA2=an PA3=an LPUART1EN=0 LPDMA1EN=0 LPUART1SEL=0
+[379] BATT boot: vdda=3322 mV vref_raw=5912 pin_raw=6478 pin=1314 mV pack=2647 mV (17 ms)
+[390] BATT: CCIPR3=0x00000400 ADCDACSEL=0
+[397] Supply: PVD on, VDD above threshold
+[707] E-Ink: HAT wake, was asleep 270 ms
+[774] [epd4g] init done
+[4187] App: boot banner 0.1.0 0d31128
+[4447] GNSS: on, profile 0
+[4451] App: init ok, state 0
+[4455] IWDG: started, timeout 32 s (reload 3999, prescaler 256), counter runs in Stop, wake cap 16000 ms
+[4466] FI: mode 3 armed, fires in 20 s
+[5059] SWD: off (PA13/PA14 analog, DBGMCU cleared), press NRST to reconnect the debugger
+[8398] E-Ink: HAT sleep (idle), was awake 7691 ms; total awake 7 s, asleep 0 s, wakes 1
