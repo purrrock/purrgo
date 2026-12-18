@@ -105,6 +105,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/Src/drv/gnss_session.c
     App/Src/drv/hat_power.c
     App/Src/drv/key_logic.c
+    App/Src/drv/loadmon.c
     App/Src/drv/log.c
     App/Src/drv/sd_drv.c
     App/Src/drv/stackmon.c

@@ -34,6 +34,7 @@
 #include "clock.h"
 #include "gnss_power.h"
 #include "log.h"
+#include "loadmon.h"
 #include "sd_drv.h"
 #include "hat_power.h"
 #include "gnss_port.h"
@@ -350,6 +351,7 @@ int main(void)
 #endif
     purrgo_fi_service(HAL_GetTick());   /* внедрение отказа для проверки защиты (watchdog.h, пусто в обычной сборке) */
     purrgo_reset_guard_service(HAL_GetTick());   /* шаг 9.1.19: после 5 минут работы счётчик перезапусков обнуляется */
+    purrgo_load_service(HAL_GetTick());          /* -DPURRGO_LOAD_PROFILE=1: отчёт о доле Run/Sleep/Stop 2 (loadmon.h) */
     /* Всё время в Stop 2. Будят кнопки K1..K4 и смена уровня на PWR_SRC (EXTI):
      * смена источника питания - две вспышки светодиода, затем снова сон.
      * После пробуждения тактирование не меняется: Stop 2 возвращается
@@ -401,14 +403,18 @@ int main(void)
       {
         if (purrgo_sound_port_busy())
         {
+          purrgo_load_enter(PURRGO_LOAD_SLEEP);
           __WFI();   /* шаг 9.1.17: TIM16 в Stop 2 не тактируется, пока звучит сигнал - только Sleep */
+          purrgo_load_leave();
         }
         else
         /* Шаг 9.1.10: ядро занято (кадр, поиск) или дисплею нужен опрос через считанные мс: Stop 2 не оправдан, Sleep.
          * Шаг 9.1.12: приём GNSS стоит после ошибки - тоже Sleep, до следующего прохода. */
         if (!purrgo_app_main_stop2_allowed() || (s_eink_ms < PURRGO_APP_STOP2_MIN_MS) || !purrgo_gnss_io_stop_ready())
         {
+          purrgo_load_enter(PURRGO_LOAD_SLEEP);
           __WFI();
+          purrgo_load_leave();
         }
         else
         {
@@ -416,7 +422,9 @@ int main(void)
 #if PURRGO_WAKE_DIAG
           const uint32_t diag_t0 = HAL_GetTick();
 #endif
+          purrgo_load_enter(PURRGO_LOAD_STOP2);
           HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
+          purrgo_load_leave();
 #if PURRGO_WAKE_DIAG
           {
             const uint32_t slept = HAL_GetTick() - diag_t0;

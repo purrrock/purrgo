@@ -21,6 +21,7 @@
 #include "gnss_port.h"
 #include "power_port.h"
 #include "sound_port.h"
+#include "loadmon.h"
 #include "log.h"
 #include "main.h"
 #include "stackmon.h"
@@ -129,7 +130,13 @@ static void render_if_due(uint32_t now)
   const uint32_t stack_used = purrgo_stack_used();
   const uint32_t stack_free = purrgo_stack_free();
 #endif
+  const bool was_fast = purrgo_clock_is_fast();   /* false - purrgo_clock_fast() не удалось, кадр шёл на 4 МГц */
+
   purrgo_clock_slow();         /* SPI дисплея и Stop 2 - на 4 МГц */
+  if (was_fast)
+  {
+    purrgo_load_fast(HAL_GetTick() - t0);   /* -DPURRGO_LOAD_PROFILE=1 (loadmon.h) */
+  }
 #if PURRGO_FRAME_PROFILE
   purrgo_log("Frame: state %d, %lu ms; fs: open %lu (%lu ms), read %lu (%lu B), miss %lu (%lu sect, %lu ms); stack: used %lu B, free %lu B",
              (int)purrgo_app_get_state(), (unsigned long)frame_ms, (unsigned long)st.opens, (unsigned long)st.open_ms,
