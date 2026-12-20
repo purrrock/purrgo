@@ -2,6 +2,7 @@
  * Лог в USART1 с включением на время вывода. См. log.h.
  */
 #include "log.h"
+#include "loadmon.h"
 
 #include "main.h"
 #include "usart.h"
@@ -20,7 +21,7 @@ void purrgo_log_set_sink(purrgo_log_sink_t sink)
     s_sink = sink;
 }
 
-void purrgo_log_v(const char *fmt, va_list ap)
+static void log_v_impl(const char *fmt, va_list ap)
 {
     char line[LOG_LINE_MAX];
 
@@ -57,6 +58,13 @@ void purrgo_log_v(const char *fmt, va_list ap)
     {
         s_sink(line, len);
     }
+}
+
+void purrgo_log_v(const char *fmt, va_list ap)
+{
+    purrgo_load_begin(PURRGO_LOAD_LOG);   /* -DPURRGO_LOAD_PROFILE=1 (loadmon.h) */
+    log_v_impl(fmt, ap);
+    purrgo_load_end();
 }
 
 void purrgo_log(const char *fmt, ...)

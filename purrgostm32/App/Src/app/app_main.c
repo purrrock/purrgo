@@ -116,6 +116,7 @@ static void render_if_due(uint32_t now)
 
   const uint32_t t0 = HAL_GetTick();
 
+  purrgo_load_begin(PURRGO_LOAD_RENDER);
 #if PURRGO_FRAME_PROFILE
   purrgo_fs_stats_take(NULL);   /* счётчики только этого кадра */
 #endif
@@ -137,6 +138,7 @@ static void render_if_due(uint32_t now)
   {
     purrgo_load_fast(HAL_GetTick() - t0);   /* -DPURRGO_LOAD_PROFILE=1 (loadmon.h) */
   }
+  purrgo_load_end();
 #if PURRGO_FRAME_PROFILE
   purrgo_log("Frame: state %d, %lu ms; fs: open %lu (%lu ms), read %lu (%lu B), miss %lu (%lu sect, %lu ms); stack: used %lu B, free %lu B",
              (int)purrgo_app_get_state(), (unsigned long)frame_ms, (unsigned long)st.opens, (unsigned long)st.open_ms,
@@ -157,7 +159,10 @@ void purrgo_app_main_poll(void)
 
   const uint32_t now = HAL_GetTick();
 
+  purrgo_load_begin(PURRGO_LOAD_GNSS);
   gnss_poll(now);
+  purrgo_load_end();
+  purrgo_load_begin(PURRGO_LOAD_APP);
   purrgo_app_tick(now);
   /* Карта SD после мягкой парковки оказалась другой: файлы слоёв закрыты принудительно, указатели ядра недействительны
    * (следующий кадр карты откроет слои заново). */
@@ -178,6 +183,7 @@ void purrgo_app_main_poll(void)
   {
     dispatch_button(ev);
   }
+  purrgo_load_end();
 
   render_if_due(HAL_GetTick());
 }
