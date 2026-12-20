@@ -66,7 +66,7 @@ Framebuffer PurrGO (176×264, 2 бита на пиксель, 0 = чёрный �
   `purrgo_eink_wait_ms()` (`epd4g_wait_hint()` плюс сроки самого драйвера). Пробуждение по фронту BUSY (EXTI2) в `purrgostm32` не перенесено: BUSY опрашивается, интервал между опросами возвращает
   `purrgo_eink_wait_ms()` (около 100 мс), между опросами МК спит. Подробности по току:
   [`hardware.md`](hardware.md).
-* Сон HAT: простой `PURRGO_EINK_SLEEP_AFTER_MS` (1 с) → `epd4g_start_power_off()` (питание аналога уже снято
+* Сон HAT: простой `PURRGO_EINK_SLEEP_AFTER_MS` (3 с; при 1 с HAT при листании засыпал и просыпался сразу: пробуждение стоит сброс и init панели ~183 мс, а сон на паузе короче 2 с почти ничего не экономит) → `epd4g_start_power_off()` (питание аналога уже снято
   библиотекой, задание пустое), затем `purrgo_hat_sleep_lines()` (`purrgostm32/App/Src/drv/hat_power.c`): RST = 0, SPI1
   выключен, SCK/MOSI/DC/CS = 0, BUSY в analog. Ток HAT ~0,3 мА вместо ~1,9 мА ([Docs/DISPLAY_POWER.md](https://github.com/purrrock/eink_part_refresh/blob/main/Docs/DISPLAY_POWER.md)).
   Картинка на панели остаётся, RAM контроллера теряется. Deep sleep панели (`epd4g_start_sleep()`, 0x10) не
@@ -100,7 +100,7 @@ Framebuffer PurrGO (176×264, 2 бита на пиксель, 0 = чёрный �
   `E-Ink: HAT sleep (<причина>), was awake N ms; total awake S s, asleep S s, wakes N` и `E-Ink: HAT wake, was asleep
   N ms` (причины: `idle`, `force-off`, `disabled`, `power-off`, `power-off, forced`, `power-off fallback`, `after
   reset`). Доля бодрствования = `total awake / (total awake + total asleep)`. Страховка: если HAT не спит, а запросов,
-  операций и короткой паузы нет дольше `PURRGO_EINK_SLEEP_AFTER_MS + PURRGO_EINK_HAT_WATCHDOG_MS` (1 + 5 с), в лог
+  операций и короткой паузы нет дольше `PURRGO_EINK_SLEEP_AFTER_MS + PURRGO_EINK_HAT_WATCHDOG_MS` (3 + 5 с), в лог
   пишется WARN `HAT awake in idle for ... ms (hw=.. ram_lost=.. pause_known=..)` и HAT усыпляется принудительно
   (`OP_FORCEOFF`, следующий запрос начнётся с init/restore). Строки WARN говорят, что в логике сна есть неучтённое
   состояние: их нужно присылать.

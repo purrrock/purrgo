@@ -24,7 +24,7 @@
 
 /* Сколько панель простаивает до сна HAT, мс. Питание аналога epd4g снимает раньше сам (EPD4G_AUTO_POWEROFF_MS = 500). */
 #ifndef PURRGO_EINK_SLEEP_AFTER_MS
-#define PURRGO_EINK_SLEEP_AFTER_MS 1000U
+#define PURRGO_EINK_SLEEP_AFTER_MS 3000U   /* логи 20.12.2026: при 1 с до половины пробуждений HAT приходились на паузу короче 2 с; пробуждение = сброс и init панели ~183 мс */
 #endif
 
 /*

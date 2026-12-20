@@ -370,30 +370,32 @@ static void plane_begin(uint8_t plane, pass_t pass, int y0, int y1, int xb0, int
 }
 
 /* Send up to EPD4G_ROWS_PER_POLL rows; returns 1 while rows remain. CS is released after every
- * slice, so nothing is left half-way when the main loop does other work in between. */
+ * slice, so nothing is left half-way when the main loop does other work in between.
+ * The rows of a slice are packed into one buffer and written with a single SPI call: a call per
+ * row cost more in HAL overhead than in bus time on a slow core clock. The byte stream is the same. */
 static int plane_step(void)
 {
-    uint8_t row[EPD4G_MASK_STRIDE];
+    uint8_t buf[EPD4G_ROWS_PER_POLL * EPD4G_MASK_STRIDE];
+    size_t len = 0;
     int rows = EPD4G_ROWS_PER_POLL;
 
     EPD4G_PROF_PACK_BEGIN();
     g_burst_begin();
     while (P.y <= P.y1 && rows-- > 0) {
         const int y = P.y++;
+        uint8_t *row = buf + len;
         if (P.pass == PASS_BW) {
             const int n = P.xb1 - P.xb0 + 1;
             if (J.src == EPD4G_SRC_1BPP) {
-                spi((const uint8_t *)J.img + (size_t)y * EPD4G_BW_STRIDE + P.xb0, (size_t)n);
+                memcpy(row, (const uint8_t *)J.img + (size_t)y * EPD4G_BW_STRIDE + P.xb0, (size_t)n);
+            } else if (J.src == EPD4G_SRC_WHITE) {
+                memset(row, 0xFF, (size_t)n);
             } else {
-                if (J.src == EPD4G_SRC_WHITE) {
-                    memset(row, 0xFF, (size_t)n);
-                } else {
-                    const uint8_t *irow = (const uint8_t *)J.img + (size_t)y * EPD4G_FB_STRIDE;
-                    for (int i = 0; i < n; i++)
-                        row[i] = pk(tw, irow + (P.xb0 + i) * 2);
-                }
-                spi(row, (size_t)n);
+                const uint8_t *irow = (const uint8_t *)J.img + (size_t)y * EPD4G_FB_STRIDE;
+                for (int i = 0; i < n; i++)
+                    row[i] = pk(tw, irow + (P.xb0 + i) * 2);
             }
+            len += (size_t)n;
         } else {
             const uint8_t *t = P.plane ? t26 : t24;
             const uint8_t *irow = J.fb + (size_t)y * EPD4G_FB_STRIDE;
@@ -408,9 +410,11 @@ static int plane_step(void)
                 else                     out = (uint8_t)(pk(t, p) & m & pk(tgr, p));
                 row[xb] = out;
             }
-            spi(row, EPD4G_MASK_STRIDE);
+            len += EPD4G_MASK_STRIDE;
         }
     }
+    if (len > 0)
+        spi(buf, len);
     g_burst_end();
     EPD4G_PROF_PACK_END();
     return P.y <= P.y1;

@@ -105,7 +105,7 @@ PB5 Low; включение: не раньше 250 мс после снятия 
 
 ### HAT (SPI1, E-Ink)
 
-Для навигатора: `epd4g_power_off()` и через простой `PURRGO_EINK_SLEEP_AFTER_MS` (1 с) `purrgo_hat_sleep_lines()`:
+Для навигатора: `epd4g_power_off()` и через простой `PURRGO_EINK_SLEEP_AFTER_MS` (3 с) `purrgo_hat_sleep_lines()`:
 RST = Low, SPI1 выключен, SCK/MOSI/DC/CS в Low, BUSY в Analog (0.27 мА). Картинка остаётся. Подробности - [`eink.md`](eink.md).
 
 ### LPUART1 + LPDMA1 + GNSS (38400 бод)
