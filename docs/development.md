@@ -96,7 +96,8 @@ cmake --build --preset Release
 | `PURRGO_WERROR=ON` | CMake-опция | Предупреждения кода проекта - ошибки (включена в CI: host-тесты и сборка прошивки) |
 | `PURRGO_LOG_LEVEL=0..4` | CMake-опция | Уровень логирования, см. выше |
 | `PURRGO_FRAME_PROFILE=1` | флаг компилятора | После каждого кадра в лог: время счёта, счётчики `fs_hal`, использование стека |
-| `PURRGO_LOAD_PROFILE=1` | флаг компилятора | Раз в `PURRGO_LOAD_REPORT_S` (60 с) строки `Load:` (состояние приложения, доли Run, Sleep, Stop 2, пробуждения) и `Run:` (Run по источникам: app, gnss, render, disp, sd, log, other) в лог; см. `loadmon.h` |
+| `PURRGO_LOAD_PROFILE=1` | флаг компилятора | Раз в `PURRGO_LOAD_REPORT_S` (60 с) строки `Load:` (состояние приложения, доли Run, Sleep, Stop 2, пробуждения), `Run:` (Run по источникам: app, gnss, render, disp, sd, log, other) и `Run2:` (pack, spi, presleep, postwake) в лог; см. `loadmon.h` |
+| `PURRGO_EINK_VERBOSE=0` | флаг компилятора | Убрать из лога строки `E-Ink: HAT wake/sleep ...` и `[epd4g] init done` (по умолчанию 1); WARN и ошибки дисплея остаются |
 | `PURRGO_SWD_OFF_IN_STOP=0\|1` | CMake-опция | Отключать SWD (PA13/PA14) и сбрасывать отладочные биты DBGMCU перед первым Stop 2 (`swd_gate.h`); пусто - по типу сборки: Debug 0 (отладка из IDE), Release 1. Вернуть SWD: NRST |
 | `PURRGO_IWDG_TIMEOUT_S=N` | флаг компилятора | Период IWDG в секундах (по умолчанию 32; 0 - IWDG не запускается, для отладки с остановкой) |
 | `PURRGO_APP_GNSS=0` | флаг компилятора | Не включать GNSS при старте приложения |

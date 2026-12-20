@@ -13,7 +13,7 @@
 
 #define CAT_OTHER   (PURRGO_LOAD_CAT_COUNT)
 #define CAT_N       (PURRGO_LOAD_CAT_COUNT + 1U)
-#define STACK_DEPTH 4U
+#define STACK_DEPTH 6U
 
 static uint32_t s_win_start;       /* начало окна, мс */
 static bool     s_win_open;
@@ -178,6 +178,9 @@ void purrgo_load_service(uint32_t now, int state)
              PCT(permille(s_ms[PURRGO_LOAD_RENDER], win)), PCT(permille(s_ms[PURRGO_LOAD_DISPLAY], win)),
              PCT(permille(s_ms[PURRGO_LOAD_SD], win)), PCT(permille(s_ms[PURRGO_LOAD_LOG], win)),
              PCT(permille(s_ms[CAT_OTHER], win)));
+  purrgo_log("Run2: pack %lu.%lu%%, spi %lu.%lu%%, presleep %lu.%lu%%, postwake %lu.%lu%%",
+             PCT(permille(s_ms[PURRGO_LOAD_PACK], win)), PCT(permille(s_ms[PURRGO_LOAD_SPI], win)),
+             PCT(permille(s_ms[PURRGO_LOAD_PRESLEEP], win)), PCT(permille(s_ms[PURRGO_LOAD_POSTWAKE], win)));
 
   /* Печать идёт в категорию log: её время попадёт в следующее окно, как и положено. */
   const uint32_t t = HAL_GetTick();

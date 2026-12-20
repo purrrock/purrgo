@@ -118,9 +118,13 @@ static void hat_sleep(const char *why)
   purrgo_hat_sleep_lines();
   s_hat_awake_ms += awake;
   s_hat_t0 = now;
+#if PURRGO_EINK_VERBOSE
   purrgo_log("E-Ink: HAT sleep (%s), was awake %lu ms; total awake %lu s, asleep %lu s, wakes %lu", why,
              (unsigned long)awake, (unsigned long)(s_hat_awake_ms / 1000U), (unsigned long)(s_hat_asleep_ms / 1000U),
              (unsigned long)s_hat_wakes);
+#else
+  (void)why;
+#endif
 }
 
 static void hat_wake(void)
@@ -136,7 +140,9 @@ static void hat_wake(void)
   s_hat_asleep_ms += asleep;
   s_hat_t0 = now;
   s_hat_wakes++;
+#if PURRGO_EINK_VERBOSE
   purrgo_log("E-Ink: HAT wake, was asleep %lu ms", (unsigned long)asleep);
+#endif
 }
 
 void purrgo_eink_log_stats(void)

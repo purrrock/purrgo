@@ -150,8 +150,10 @@ static struct {
 /* --------------------------- low level access ---------------------------- */
 static void spi(const uint8_t *p, size_t n)
 {
+    EPD4G_PROF_SPI_BEGIN();
     if (epd4g_port_spi_write(p, n) != 0)
         s_io_err = 1;
+    EPD4G_PROF_SPI_END();
 }
 
 static void g_cmd(uint8_t reg)
@@ -374,6 +376,7 @@ static int plane_step(void)
     uint8_t row[EPD4G_MASK_STRIDE];
     int rows = EPD4G_ROWS_PER_POLL;
 
+    EPD4G_PROF_PACK_BEGIN();
     g_burst_begin();
     while (P.y <= P.y1 && rows-- > 0) {
         const int y = P.y++;
@@ -409,6 +412,7 @@ static int plane_step(void)
         }
     }
     g_burst_end();
+    EPD4G_PROF_PACK_END();
     return P.y <= P.y1;
 }
 
@@ -497,7 +501,7 @@ static int job_init(void)
     WAIT_BUSY("init");
 
     s_mode = MODE_GRAY;
-    EPD4G_LOG("[epd4g] init done\r\n");
+    EPD4G_LOG_INFO("[epd4g] init done\r\n");
     CR_END;
 }
 

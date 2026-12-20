@@ -18,9 +18,11 @@
  *   app    purrgo_app_tick(), кнопки и их обработка (без кадра);
  *   gnss   разбор байтов GNSS и сессия приёмника (gnss_poll);
  *   render кадр: счёт ядра, чтение карты с SD по ходу кадра (80 МГц, если удалось);
- *   disp   purrgo_display_poll(): драйвер дисплея, передача кадра по SPI, опрос BUSY, сон HAT;
+ *   disp   purrgo_display_poll() без pack и spi: драйвер дисплея, передача кадра по SPI, опрос BUSY, сон HAT;
  *   sd     лог на SD и парковка карты (purrgo_logger_sd_service, purrgo_fs_service);
  *   log    вывод в UART (purrgo_log), включая сами строки Load/Run;
+ *   Run2: pack, spi - из disp: упаковка кадра для панели и передача по SPI (остаток disp - конечный автомат драйвера, GPIO);
+ *         presleep, postwake - накладные расходы пробуждения (раньше сидели в other).
  *   other  остальной цикл: IWDG, кнопки питания, звук, вход и выход из сна, прерывания вне перечисленного.
  *
  * Учёт эксклюзивный: вложенный участок (лог внутри gnss) списывается на вложенный, поэтому сумма категорий run равна run.
@@ -50,6 +52,10 @@ typedef enum
   PURRGO_LOAD_DISPLAY,
   PURRGO_LOAD_SD,
   PURRGO_LOAD_LOG,
+  PURRGO_LOAD_PACK,       /* epd4g: упаковка кадра в строки для панели (plane_step без SPI) */
+  PURRGO_LOAD_SPI,        /* epd4g: HAL_SPI_Transmit() (CPU ждёт на 4 МГц) */
+  PURRGO_LOAD_PRESLEEP,   /* главный цикл: подготовка ко сну (будильник, SWD, выбор Sleep/Stop 2) и выход из него */
+  PURRGO_LOAD_POSTWAKE,   /* главный цикл: начало прохода после пробуждения (IWDG, события питания, звук) */
   PURRGO_LOAD_CAT_COUNT   /* "other" - время вне участков, отдельной категории нет */
 } purrgo_load_cat_t;
 

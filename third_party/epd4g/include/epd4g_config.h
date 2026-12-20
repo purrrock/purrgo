@@ -183,6 +183,22 @@
 #define EPD4G_LOG(...) ((void)0)
 #endif
 
+/** Informational messages (init done). Default: same as EPD4G_LOG; errors always use EPD4G_LOG. */
+#ifndef EPD4G_LOG_INFO
+#define EPD4G_LOG_INFO(...) EPD4G_LOG(__VA_ARGS__)
+#endif
+
+/** Optional hooks around the CPU-bound parts (empty by default): packing a slice of rows (PACK) and
+ *  the SPI write (SPI). They are nested: SPI inside PACK. For load profiling only. */
+#ifndef EPD4G_PROF_PACK_BEGIN
+#define EPD4G_PROF_PACK_BEGIN() ((void)0)
+#define EPD4G_PROF_PACK_END()   ((void)0)
+#endif
+#ifndef EPD4G_PROF_SPI_BEGIN
+#define EPD4G_PROF_SPI_BEGIN()  ((void)0)
+#define EPD4G_PROF_SPI_END()    ((void)0)
+#endif
+
 /** 1 = epd4g_partial_diff() and epd4g_partial_rect() are built (in epd4g_fb.c) and share one
  *  static 5808-byte mask buffer. 0 = omitted: build your own mask and call epd4g_partial(). */
 #ifndef EPD4G_INTERNAL_MASK

@@ -341,6 +341,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    purrgo_load_begin(PURRGO_LOAD_POSTWAKE);   /* loadmon.h: начало прохода после пробуждения */
     purrgo_iwdg_refresh();     /* шаг 8.2: каждое пробуждение (пусто, пока IWDG не запущен) */
 #if PURRGO_WAKE_DIAG
     if (s_diag_pending)
@@ -353,6 +354,7 @@ int main(void)
     purrgo_fi_service(HAL_GetTick());   /* внедрение отказа для проверки защиты (watchdog.h, пусто в обычной сборке) */
     purrgo_reset_guard_service(HAL_GetTick());   /* шаг 9.1.19: после 5 минут работы счётчик перезапусков обнуляется */
     purrgo_load_service(HAL_GetTick(), (int)purrgo_app_get_state());   /* -DPURRGO_LOAD_PROFILE=1: отчёт о доле Run/Sleep/Stop 2 (loadmon.h) */
+    purrgo_load_end();
     /* Всё время в Stop 2. Будят кнопки K1..K4 и смена уровня на PWR_SRC (EXTI):
      * смена источника питания - две вспышки светодиода, затем снова сон.
      * После пробуждения тактирование не меняется: Stop 2 возвращается
@@ -371,8 +373,10 @@ int main(void)
       purrgo_log("PWR_SRC: %s (events=%lu)", (HAL_GPIO_ReadPin(PWR_SRC_GPIO_Port, PWR_SRC_Pin) == GPIO_PIN_SET) ? "high" : "low",
                  (unsigned long)events);
     }
+    purrgo_load_begin(PURRGO_LOAD_POSTWAKE);
     purrgo_swd_service();                      /* лог об отключённом SWD (однократно) */
     purrgo_sound_port_service(HAL_GetTick());  /* шаг 9.1.17: следующий шаг сигнала или его конец */
+    purrgo_load_end();
 
     purrgo_load_begin(PURRGO_LOAD_SD);
     purrgo_logger_sd_service(HAL_GetTick());   /* шаг 9.1.5: лог на SD (пусто, пока не включён) */
@@ -382,6 +386,7 @@ int main(void)
     purrgo_load_begin(PURRGO_LOAD_DISPLAY);
     purrgo_display_poll();                     /* шаг 9.1.7: драйвер дисплея (кадр, выключение аналога, сон HAT) */
     purrgo_load_end();
+    purrgo_load_begin(PURRGO_LOAD_PRESLEEP);   /* до конца прохода: подготовка ко сну, сам сон не входит */
     {
       bool on_busy = false;
 
@@ -451,6 +456,7 @@ int main(void)
       purrgo_timebase_wake_disarm();
     }
     __enable_irq();
+    purrgo_load_end();   /* PRESLEEP, loadmon.h */
   }
   /* USER CODE END 3 */
 }
