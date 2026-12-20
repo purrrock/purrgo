@@ -1,0 +1,225 @@
+=~=~=~=~=~=~=~=~=~=~=~= PuTTY log 2026.12.20 15:33:42 =~=~=~=~=~=~=~=~=~=~=~=
+[303] PurrGO: boot, RCC_CSR=0x0C004400
+[308] BOOT: reset kind=NORMAL, BKP0R=0xB0070000, restarts in a row: 0
+[316] GNSS: off, GNSS_PWR=0 GNSS_EN=0
+[321] SD pins: PA4=out/0 PB10=an PB12=an PB13=an PB14=an PB15=an SPI2=off
+[330] HAT pins: RST=out/0 SCK=out/0 MOSI=out/0 DC=out/0 CS=out/0 BUSY=an SPI1=off
+[341] BUZZER pins: PA6=out/0 PB6=out/0 TIM16=off
+[347] LPUART1: PA2=an PA3=an LPUART1EN=0 LPDMA1EN=0 LPUART1SEL=0
+[372] BATT boot: vdda=3320 mV vref_raw=5916 pin_raw=11141 pin=2258 mV pack=4549 mV (17 ms)
+[382] BATT: CCIPR3=0x00000400 ADCDACSEL=0
+[390] Supply: PVD on, VDD above threshold
+[700] E-Ink: HAT wake, was asleep 270 ms
+[767] [epd4g] init done
+[4180] App: boot banner 0.1.0 a4bbdd4
+[4448] GNSS: on, profile 0
+[4452] App: init ok, state 0
+[4456] IWDG: started, timeout 32 s (reload 3999, prescaler 256), counter runs in Stop, wake cap 16000 ms
+[5009] SWD: off (PA13/PA14 analog, DBGMCU cleared), press NRST to reconnect the debugger
+[8356] E-Ink: HAT sleep (idle), was awake 7657 ms; total awake 7 s, asleep 0 s, wakes 1
+[11397] E-Ink: HAT wake, was asleep 3040 ms
+[11412] GNSS FIX: lat 53.7050366 lon 28.4191723 alt 196 m, sv 7, type 3D, hAcc 25 m, HDOP 1.86, UTC 2026-12-20 12:33:55
+[11593] [epd4g] init done
+[16157] E-Ink: HAT sleep (idle), was awake 4760 ms; total awake 12 s, asleep 3 s, wakes 2
+[18599] E-Ink: HAT wake, was asleep 2442 ms
+[18779] [epd4g] init done
+[21208] E-Ink: HAT sleep (idle), was awake 2609 ms; total awake 15 s, asleep 5 s, wakes 3
+[24540] Load: state 0 20.0 s: run 42.4%, sleep 0.2%, stop2 79.5%; wakes: stop2 115, sleep 3, frames 5 (80 MHz 3.4%)
+[24555] Run: app 1.1%, gnss 1.9%, render 3.4%, disp 9.8%, sd 0.1%, log 0.9%, other 24.8%
+[44771] Load: state 0 20.2 s: run 2.9%, sleep 0.0%, stop2 97.0%; wakes: stop2 82, sleep 0, frames 0 (80 MHz 0.0%)
+[44785] Run: app 0.1%, gnss 1.1%, render 0.0%, disp 0.0%, sd 0.0%, log 0.0%, other 1.5%
+[64805] Load: state 0 20.0 s: run 2.9%, sleep 0.0%, stop2 97.0%; wakes: stop2 82, sleep 0, frames 0 (80 MHz 0.0%)
+[64819] Run: app 0.1%, gnss 1.2%, render 0.0%, disp 0.0%, sd 0.0%, log 0.0%, other 1.5%
+[70219] E-Ink: HAT wake, was asleep 49011 ms
+[70402] [epd4g] init done
+[79887] GNSS: off, 16896 B, lost 0, errors 0
+[80252] GNSS: on, profile 1
+[83731] E-Ink: HAT sleep (idle), was awake 13512 ms; total awake 28 s, asleep 54 s, wakes 4
+[84255] GNSS FIX: lat 53.7049173 lon 28.4197513 alt 139 m, sv 7, type 3D, hAcc 45 m, HDOP 8.88, UTC 2026-12-20 12:35:09
+[85024] Load: state 0>14 20.1 s: run 16.9%, sleep 0.0%, stop2 83.0%; wakes: stop2 152, sleep 0, frames 7 (80 MHz 0.4%)
+[85039] Run: app 4.0%, gnss 1.4%, render 0.4%, disp 6.9%, sd 0.1%, log 0.2%, other 3.7%
+[85310] GNSS: off, 826 B, lost 0, errors 0
+[94895] GNSS: on, profile 1
+[95151] GNSS: config KEPT in BBR
+[99229] GNSS: off, 756 B, lost 0, errors 0
+[109339] Load: state 14 24.2 s: run 1.4%, sleep 0.0%, stop2 98.5%; wakes: stop2 22, sleep 0, frames 0 (80 MHz 0.0%)
+[109353] Run: app 0.8%, gnss 0.2%, render 0.0%, disp 0.0%, sd 0.0%, log 0.1%, other 0.3%
+[109896] GNSS: on, profile 1
+[110152] GNSS: config KEPT in BBR
+[112956] GNSS: off, 504 B, lost 0, errors 0
+[113065] GNSS FIX: lat 53.7050026 lon 28.4192229 alt 152 m, sv 6, type 3D, hAcc 25 m, HDOP 1.87, UTC 2026-12-20 12:35:38
+[124897] GNSS: on, profile 1
+[125153] GNSS: config KEPT in BBR
+[127959] GNSS FIX: lat 53.7050166 lon 28.4193997 alt 147 m, sv 6, type 3D, hAcc 30 m, HDOP 1.87, UTC 2026-12-20 12:35:53
+[128736] GNSS: off, 630 B, lost 0, errors 0
+[133844] Load: state 14 24.4 s: run 1.8%, sleep 0.0%, stop2 98.1%; wakes: stop2 32, sleep 0, frames 0 (80 MHz 0.0%)
+[133858] Run: app 0.9%, gnss 0.2%, render 0.0%, disp 0.0%, sd 0.0%, log 0.2%, other 0.4%
+[139898] GNSS: on, profile 1
+[140154] GNSS: config KEPT in BBR
+[142716] GNSS FIX: lat 53.7049915 lon 28.4194181 alt 139 m, sv 7, type 3D, hAcc 32 m, HDOP 1.85, UTC 2026-12-20 12:36:08
+[143744] GNSS: off, 756 B, lost 0, errors 0
+[154892] Load: state 14 21.0 s: run 1.2%, sleep 0.0%, stop2 98.7%; wakes: stop2 20, sleep 0, frames 0 (80 MHz 0.0%)
+[154906] Run: app 0.5%, gnss 0.1%, render 0.0%, disp 0.0%, sd 0.0%, log 0.1%, other 0.3%
+[154926] GNSS: on, profile 1
+[155182] GNSS: config KEPT in BBR
+[158504] GNSS: off, 756 B, lost 0, errors 0
+[158613] GNSS FIX: lat 53.7050745 lon 28.4193000 alt 167 m, sv 7, type 3D, hAcc 20 m, HDOP 1.79, UTC 2026-12-20 12:36:24
+[169927] GNSS: on, profile 1
+[170183] GNSS: config KEPT in BBR
+[173239] GNSS: off, 504 B, lost 0, errors 0
+[173348] GNSS FIX: lat 53.7050814 lon 28.4191187 alt 192 m, sv 7, type 3D, hAcc 29 m, HDOP 2.13, UTC 2026-12-20 12:36:39
+[178363] Load: state 14 23.4 s: run 2.0%, sleep 0.0%, stop2 97.9%; wakes: stop2 31, sleep 0, frames 0 (80 MHz 0.0%)
+[178377] Run: app 0.9%, gnss 0.2%, render 0.0%, disp 0.0%, sd 0.0%, log 0.2%, other 0.5%
+[184928] GNSS: on, profile 1
+[185184] GNSS: config KEPT in BBR
+[188240] GNSS: off, 504 B, lost 0, errors 0
+[188349] GNSS FIX: lat 53.7049960 lon 28.4194446 alt 197 m, sv 8, type 3D, hAcc 28 m, HDOP 1.79, UTC 2026-12-20 12:36:54
+[199922] Load: state 14 21.5 s: run 1.1%, sleep 0.0%, stop2 98.8%; wakes: stop2 18, sleep 0, frames 0 (80 MHz 0.0%)
+[199936] Run: app 0.5%, gnss 0.1%, render 0.0%, disp 0.0%, sd 0.0%, log 0.1%, other 0.3%
+[199956] GNSS: on, profile 1
+[200212] GNSS: config KEPT in BBR
+[203019] GNSS FIX: lat 53.7049564 lon 28.4192260 alt 153 m, sv 4, type 3D, hAcc 39 m, HDOP 3.07, UTC 2026-12-20 12:37:09
+[204047] GNSS: off, 630 B, lost 0, errors 0
+[214957] GNSS: on, profile 1
+[215213] GNSS: config KEPT in BBR
+[218787] GNSS: off, 756 B, lost 0, errors 0
+[218896] GNSS FIX: lat 53.7049753 lon 28.4193966 alt 183 m, sv 6, type 3D, hAcc 30 m, HDOP 2.18, UTC 2026-12-20 12:37:25
+[223911] Load: state 14 23.9 s: run 2.0%, sleep 0.0%, stop2 97.9%; wakes: stop2 35, sleep 0, frames 0 (80 MHz 0.0%)
+[223925] Run: app 0.9%, gnss 0.3%, render 0.0%, disp 0.0%, sd 0.0%, log 0.2%, other 0.5%
+[229634] GNSS: on, profile 0
+[229665] E-Ink: HAT wake, was asleep 145934 ms
+[229845] [epd4g] init done
+[235349] E-Ink: HAT sleep (idle), was awake 5684 ms; total awake 34 s, asleep 200 s, wakes 5
+[235877] GNSS FIX: lat 53.7050093 lon 28.4195236 alt 163 m, sv 8, type 3D, hAcc 28 m, HDOP 1.79, UTC 2026-12-20 12:37:42
+[235900] E-Ink: HAT wake, was asleep 550 ms
+[236080] [epd4g] init done
+[238516] E-Ink: HAT sleep (idle), was awake 2617 ms; total awake 36 s, asleep 201 s, wakes 6
+[243121] E-Ink: HAT wake, was asleep 4605 ms
+[243301] [epd4g] init done
+[244000] Load: state 14>0 20.0 s: run 11.8%, sleep 0.0%, stop2 88.1%; wakes: stop2 104, sleep 0, frames 4 (80 MHz 0.1%)
+[244015] Run: app 0.5%, gnss 1.4%, render 0.1%, disp 6.5%, sd 0.0%, log 0.4%, other 2.7%
+[245762] E-Ink: HAT sleep (idle), was awake 2641 ms; total awake 39 s, asleep 205 s, wakes 7
+[253230] E-Ink: HAT wake, was asleep 7468 ms
+[253412] [epd4g] init done
+[254479] E-Ink: HAT sleep (idle), was awake 1249 ms; total awake 40 s, asleep 213 s, wakes 8
+[260444] E-Ink: HAT wake, was asleep 5965 ms
+[260624] [epd4g] init done
+[263144] E-Ink: HAT sleep (idle), was awake 2700 ms; total awake 43 s, asleep 219 s, wakes 9
+[264165] Load: state 0 20.1 s: run 7.5%, sleep 0.0%, stop2 92.4%; wakes: stop2 111, sleep 0, frames 2 (80 MHz 0.0%)
+[264179] Run: app 1.4%, gnss 1.2%, render 0.0%, disp 2.1%, sd 0.0%, log 0.3%, other 2.4%
+[284297] Load: state 0 20.1 s: run 2.9%, sleep 0.0%, stop2 97.0%; wakes: stop2 81, sleep 0, frames 0 (80 MHz 0.0%)
+[284311] Run: app 0.1%, gnss 1.2%, render 0.0%, disp 0.0%, sd 0.0%, log 0.0%, other 1.5%
+[300432] BOOT: healthy for 300 s, restart counter reset
+[304580] Load: state 0 20.2 s: run 2.9%, sleep 0.0%, stop2 97.0%; wakes: stop2 83, sleep 0, frames 0 (80 MHz 0.0%)
+[304594] Run: app 0.0%, gnss 1.2%, render 0.0%, disp 0.0%, sd 0.0%, log 0.0%, other 1.5%
+[312567] E-Ink: HAT wake, was asleep 49423 ms
+[312747] [epd4g] init done
+[315260] E-Ink: HAT sleep (idle), was awake 2693 ms; total awake 46 s, asleep 268 s, wakes 10
+[324814] Load: state 0 20.2 s: run 5.3%, sleep 0.0%, stop2 94.6%; wakes: stop2 95, sleep 0, frames 1 (80 MHz 0.0%)
+[324828] Run: app 0.2%, gnss 1.2%, render 0.0%, disp 1.7%, sd 0.0%, log 0.1%, other 2.0%
+[345048] Load: state 0 20.2 s: run 2.9%, sleep 0.0%, stop2 97.0%; wakes: stop2 82, sleep 0, frames 0 (80 MHz 0.0%)
+[345062] Run: app 0.1%, gnss 1.2%, render 0.0%, disp 0.0%, sd 0.0%, log 0.0%, other 1.5%
+[347920] E-Ink: HAT wake, was asleep 32660 ms
+[348100] [epd4g] init done
+[350522] E-Ink: HAT sleep (idle), was awake 2602 ms; total awake 48 s, asleep 301 s, wakes 11
+[355368] E-Ink: HAT wake, was asleep 4846 ms
+[355558] [epd4g] init done
+[358575] E-Ink: HAT sleep (idle), was awake 3207 ms; total awake 51 s, asleep 306 s, wakes 12
+[365285] Load: state 0 20.2 s: run 10.3%, sleep 0.0%, stop2 89.6%; wakes: stop2 106, sleep 0, frames 2 (80 MHz 0.0%)
+[365300] Run: app 1.5%, gnss 1.2%, render 0.0%, disp 4.5%, sd 0.0%, log 0.2%, other 2.5%
+[371780] E-Ink: HAT wake, was asleep 13205 ms
+[371960] [epd4g] init done
+[374392] E-Ink: HAT sleep (idle), was awake 2612 ms; total awake 54 s, asleep 319 s, wakes 13
+[385335] Load: state 0 20.0 s: run 5.4%, sleep 0.0%, stop2 94.5%; wakes: stop2 94, sleep 0, frames 1 (80 MHz 0.0%)
+[385349] Run: app 0.2%, gnss 1.2%, render 0.0%, disp 1.7%, sd 0.0%, log 0.1%, other 2.0%
+[385368] E-Ink: HAT wake, was asleep 10976 ms
+[385549] [epd4g] init done
+[388565] E-Ink: HAT sleep (idle), was awake 3197 ms; total awake 57 s, asleep 330 s, wakes 14
+[394628] E-Ink: HAT wake, was asleep 6063 ms
+[394808] [epd4g] init done
+[397843] E-Ink: HAT sleep (idle), was awake 3215 ms; total awake 60 s, asleep 336 s, wakes 15
+[405541] Load: state 0 20.1 s: run 10.5%, sleep 0.0%, stop2 89.4%; wakes: stop2 108, sleep 0, frames 2 (80 MHz 0.0%)
+[405556] Run: app 0.5%, gnss 1.2%, render 0.0%, disp 5.6%, sd 0.0%, log 0.2%, other 2.6%
+[425732] Load: state 0 20.1 s: run 4.1%, sleep 0.0%, stop2 95.8%; wakes: stop2 81, sleep 0, frames 0 (80 MHz 0.0%)
+[425746] Run: app 1.3%, gnss 1.2%, render 0.0%, disp 0.0%, sd 0.0%, log 0.0%, other 1.5%
+[429029] E-Ink: HAT wake, was asleep 31186 ms
+[429210] [epd4g] init done
+[445761] Load: state 0 20.0 s: run 33.3%, sleep 13.8%, stop2 52.8%; wakes: stop2 111, sleep 155, frames 10 (80 MHz 1.9%)
+[445776] Run: app 1.7%, gnss 1.5%, render 1.9%, disp 20.9%, sd 0.4%, log 0.1%, other 6.6%
+[465806] Load: state 0 20.0 s: run 35.3%, sleep 22.1%, stop2 42.5%; wakes: stop2 110, sleep 248, frames 12 (80 MHz 1.6%)
+[465821] Run: app 1.8%, gnss 1.5%, render 1.6%, disp 20.9%, sd 0.5%, log 0.0%, other 8.7%
+[485891] Load: state 0 20.0 s: run 50.3%, sleep 21.3%, stop2 28.3%; wakes: stop2 71, sleep 240, frames 10 (80 MHz 12.3%)
+[485906] Run: app 2.3%, gnss 1.6%, render 12.3%, disp 25.5%, sd 0.5%, log 0.0%, other 7.8%
+[505980] Load: state 0 20.0 s: run 30.8%, sleep 4.0%, stop2 65.1%; wakes: stop2 154, sleep 45, frames 11 (80 MHz 0.7%)
+[505995] Run: app 1.8%, gnss 1.5%, render 0.7%, disp 20.6%, sd 0.4%, log 0.0%, other 5.5%
+[526033] Load: state 0 20.0 s: run 29.5%, sleep 4.2%, stop2 66.1%; wakes: stop2 154, sleep 47, frames 10 (80 MHz 1.3%)
+[526048] Run: app 1.5%, gnss 1.6%, render 1.3%, disp 19.2%, sd 0.4%, log 0.0%, other 5.3%
+[534777] E-Ink: HAT sleep (idle), was awake 105748 ms; total awake 166 s, asleep 367 s, wakes 16
+[535529] E-Ink: HAT wake, was asleep 752 ms
+[535710] [epd4g] init done
+[546151] Load: state 0 20.0 s: run 33.6%, sleep 12.6%, stop2 53.7%; wakes: stop2 124, sleep 143, frames 9 (80 MHz 0.6%)
+[546166] Run: app 1.9%, gnss 1.6%, render 0.6%, disp 21.9%, sd 0.4%, log 0.1%, other 6.7%
+[556611] E-Ink: HAT sleep (idle), was awake 21082 ms; total awake 187 s, asleep 368 s, wakes 17
+[556724] E-Ink: HAT wake, was asleep 113 ms
+[556906] [epd4g] init done
+[566182] Load: state 0 20.0 s: run 32.5%, sleep 6.8%, stop2 60.5%; wakes: stop2 147, sleep 76, frames 10 (80 MHz 1.5%)
+[566197] Run: app 1.7%, gnss 1.4%, render 1.5%, disp 21.1%, sd 0.4%, log 0.1%, other 6.1%
+[568977] E-Ink: HAT sleep (idle), was awake 12253 ms; total awake 200 s, asleep 368 s, wakes 18
+[569195] E-Ink: HAT wake, was asleep 218 ms
+[572751] E-Ink: HAT sleep (idle), was awake 3556 ms; total awake 203 s, asleep 368 s, wakes 19
+[573729] E-Ink: HAT wake, was asleep 978 ms
+[581774] E-Ink: HAT sleep (idle), was awake 8045 ms; total awake 211 s, asleep 369 s, wakes 20
+[582150] GNSS: off, 76815 B, lost 0, errors 0
+[584831] E-Ink: HAT wake, was asleep 3057 ms
+[586214] Load: state 0>12 20.0 s: run 32.1%, sleep 9.2%, stop2 58.6%; wakes: stop2 142, sleep 111, frames 11 (80 MHz 0.6%)
+[586229] Run: app 14.6%, gnss 1.1%, render 0.6%, disp 9.0%, sd 0.2%, log 0.3%, other 6.1%
+[588372] E-Ink: HAT sleep (idle), was awake 3541 ms; total awake 215 s, asleep 372 s, wakes 21
+[592645] E-Ink: HAT wake, was asleep 4272 ms
+[606261] Load: state 12 20.0 s: run 19.7%, sleep 0.0%, stop2 80.2%; wakes: stop2 163, sleep 0, frames 9 (80 MHz 1.4%)
+[606276] Run: app 1.3%, gnss 0.1%, render 1.4%, disp 11.8%, sd 0.3%, log 0.1%, other 4.4%
+[625917] E-Ink: HAT sleep (idle), was awake 33273 ms; total awake 248 s, asleep 377 s, wakes 22
+[626085] E-Ink: HAT wake, was asleep 168 ms
+[626290] Load: state 12 20.0 s: run 24.2%, sleep 0.0%, stop2 75.7%; wakes: stop2 202, sleep 0, frames 12 (80 MHz 1.9%)
+[626305] Run: app 1.6%, gnss 0.1%, render 1.9%, disp 14.5%, sd 0.3%, log 0.1%, other 5.5%
+[646385] Load: state 12 20.0 s: run 29.1%, sleep 0.0%, stop2 70.8%; wakes: stop2 197, sleep 0, frames 12 (80 MHz 1.9%)
+[646400] Run: app 3.9%, gnss 0.2%, render 1.9%, disp 17.2%, sd 0.3%, log 0.0%, other 5.3%
+[660300] E-Ink: HAT sleep (idle), was awake 34215 ms; total awake 282 s, asleep 377 s, wakes 23
+[660435] E-Ink: HAT wake, was asleep 135 ms
+[666427] Load: state 12 20.0 s: run 27.4%, sleep 0.0%, stop2 72.5%; wakes: stop2 204, sleep 0, frames 13 (80 MHz 2.0%)
+[666442] Run: app 1.9%, gnss 0.1%, render 2.0%, disp 16.8%, sd 0.4%, log 0.1%, other 5.8%
+[667803] E-Ink: HAT sleep (idle), was awake 7368 ms; total awake 290 s, asleep 377 s, wakes 24
+[687430] Load: state 12 20.9 s: run 1.0%, sleep 0.0%, stop2 98.9%; wakes: stop2 16, sleep 0, frames 0 (80 MHz 0.0%)
+[687444] Run: app 0.0%, gnss 0.0%, render 0.0%, disp 0.5%, sd 0.0%, log 0.1%, other 0.3%
+[707829] Load: state 12 20.3 s: run 1.8%, sleep 0.0%, stop2 98.1%; wakes: stop2 4, sleep 0, frames 0 (80 MHz 0.0%)
+[707843] Run: app 1.7%, gnss 0.0%, render 0.0%, disp 0.0%, sd 0.0%, log 0.0%, other 0.0%
+[727864] Load: state 12 20.0 s: run 0.0%, sleep 0.0%, stop2 99.9%; wakes: stop2 4, sleep 0, frames 0 (80 MHz 0.0%)
+[727878] Run: app 0.0%, gnss 0.0%, render 0.0%, disp 0.0%, sd 0.0%, log 0.0%, other 0.0%
+[752749] Load: state 12 24.8 s: run 0.0%, sleep 0.0%, stop2 99.9%; wakes: stop2 5, sleep 0, frames 0 (80 MHz 0.0%)
+[752763] Run: app 0.0%, gnss 0.0%, render 0.0%, disp 0.0%, sd 0.0%, log 0.0%, other 0.0%
+[772784] Load: state 12 20.0 s: run 0.0%, sleep 0.0%, stop2 99.9%; wakes: stop2 4, sleep 0, frames 0 (80 MHz 0.0%)
+[772798] Run: app 0.0%, gnss 0.0%, render 0.0%, disp 0.0%, sd 0.0%, log 0.0%, other 0.0%
+[778626] PWR_SRC: low (events=2)
+[778834] PWR_SRC: low (events=2)
+[780392] GNSS: on, profile 0
+[780405] E-Ink: HAT wake, was asleep 112602 ms
+[783960] E-Ink: HAT sleep (idle), was awake 3555 ms; total awake 293 s, asleep 489 s, wakes 25
+[785110] E-Ink: HAT wake, was asleep 1150 ms
+[785300] [epd4g] init done
+[791107] E-Ink: HAT sleep (idle), was awake 5997 ms; total awake 299 s, asleep 491 s, wakes 26
+[792892] Load: state 12>0 20.0 s: run 12.8%, sleep 0.0%, stop2 87.1%; wakes: stop2 103, sleep 0, frames 5 (80 MHz 1.2%)
+[792907] Run: app 0.5%, gnss 1.8%, render 1.2%, disp 4.4%, sd 0.1%, log 0.3%, other 4.4%
+[813022] Load: state 0 20.1 s: run 3.8%, sleep 0.0%, stop2 96.1%; wakes: stop2 82, sleep 0, frames 0 (80 MHz 0.0%)
+[813036] Run: app 0.0%, gnss 2.2%, render 0.0%, disp 0.0%, sd 0.0%, log 0.0%, other 1.5%
+[833177] Load: state 0 20.1 s: run 3.7%, sleep 0.0%, stop2 96.2%; wakes: stop2 82, sleep 0, frames 0 (80 MHz 0.0%)
+[833191] Run: app 0.0%, gnss 2.2%, render 0.0%, disp 0.0%, sd 0.0%, log 0.0%, other 1.4%
+[845085] E-Ink: HAT wake, was asleep 53978 ms
+[845265] [epd4g] init done
+[847707] E-Ink: HAT sleep (idle), was awake 2622 ms; total awake 302 s, asleep 545 s, wakes 27
+[853222] Load: state 0 20.0 s: run 6.1%, sleep 0.0%, stop2 93.8%; wakes: stop2 94, sleep 0, frames 1 (80 MHz 0.0%)
+[853236] Run: app 0.1%, gnss 2.2%, render 0.0%, disp 1.7%, sd 0.0%, log 0.1%, other 1.8%
+[860368] E-Ink: HAT wake, was asleep 12661 ms
+[868538] GNSS: off, 34798 B, lost 0, errors 0
+[869069] Power: SD unmounted and off
+[869137] [epd4g] init done
+[872193] E-Ink: HAT sleep (display_sleep), was awake 11826 ms; total awake 314 s, asleep 557 s, wakes 28
+[872205] Power: off, wake by K1 only (then reset)
