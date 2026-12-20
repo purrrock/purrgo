@@ -38,7 +38,10 @@ static bool s_inside;
 /* Списать время с прошлой отметки на текущую категорию. */
 static void charge(uint32_t now)
 {
-  s_ms[s_cur] += now - s_last;
+  if (s_win_open)   /* до первого purrgo_load_service() окна нет: загрузка в первый отчёт не входит */
+  {
+    s_ms[s_cur] += now - s_last;
+  }
   s_last = now;
 }
 
@@ -92,6 +95,10 @@ void purrgo_load_leave(void)
   const uint32_t ms = now - s_enter_ms;
 
   s_last = now;   /* сон в категории не списывается */
+  if (!s_win_open)
+  {
+    return;
+  }
   if (s_kind == PURRGO_LOAD_STOP2)
   {
     s_stop_ms += ms;
@@ -106,6 +113,10 @@ void purrgo_load_leave(void)
 
 void purrgo_load_fast(uint32_t ms)
 {
+  if (!s_win_open)
+  {
+    return;
+  }
   s_fast_ms += ms;
   s_fast_n++;
 }
