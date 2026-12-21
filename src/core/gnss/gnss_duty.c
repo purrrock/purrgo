@@ -58,6 +58,12 @@ void purrgo_gnss_duty_cfg_default(purrgo_gnss_duty_cfg_t *cfg)
   cfg->cold_age_ms     = (uint32_t)PURRGO_GNSS_DUTY_COLD_AGE_S * 1000U;
   cfg->hold_ms         = (uint32_t)PURRGO_GNSS_DUTY_HOLD_MS;
   cfg->accept_hacc_mm  = (uint32_t)PURRGO_GNSS_DUTY_ACCEPT_HACC_M * 1000U;
+  cfg->spacing_mm      = (uint32_t)PURRGO_GNSS_TRACK_SPACING_M * 1000U;
+  cfg->period_min_ms   = (uint32_t)PURRGO_GNSS_TRACK_PERIOD_MIN_S * 1000U;
+  cfg->period_max_ms   = (uint32_t)PURRGO_GNSS_TRACK_PERIOD_MAX_S * 1000U;
+  cfg->still_mm_s      = (uint32_t)PURRGO_GNSS_TRACK_STILL_MM_S;
+  cfg->accept_hacc_max_mm = (uint32_t)PURRGO_GNSS_DUTY_ACCEPT_HACC_MAX_M * 1000U;
+  cfg->accept_hacc_pct = (uint8_t)PURRGO_GNSS_DUTY_ACCEPT_HACC_PCT;
   cfg->best_hacc_mm    = (uint32_t)PURRGO_GNSS_DUTY_BEST_HACC_M * 1000U;
   cfg->min_pause_ms    = (uint32_t)PURRGO_GNSS_DUTY_MIN_PAUSE_S * 1000U;
   cfg->miss_pause_ms   = (uint32_t)PURRGO_GNSS_DUTY_MISS_PAUSE_S * 1000U;
@@ -88,6 +94,8 @@ void purrgo_gnss_duty_init(purrgo_gnss_duty_t *d, const purrgo_gnss_duty_cfg_t *
   d->ctx = ctx;
   d->state = PURRGO_GNSS_DUTY_STOPPED;
   d->last_hacc_mm = HACC_UNKNOWN;
+  d->period_cur_ms = d->cfg.period_ms;
+  d->accept_hacc_cur_mm = d->cfg.accept_hacc_mm;
 }
 
 static void do_power_on(purrgo_gnss_duty_t *d)
@@ -205,8 +213,48 @@ static void miss(purrgo_gnss_duty_t *d, uint32_t now_ms, const char *why)
   do_power_off(d, why);
   d->misses = (d->misses < UINT16_MAX) ? (uint16_t)(d->misses + 1U) : d->misses;
   d->misses_total++;
+  d->have_speed = false;   /* после перерыва скорость устарела: сглаживание начнётся заново */
   d->events |= PURRGO_GNSS_DUTY_EV_MISS;
   go_off(d, now_ms, backoff_pause_ms(d));
+}
+
+/*
+ * Период и достаточная точность по скорости принятого фикса. Скорость сглаживается вдвое с прежней (допплеровская
+ * скорость точна и при плохой позиции, но на стоянке шумит). Решение без достоверной скорости (best available,
+ * gnssFixOK = 0) оставляет период и порог как были.
+ */
+static void adapt_to_speed(purrgo_gnss_duty_t *d, const purrgo_gnss_duty_input_t *in)
+{
+  if ((d->cfg.spacing_mm == 0U) || !in->speed_valid)
+  {
+    return;
+  }
+  d->speed_mm_s = d->have_speed ? (uint32_t)(((uint64_t)d->speed_mm_s + in->speed_mm_s) / 2U) : in->speed_mm_s;
+  d->have_speed = true;
+
+  const uint32_t pmax = max_u32(d->cfg.period_max_ms, d->cfg.period_min_ms);
+  uint32_t period;
+
+  if (d->speed_mm_s < d->cfg.still_mm_s)
+  {
+    period = pmax;   /* стоим: точки на одном месте, редкие окна */
+  }
+  else
+  {
+    /* мм / (мм/с) = с: период, мс = расстояние * 1000 / скорость. */
+    const uint64_t ms = ((uint64_t)d->cfg.spacing_mm * 1000U) / d->speed_mm_s;
+
+    period = (ms > pmax) ? pmax : (uint32_t)ms;
+    period = max_u32(period, d->cfg.period_min_ms);
+  }
+  d->period_cur_ms = period;
+
+  /* Расстояние между точками при этом периоде, мм, и доля его, считающаяся достаточной точностью. */
+  const uint64_t spacing = ((uint64_t)d->speed_mm_s * period) / 1000U;
+  const uint64_t need = (spacing * d->cfg.accept_hacc_pct) / 100U;
+  const uint32_t hmax = max_u32(d->cfg.accept_hacc_max_mm, d->cfg.accept_hacc_mm);
+
+  d->accept_hacc_cur_mm = (need > hmax) ? hmax : max_u32((uint32_t)need, d->cfg.accept_hacc_mm);
 }
 
 static void accept(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_duty_input_t *in, const char *why)
@@ -221,10 +269,11 @@ static void accept(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_dut
   d->have_fix = true;
   d->last_fix_ms = now_ms;
   d->why = why;
+  adapt_to_speed(d, in);
   d->events |= PURRGO_GNSS_DUTY_EV_ACCEPT;
   do_power_off(d, why);
   /* Период считается от начала включения: пауза = период минус время работы. */
-  uint32_t pause = (d->cfg.period_ms > on_ms) ? (d->cfg.period_ms - on_ms) : 0U;
+  uint32_t pause = (d->period_cur_ms > on_ms) ? (d->period_cur_ms - on_ms) : 0U;
 
   pause = max_u32(pause, d->cfg.min_pause_ms);
   go_off(d, now_ms, pause);
@@ -246,7 +295,7 @@ void purrgo_gnss_duty_start(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo
   d->misses = 0U;
   d->have_fix = recent_fix;
   d->last_fix_ms = now_ms;
-  d->last_pause_ms = d->cfg.period_ms;
+  d->last_pause_ms = d->period_cur_ms;
   start_search(d, now_ms, in);
 }
 
@@ -279,7 +328,7 @@ static bool fix_best(const purrgo_gnss_duty_t *d, const purrgo_gnss_duty_input_t
 
 static bool good_enough(const purrgo_gnss_duty_t *d, const purrgo_gnss_duty_input_t *in)
 {
-  return (d->cfg.hold_ms == 0U) || (in->acc_valid && (in->hacc_mm <= d->cfg.accept_hacc_mm));
+  return (d->cfg.hold_ms == 0U) || (in->acc_valid && (in->hacc_mm <= d->accept_hacc_cur_mm));
 }
 
 static void tick_search(purrgo_gnss_duty_t *d, uint32_t now_ms, const purrgo_gnss_duty_input_t *in)
@@ -416,7 +465,7 @@ uint32_t purrgo_gnss_duty_fix_timeout_ms(const purrgo_gnss_duty_t *d)
   {
     return FIX_TIMEOUT_MARGIN_MS;
   }
-  const uint32_t pause = (d->last_pause_ms != 0U) ? d->last_pause_ms : d->cfg.period_ms;
+  const uint32_t pause = (d->last_pause_ms != 0U) ? d->last_pause_ms : d->period_cur_ms;
 
   return pause + purrgo_gnss_duty_search_limit_ms(d) + FIX_TIMEOUT_MARGIN_MS;
 }
@@ -459,9 +508,11 @@ static void tracker_log_events(void)
         PURRGO_LOGI("GNSS duty: window became cold: %s\r\n", s_tracker.cold_why);
     }
     if ((ev & PURRGO_GNSS_DUTY_EV_ACCEPT) != 0U) {
-        PURRGO_LOGI("GNSS duty: fix in %lu ms, on %lu ms, hAcc %lu mm (%s), pause %lu ms\r\n",
+        PURRGO_LOGI("GNSS duty: fix in %lu ms, on %lu ms, hAcc %lu mm (%s), pause %lu ms, speed %lu mm/s, period %lu ms, next hAcc <= %lu mm\r\n",
                     (unsigned long)s_tracker.last_ttf_ms, (unsigned long)s_tracker.last_on_ms,
-                    (unsigned long)s_tracker.last_hacc_mm, s_tracker.why, (unsigned long)s_tracker.last_pause_ms);
+                    (unsigned long)s_tracker.last_hacc_mm, s_tracker.why, (unsigned long)s_tracker.last_pause_ms,
+                    (unsigned long)s_tracker.speed_mm_s, (unsigned long)s_tracker.period_cur_ms,
+                    (unsigned long)s_tracker.accept_hacc_cur_mm);
     }
     if ((ev & PURRGO_GNSS_DUTY_EV_MISS) != 0U) {
         PURRGO_LOGI("GNSS duty: no fix (%s), misses %u, pause %lu ms\r\n", s_tracker.why,

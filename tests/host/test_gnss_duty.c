@@ -926,9 +926,204 @@ static void test_cold_window_after_miss_is_cold_again(void)
     CHECK(purrgo_gnss_duty_search_limit_ms(&s.d) >= 90000U);
 }
 
+
+/* ------------------------------------------------------------------------------------------------------------- */
+/* Период и порог точности от скорости                                                                           */
+/* ------------------------------------------------------------------------------------------------------------- */
+
+static purrgo_gnss_duty_cfg_t cfg_adapt(void)
+{
+    purrgo_gnss_duty_cfg_t c = cfg_test();
+
+    c.spacing_mm = 80000U;
+    c.period_min_ms = 10000U;
+    c.period_max_ms = 30000U;
+    c.still_mm_s = 500U;
+    c.accept_hacc_max_mm = 80000U;
+    c.accept_hacc_pct = 60U;
+    return c;
+}
+
+static void with_speed(sim_t *s, uint32_t mm_s)
+{
+    s->in.speed_valid = true;
+    s->in.speed_mm_s = mm_s;
+}
+
+/* Окно с принятым горячим фиксом на скорости mm_s: поиск 3 с, затем годное решение. */
+static void accept_at_speed(sim_t *s, uint32_t mm_s)
+{
+    step(s, 3000U);
+    good_epoch(s);
+    with_speed(s, mm_s);
+    step(s, 100U);
+}
+
+static void test_adapt_defaults_from_macros(void)
+{
+    purrgo_gnss_duty_cfg_t c;
+
+    purrgo_gnss_duty_cfg_default(&c);
+    CHECK(c.spacing_mm == (uint32_t)PURRGO_GNSS_TRACK_SPACING_M * 1000U);
+    CHECK(c.period_min_ms == (uint32_t)PURRGO_GNSS_TRACK_PERIOD_MIN_S * 1000U);
+    CHECK(c.period_max_ms == (uint32_t)PURRGO_GNSS_TRACK_PERIOD_MAX_S * 1000U);
+    CHECK(c.still_mm_s == (uint32_t)PURRGO_GNSS_TRACK_STILL_MM_S);
+    CHECK(c.accept_hacc_max_mm == (uint32_t)PURRGO_GNSS_DUTY_ACCEPT_HACC_MAX_M * 1000U);
+    CHECK(c.accept_hacc_pct == (uint8_t)PURRGO_GNSS_DUTY_ACCEPT_HACC_PCT);
+    CHECK(c.period_min_ms <= c.period_max_ms && c.accept_hacc_mm <= c.accept_hacc_max_mm);
+}
+
+static void test_adapt_bicycle(void)
+{
+    sim_t s;
+
+    /* 20 км/ч (5556 мм/с): период = 80 м / 5.556 м/с = 14.4 с, порог = 60 % от 80 м = 48 м. */
+    sim_init(&s, cfg_adapt(), 0U);
+    purrgo_gnss_duty_start(&s.d, s.now, &s.in, true);
+    CHECK(s.d.period_cur_ms == 15000U && s.d.accept_hacc_cur_mm == 30000U);   /* до первой скорости - прежние */
+    accept_at_speed(&s, 5556U);
+    CHECK(s.off == 1);
+    CHECK(s.d.period_cur_ms >= 14390U && s.d.period_cur_ms <= 14400U);
+    CHECK(s.d.accept_hacc_cur_mm >= 47900U && s.d.accept_hacc_cur_mm <= 48000U);
+    /* Пауза = период минус время работы (3.1 с). */
+    CHECK(purrgo_gnss_duty_wait_ms(&s.d, s.now) >= 11280U && purrgo_gnss_duty_wait_ms(&s.d, s.now) <= 11300U);
+}
+
+static void test_adapt_limits(void)
+{
+    sim_t w, c, t;
+
+    /* Пешком 1.4 м/с: 57 с обрезается до 30 с, 60 % от 42 м = 25 м, но не лучше нижнего предела 30 м. */
+    sim_init(&w, cfg_adapt(), 0U);
+    purrgo_gnss_duty_start(&w.d, w.now, &w.in, true);
+    accept_at_speed(&w, 1400U);
+    CHECK(w.d.period_cur_ms == 30000U && w.d.accept_hacc_cur_mm == 30000U);
+
+    /* Автомобиль 25 м/с: 3.2 с поднимается до 10 с, 60 % от 250 м = 150 м обрезается до 80 м. */
+    sim_init(&c, cfg_adapt(), 0U);
+    purrgo_gnss_duty_start(&c.d, c.now, &c.in, true);
+    accept_at_speed(&c, 25000U);
+    CHECK(c.d.period_cur_ms == 10000U && c.d.accept_hacc_cur_mm == 80000U);
+
+    /* Стоянка (шум допплера 0.2 м/с): максимальный период, минимальный порог. */
+    sim_init(&t, cfg_adapt(), 0U);
+    purrgo_gnss_duty_start(&t.d, t.now, &t.in, true);
+    accept_at_speed(&t, 200U);
+    CHECK(t.d.period_cur_ms == 30000U && t.d.accept_hacc_cur_mm == 30000U);
+    CHECK(purrgo_gnss_duty_wait_ms(&t.d, t.now) >= 26800U && purrgo_gnss_duty_wait_ms(&t.d, t.now) <= 26900U);
+}
+
+static void test_adapt_off_when_spacing_zero(void)
+{
+    sim_t s;
+
+    sim_init(&s, cfg_test(), 0U);   /* spacing_mm = 0 */
+    purrgo_gnss_duty_start(&s.d, s.now, &s.in, true);
+    accept_at_speed(&s, 5556U);
+    CHECK(s.off == 1);
+    CHECK(s.d.period_cur_ms == 15000U && s.d.accept_hacc_cur_mm == 30000U && !s.d.have_speed);
+}
+
+static void test_adapt_speed_needs_valid_flag(void)
+{
+    sim_t s;
+
+    /* Решение без достоверной скорости (best available): период и порог остаются прежними. */
+    sim_init(&s, cfg_adapt(), 0U);
+    purrgo_gnss_duty_start(&s.d, s.now, &s.in, true);
+    accept_at_speed(&s, 25000U);                      /* период 10 с, порог 80 м */
+    CHECK(s.d.period_cur_ms == 10000U);
+    step_until_on(&s, s.on, 20000U);
+    step(&s, 3000U);
+    good_epoch(&s);
+    s.in.speed_valid = false;
+    s.in.speed_mm_s = 1U;                              /* мусор, учитываться не должен */
+    step(&s, 100U);
+    CHECK(s.off == 2);
+    CHECK(s.d.period_cur_ms == 10000U && s.d.accept_hacc_cur_mm == 80000U && s.d.speed_mm_s == 25000U);
+}
+
+static void test_adapt_speed_smoothing(void)
+{
+    sim_t s;
+
+    /* Скорость сглаживается вдвое с предыдущей: 5.0 м/с, затем 10 м/с даёт 7.5 м/с (период 10.7 с). */
+    sim_init(&s, cfg_adapt(), 0U);
+    purrgo_gnss_duty_start(&s.d, s.now, &s.in, true);
+    accept_at_speed(&s, 5000U);
+    CHECK(s.d.speed_mm_s == 5000U);
+    step_until_on(&s, s.on, 40000U);
+    accept_at_speed(&s, 10000U);
+    CHECK(s.off == 2);
+    CHECK(s.d.speed_mm_s == 7500U);
+    CHECK(s.d.period_cur_ms >= 10660U && s.d.period_cur_ms <= 10670U);
+}
+
+static void test_adapt_miss_resets_smoothing(void)
+{
+    sim_t s;
+
+    sim_init(&s, cfg_adapt(), 0U);
+    purrgo_gnss_duty_start(&s.d, s.now, &s.in, true);
+    accept_at_speed(&s, 25000U);
+    CHECK(s.d.have_speed);
+    step_until_on(&s, s.on, 40000U);
+    step(&s, 26000U);                                  /* таймаут горячего окна: промах */
+    CHECK(s.d.misses == 1 && !s.d.have_speed);
+    step_until_on(&s, s.on, 40000U);
+    accept_at_speed(&s, 1400U);                        /* не усредняется с устаревшими 25 м/с */
+    CHECK(s.d.speed_mm_s == 1400U && s.d.period_cur_ms == 30000U);
+}
+
+static void test_adapt_threshold_decides_hold(void)
+{
+    sim_t a, f;
+
+    /* hAcc 40 м: при адаптации на 20 км/ч порог 48 м, окно заканчивается сразу; при фиксированных 30 м ждёт HOLD. */
+    sim_init(&a, cfg_adapt(), 0U);
+    purrgo_gnss_duty_start(&a.d, a.now, &a.in, true);
+    accept_at_speed(&a, 5556U);
+    step_until_on(&a, a.on, 20000U);
+    step(&a, 2000U);
+    epoch(&a, true, 3U, true, 40000U);
+    with_speed(&a, 5556U);
+    step(&a, 100U);
+    CHECK(a.off == 2 && a.d.state == PURRGO_GNSS_DUTY_OFF);
+
+    sim_init(&f, cfg_test(), 0U);
+    purrgo_gnss_duty_start(&f.d, f.now, &f.in, true);
+    accept_at_speed(&f, 5556U);
+    step_until_on(&f, f.on, 20000U);
+    step(&f, 2000U);
+    epoch(&f, true, 3U, true, 40000U);
+    with_speed(&f, 5556U);
+    step(&f, 100U);
+    CHECK(f.off == 1 && f.d.state == PURRGO_GNSS_DUTY_HOLD);
+}
+
+static void test_adapt_fix_timeout_follows_period(void)
+{
+    sim_t s;
+
+    /* Срок молчания приёмника = последняя пауза + ожидание + запас: с длинным периодом он растёт. */
+    sim_init(&s, cfg_adapt(), 0U);
+    purrgo_gnss_duty_start(&s.d, s.now, &s.in, true);
+    accept_at_speed(&s, 200U);                         /* стоим: период 30 с, пауза 26.9 с */
+    CHECK(purrgo_gnss_duty_fix_timeout_ms(&s.d) == 26900U + 25000U + 10000U);
+}
+
 int main(void)
 {
     test_cfg_default_from_macros();
+    test_adapt_defaults_from_macros();
+    test_adapt_bicycle();
+    test_adapt_limits();
+    test_adapt_off_when_spacing_zero();
+    test_adapt_speed_needs_valid_flag();
+    test_adapt_speed_smoothing();
+    test_adapt_miss_resets_smoothing();
+    test_adapt_threshold_decides_hold();
+    test_adapt_fix_timeout_follows_period();
     test_start_powers_on();
     test_fix_accepted_and_period();
     test_pause_not_below_minimum();

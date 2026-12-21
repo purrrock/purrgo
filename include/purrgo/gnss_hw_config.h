@@ -197,6 +197,39 @@
 #ifndef PURRGO_GNSS_DUTY_ACCEPT_HACC_M
 #define PURRGO_GNSS_DUTY_ACCEPT_HACC_M 30
 #endif
+/*
+ * Период и достаточная точность от скорости (трекер, велосипед/пешком/авто). Идея: расстояние между точками трека
+ * постоянно, а не время, и точность фикса того же порядка, что и это расстояние.
+ *   PURRGO_GNSS_TRACK_SPACING_M      желаемое расстояние между точками, м. Период = SPACING / скорость, ограничен
+ *                                    PERIOD_MIN_S .. PERIOD_MAX_S. 80 м при 20 км/ч (5.6 м/с) даёт ~15 с, как и
+ *                                    прежний фиксированный период. 0 - адаптации нет: период PURRGO_GNSS_TRACKER_PERIOD_S,
+ *                                    порог PURRGO_GNSS_DUTY_ACCEPT_HACC_M.
+ *   PURRGO_GNSS_TRACK_PERIOD_MIN_S   наименьший период (быстро едем: точки редеют, но приёмник не включён почти всё время).
+ *   PURRGO_GNSS_TRACK_PERIOD_MAX_S   наибольший период (стоим или идём медленно).
+ *   PURRGO_GNSS_TRACK_STILL_MM_S     скорость ниже этой считается стоянкой (шум допплера): период = PERIOD_MAX_S.
+ *   PURRGO_GNSS_DUTY_ACCEPT_HACC_MAX_M  верхний предел достаточной точности hAcc (нижний - PURRGO_GNSS_DUTY_ACCEPT_HACC_M).
+ *   PURRGO_GNSS_DUTY_ACCEPT_HACC_PCT доля расстояния между точками, %, которая считается достаточной hAcc:
+ *                                    порог = PCT % * скорость * период, в пределах ACCEPT_HACC_M .. _MAX_M.
+ * Скорость берётся из последнего принятого фикса (NAV-PVT gSpeed) со сглаживанием вдвое с предыдущей.
+ */
+#ifndef PURRGO_GNSS_TRACK_SPACING_M
+#define PURRGO_GNSS_TRACK_SPACING_M 80
+#endif
+#ifndef PURRGO_GNSS_TRACK_PERIOD_MIN_S
+#define PURRGO_GNSS_TRACK_PERIOD_MIN_S 10
+#endif
+#ifndef PURRGO_GNSS_TRACK_PERIOD_MAX_S
+#define PURRGO_GNSS_TRACK_PERIOD_MAX_S 30
+#endif
+#ifndef PURRGO_GNSS_TRACK_STILL_MM_S
+#define PURRGO_GNSS_TRACK_STILL_MM_S 500
+#endif
+#ifndef PURRGO_GNSS_DUTY_ACCEPT_HACC_MAX_M
+#define PURRGO_GNSS_DUTY_ACCEPT_HACC_MAX_M 80
+#endif
+#ifndef PURRGO_GNSS_DUTY_ACCEPT_HACC_PCT
+#define PURRGO_GNSS_DUTY_ACCEPT_HACC_PCT 60
+#endif
 #ifndef PURRGO_GNSS_DUTY_MIN_FIX_TYPE
 #define PURRGO_GNSS_DUTY_MIN_FIX_TYPE 2
 #endif

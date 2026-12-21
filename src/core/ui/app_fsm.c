@@ -154,6 +154,14 @@ static purrgo_gnss_duty_input_t tracker_duty_input(void) {
     in.acc_valid = gnss_feed.solution.acc_valid;
     in.hacc_mm = gnss_feed.solution.acc_valid ? gnss_feed.solution.hacc_mm : 0U;
     in.bbr_lost = false;   /* приходит через purrgo_gnss_tracker_note_config_lost() */
+    /*
+     * Скорость для периода и порога точности: только из решения с gnssFixOK (без него ядро обнуляет speed_knots).
+     * Сотые доли узла -> мм/с: x * 1852 / 360 (обратно к gnss_ubx.c).
+     */
+    in.speed_valid = gnss_feed.solution.valid;
+    in.speed_mm_s = (in.speed_valid && (gnss_feed.solution.speed_knots > 0))
+                        ? (uint32_t)(((int64_t)gnss_feed.solution.speed_knots * 1852) / 360)
+                        : 0U;
 #if PURRGO_GNSS_UBX
     /*
      * Без gnssFixOK ядро не даёт ни типа фикса, ни точности, а автомату они нужны, чтобы закончить окно по "лучшему
